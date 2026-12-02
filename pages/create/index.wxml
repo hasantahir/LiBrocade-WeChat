@@ -1,0 +1,408 @@
+<view class="create-root {{isLandscape ? 'is-landscape' : ''}}">
+<view class="create-top" style="padding-top: {{navTop}}px; padding-right: {{navRightPad}}px;">
+  <view class="glass back-pill" style="height: {{navHeight}}px;" catchtap="onGoBack">
+    <text style="margin-right:8rpx;">‹</text>
+    <text>{{zh ? '返回织布机' : 'Studio'}}</text>
+  </view>
+</view>
+
+<view class="page-wrap">
+  <!-- Top 2-way Sub-tab Switcher -->
+  <view class="subtab-bar">
+    <view class="subtab {{activeTab === 'upload' ? 'subtab-active' : ''}}" data-tab="upload" catchtap="onSwitchTab">
+      {{zh ? '📷 拍照 / 传图识别' : '📷 Camera / Photo'}}
+    </view>
+    <view class="subtab {{activeTab === 'doodle' ? 'subtab-active' : ''}}" data-tab="doodle" catchtap="onSwitchTab">
+      {{zh ? '✏️ 品字斜格画板' : '✏️ Pinzi Doodle'}}
+    </view>
+  </view>
+
+  <!-- ==================== SUB-TAB A: GUIDED PHOTO / CAMERA IMPORT ==================== -->
+  <view wx:if="{{activeTab === 'upload'}}">
+
+    <!-- Step 1: Clear Instructions & Capture Buttons -->
+    <view class="card">
+      <view class="row-between" style="margin-bottom:12rpx;">
+        <text class="section-title" style="margin-bottom:0;">{{zh ? '拍摄或上传黎锦图片' : 'Capture or Upload Brocade'}}</text>
+        <text class="badge badge-green">{{zh ? '纯本地 · 零上传' : 'On-Device'}}</text>
+      </view>
+
+      <!-- Concise What-We-Expect & What-Will-Happen Guide -->
+      <view class="guide-banner">
+        <view class="guide-head">{{zh ? '💡 拍摄说明与处理流程' : '💡 What to Shoot & What Happens Next'}}</view>
+        <view class="guide-item">{{zh ? '• 建议平铺拍摄，光线均匀无反光，尽量包含：① 中心纹样、② 上下花带、③ 真实配色。' : '• Shoot flat under even light showing: (1) central motif, (2) border band, and (3) true yarn colours.'}}</view>
+        <view class="guide-item">{{zh ? '• 系统会在本机自动识别以上三项，并逐项请您确认是否满意后才会织入黎锦。' : '• All 3 elements are extracted locally on your phone — nothing is applied until you review and confirm each one.'}}</view>
+      </view>
+
+      <!-- 3 Separate Clear Capture Actions -->
+      <view class="upload-row-3">
+        <view class="upload-box-3 upload-box-cam" data-source="camera" catchtap="onRequestCapture" hover-class="box-press">
+          <view class="upload-icon">📸</view>
+          <view class="upload-label">{{zh ? '拍照识别' : 'Camera'}}</view>
+          <view class="upload-sub">{{zh ? '先看指引再拍' : 'Guided shot'}}</view>
+        </view>
+        <view class="upload-box-3" data-source="album" catchtap="onRequestCapture" hover-class="box-press">
+          <view class="upload-icon">🖼️</view>
+          <view class="upload-label">{{zh ? '从相册选图' : 'Album'}}</view>
+          <view class="upload-sub">JPG / PNG</view>
+        </view>
+        <view class="upload-box-3" catchtap="onChooseFile" hover-class="box-press">
+          <view class="upload-icon">📄</view>
+          <view class="upload-label">{{zh ? '织稿文件' : 'Chart File'}}</view>
+          <view class="upload-sub">.txt/.wif</view>
+        </view>
+      </view>
+
+      <!-- Built-in Samples (including full brocade swatch with borders + motif + colours) -->
+      <view class="muted" style="margin: 16rpx 0 8rpx;">{{zh ? '或试用内置样例体验三项识别确认：' : 'Or test the 3-step review with a built-in sample:'}}</view>
+      <view class="sample-row">
+        <view class="pill {{sampleId === 'swatch' ? 'pill-active' : ''}}" data-id="swatch" catchtap="onTapSample">🧵 {{zh ? '黎锦实物样' : 'Brocade Swatch'}}</view>
+        <view class="pill {{sampleId === 'kapok' ? 'pill-active' : ''}}" data-id="kapok" catchtap="onTapSample">🌺 {{zh ? '木棉花' : 'Kapok'}}</view>
+        <view class="pill {{sampleId === 'butterfly' ? 'pill-active' : ''}}" data-id="butterfly" catchtap="onTapSample">🦋 {{zh ? '蝴蝶剪纸' : 'Butterfly'}}</view>
+        <view class="pill {{sampleId === 'txt' ? 'pill-active' : ''}}" data-id="txt" catchtap="onTapSample">📄 {{zh ? '椰树.txt' : 'Palm.txt'}}</view>
+      </view>
+    </view>
+
+    <!-- Photo Quality Alert Banner (when quality has warnings) -->
+    <view wx:if="{{qualityWarn}}" class="warn-card">
+      <view class="row-between">
+        <text class="warn-title">⚠️ {{zh ? '画质提醒' : 'Photo Quality Tip'}}</text>
+        <text class="warn-retake" data-source="camera" catchtap="onRequestCapture">{{zh ? '重新拍摄' : 'Retake'}}</text>
+      </view>
+      <view class="warn-text">{{qualityWarn}}</view>
+    </view>
+
+    <!-- ==================== 3-ITEM MANDATORY CONFIRMATION SECTION ==================== -->
+    <view class="confirm-header-bar">
+      <view>
+        <view class="confirm-main-title">{{zh ? '识别结果确认（应用前必看）' : 'Review & Confirm All 3 Elements'}}</view>
+        <view class="confirm-sub">{{zh ? '请逐项检查纹样、花带与配色是否符合您的预期' : 'Verify Motif, Border Band & Colour Scheme before weaving'}}</view>
+      </view>
+      <view class="confirm-counter {{confirmedCount === 3 ? 'counter-done' : ''}}">
+        {{confirmedCount}} / 3
+      </view>
+    </view>
+
+    <!-- ITEM 1: CENTRAL MOTIF CONFIRMATION -->
+    <view class="card {{confirmMotif ? 'card-confirmed' : ''}}">
+      <view class="row-between" style="margin-bottom:12rpx;">
+        <view class="row">
+          <view class="step-num {{confirmMotif ? 'step-num-ok' : ''}}">{{confirmMotif ? '✓' : '1'}}</view>
+          <text class="section-title" style="margin-bottom:0;">{{zh ? '中心纹样（品字斜格）' : 'Central Motif (Pinzi)'}}</text>
+        </view>
+        <text class="badge {{stats.level === 'good' ? 'badge-green' : 'badge-red'}}">{{zh ? stats.labelZh : stats.labelEn}}</text>
+      </view>
+
+      <!-- Source / Pinzi Woven / Pinzi Draft Previews -->
+      <view class="preview-pair">
+        <view class="preview-col">
+          <canvas type="2d" id="srcPreviewCanvas" class="preview-canvas"></canvas>
+          <view class="preview-cap">{{zh ? '提取区域' : 'Photo Crop'}}</view>
+        </view>
+        <view class="preview-col">
+          <canvas type="2d" id="wovenPreviewCanvas" class="preview-canvas"></canvas>
+          <view class="preview-cap">{{zh ? '品字实织' : 'Pinzi Woven'}}</view>
+        </view>
+        <view class="preview-col">
+          <canvas type="2d" id="draftPreviewCanvas" class="preview-canvas"></canvas>
+          <view class="preview-cap">{{zh ? '品字织稿' : 'Pinzi Chart'}}</view>
+        </view>
+      </view>
+
+      <!-- Framing Mode Toggle (Brocade Swatch auto-crop vs Standalone Motif) -->
+      <view wx:if="{{sourceKind === 'image'}}" class="row-between" style="margin-top: 14rpx;">
+        <text class="ctrl-label" style="font-size:23rpx;">{{zh ? '画面类型' : 'Framing'}}</text>
+        <view class="row">
+          <view class="pill sm-pill {{cropMode === 'brocade' ? 'pill-active' : ''}}" data-crop="brocade" catchtap="onSetCropMode">
+            {{zh ? '整块黎锦(裁中区)' : 'Full Swatch'}}
+          </view>
+          <view class="pill sm-pill {{cropMode === 'motif' ? 'pill-active' : ''}}" data-crop="motif" catchtap="onSetCropMode">
+            {{zh ? '单独纹样(全图)' : 'Single Motif'}}
+          </view>
+        </view>
+      </view>
+
+      <!-- Collapsible Fine-Tune Drawer -->
+      <view class="tune-toggle" catchtap="onToggleFineTune">
+        <text>{{showFineTune ? (zh ? '收起纹样微调 ▲' : 'Hide Motif Tuning ▲') : (zh ? '不满意？展开精细度与阈值微调 ▼' : 'Need tweaks? Adjust detail & threshold ▼')}}</text>
+      </view>
+
+      <view wx:if="{{showFineTune}}" class="tune-drawer">
+        <view class="ctrl-row" wx:if="{{sourceKind === 'image'}}">
+          <text class="ctrl-label">{{zh ? '精细度' : 'Detail'}}</text>
+          <view class="row">
+            <view class="pill sm-pill {{gridSize === 13 ? 'pill-active' : ''}}" data-val="13" catchtap="onSetGridSize">13×13</view>
+            <view class="pill sm-pill {{gridSize === 17 ? 'pill-active' : ''}}" data-val="17" catchtap="onSetGridSize">17×17</view>
+            <view class="pill sm-pill {{gridSize === 21 ? 'pill-active' : ''}}" data-val="21" catchtap="onSetGridSize">21×21</view>
+          </view>
+        </view>
+
+        <view class="ctrl-row" wx:if="{{sourceKind === 'image'}}">
+          <text class="ctrl-label">{{zh ? '花纬色数' : 'Yarn Colors'}}</text>
+          <view class="row">
+            <view class="pill sm-pill {{numColors === 1 ? 'pill-active' : ''}}" data-val="1" catchtap="onSetNumColors">{{zh ? '1色' : '1'}}</view>
+            <view class="pill sm-pill {{numColors === 2 ? 'pill-active' : ''}}" data-val="2" catchtap="onSetNumColors">{{zh ? '2色' : '2'}}</view>
+            <view class="pill sm-pill {{numColors === 3 ? 'pill-active' : ''}}" data-val="3" catchtap="onSetNumColors">{{zh ? '3色' : '3'}}</view>
+          </view>
+        </view>
+
+        <view class="slider-block" wx:if="{{sourceKind === 'image'}}">
+          <view class="row-between">
+            <text class="ctrl-label">{{zh ? '抠背景阈值' : 'Background Cutoff'}}</text>
+            <text class="muted">{{cutoffPct}}%</text>
+          </view>
+          <slider
+            min="10" max="80" value="{{cutoffPct}}"
+            activeColor="#B7473A" backgroundColor="#E6DCCB" block-size="20"
+            bindchanging="onCutoffChanging" bindchange="onCutoffChange"
+          />
+        </view>
+
+        <view class="chip-wrap" style="margin-top:6rpx;">
+          <view wx:if="{{sourceKind === 'image'}}" class="pill sm-pill {{autoBg ? 'pill-active' : ''}}" data-key="autoBg" catchtap="onToggleImportOpt">
+            {{zh ? '自动去底' : 'Auto BG'}}
+          </view>
+          <view wx:if="{{sourceKind === 'image'}}" class="pill sm-pill {{invert ? 'pill-active' : ''}}" data-key="invert" catchtap="onToggleImportOpt">
+            {{zh ? '反色' : 'Invert'}}
+          </view>
+          <view class="pill sm-pill {{despeckle ? 'pill-active' : ''}}" data-key="despeckle" catchtap="onToggleImportOpt">
+            🧹 {{zh ? '智能降噪' : 'Despeckle'}}
+          </view>
+          <view class="pill sm-pill {{mirrorX ? 'pill-active' : ''}}" data-key="mirrorX" catchtap="onToggleImportOpt">
+            🪞 {{zh ? '左右对称' : 'Mirror'}}
+          </view>
+          <view class="pill sm-pill" catchtap="onSendToDoodle">
+            ✏️ {{zh ? '手绘修针' : 'Edit Bricks'}}
+          </view>
+        </view>
+      </view>
+
+      <!-- Explicit Confirmation Toggle #1 -->
+      <view class="confirm-btn-row" data-item="confirmMotif" catchtap="onToggleConfirmItem">
+        <view class="confirm-check {{confirmMotif ? 'confirm-check-on' : ''}}">
+          {{confirmMotif ? '✓' : ''}}
+        </view>
+        <text class="confirm-check-lbl">
+          {{confirmMotif ? (zh ? '已确认：此中心纹样符合预期' : 'Confirmed: Motif is acceptable') : (zh ? '请确认：这个中心纹样是否可接受？' : 'Tap to confirm this Motif is acceptable')}}
+        </text>
+      </view>
+    </view>
+
+    <!-- ITEM 2: BORDER BAND PATTERN CONFIRMATION -->
+    <view class="card {{confirmBand ? 'card-confirmed' : ''}}">
+      <view class="row-between" style="margin-bottom:10rpx;">
+        <view class="row">
+          <view class="step-num {{confirmBand ? 'step-num-ok' : ''}}">{{confirmBand ? '✓' : '2'}}</view>
+          <text class="section-title" style="margin-bottom:0;">{{zh ? '上下花带纹样' : 'Border Band Pattern'}}</text>
+        </view>
+        <text class="badge">{{detectedBandLabel}}</text>
+      </view>
+
+      <view class="muted" style="margin-bottom: 12rpx;">{{bandReasonText}}</view>
+
+      <!-- Live Woven Band Preview Strip -->
+      <canvas type="2d" id="bandPreviewCanvas" class="band-preview-canvas"></canvas>
+
+      <!-- 1-Tap Override Across All 8 Bands -->
+      <scroll-view scroll-x class="band-scroll">
+        <view class="band-scroll-row">
+          <view
+            class="pill sm-pill {{selectedBand === item.id ? 'pill-active' : ''}}"
+            wx:for="{{bands}}"
+            wx:key="id"
+            data-band="{{item.id}}"
+            catchtap="onSelectDetectedBand"
+          >
+            {{zh ? item.nameZh : item.nameEn}}
+          </view>
+        </view>
+      </scroll-view>
+
+      <!-- Explicit Confirmation Toggle #2 -->
+      <view class="confirm-btn-row" data-item="confirmBand" catchtap="onToggleConfirmItem">
+        <view class="confirm-check {{confirmBand ? 'confirm-check-on' : ''}}">
+          {{confirmBand ? '✓' : ''}}
+        </view>
+        <text class="confirm-check-lbl">
+          {{confirmBand ? (zh ? '已确认：此花带纹样符合预期' : 'Confirmed: Border band is acceptable') : (zh ? '请确认：这个花带纹样是否可接受？' : 'Tap to confirm this Border Band is acceptable')}}
+        </text>
+      </view>
+    </view>
+
+    <!-- ITEM 3: COLOUR SCHEME CONFIRMATION -->
+    <view class="card {{confirmColors ? 'card-confirmed' : ''}}">
+      <view class="row-between" style="margin-bottom:10rpx;">
+        <view class="row">
+          <view class="step-num {{confirmColors ? 'step-num-ok' : ''}}">{{confirmColors ? '✓' : '3'}}</view>
+          <text class="section-title" style="margin-bottom:0;">{{zh ? '配色方案（底色与花纬）' : 'Extracted Colour Scheme'}}</text>
+        </view>
+        <text class="badge">{{activeColorModeLabel}}</text>
+      </view>
+
+      <!-- Colour Swatches Row -->
+      <view class="swatch-strip">
+        <view class="swatch-item">
+          <view class="swatch-circle" style="background: {{activeGroundHex}};"></view>
+          <text class="swatch-cap">{{zh ? '地经底色' : 'Ground'}}</text>
+        </view>
+        <view class="swatch-item" wx:for="{{activeThreadHexes}}" wx:key="index">
+          <view class="swatch-circle" style="background: {{item}};"></view>
+          <text class="swatch-cap">{{zh ? '花纬 ' + (index + 1) : 'Yarn ' + (index + 1)}}</text>
+        </view>
+      </view>
+
+      <!-- Colour Source Selector -->
+      <view class="chip-wrap" style="margin-top: 12rpx;">
+        <view
+          wx:if="{{sourceKind === 'image' && extractedScheme}}"
+          class="pill sm-pill {{colorChoice === 'photo' ? 'pill-active' : ''}}"
+          data-choice="photo"
+          catchtap="onSelectColorChoice"
+        >
+          🎨 {{zh ? '使用照片原色' : 'Photo Colours'}}
+        </view>
+        <view
+          wx:if="{{extractedScheme}}"
+          class="pill sm-pill {{colorChoice === 'nearest' ? 'pill-active' : ''}}"
+          data-choice="nearest"
+          catchtap="onSelectColorChoice"
+        >
+          🧵 {{zh ? '相近传统色：' + extractedScheme.nearestNameZh : 'Nearest: ' + extractedScheme.nearestNameEn}}
+        </view>
+        <view
+          class="pill sm-pill {{colorChoice === 'current' ? 'pill-active' : ''}}"
+          data-choice="current"
+          catchtap="onSelectColorChoice"
+        >
+          {{zh ? '沿用织布机当前配色' : 'Keep Studio Palette'}}
+        </view>
+      </view>
+
+      <!-- Explicit Confirmation Toggle #3 -->
+      <view class="confirm-btn-row" data-item="confirmColors" catchtap="onToggleConfirmItem">
+        <view class="confirm-check {{confirmColors ? 'confirm-check-on' : ''}}">
+          {{confirmColors ? '✓' : ''}}
+        </view>
+        <text class="confirm-check-lbl">
+          {{confirmColors ? (zh ? '已确认：此配色方案符合预期' : 'Confirmed: Colour scheme is acceptable') : (zh ? '请确认：这套配色方案是否可接受？' : 'Tap to confirm this Colour Scheme is acceptable')}}
+        </text>
+      </view>
+    </view>
+
+    <!-- FINAL CONFIRMATION GATE & ACTIONS -->
+    <view class="card final-gate-card">
+      <view class="row-between" style="margin-bottom: 14rpx;">
+        <text class="muted">
+          {{confirmedCount === 3 ? (zh ? '三项已全部确认，可立即应用到织布机' : 'All 3 items confirmed — ready to weave!') : (zh ? '已确认 ' + confirmedCount + '/3 项，请检查并确认后织造' : confirmedCount + '/3 confirmed — review each item above')}}
+        </text>
+        <text wx:if="{{confirmedCount < 3}}" class="accept-all-link" catchtap="onAcceptAllThree">
+          {{zh ? '三项均满意 · 全选' : 'Accept All 3'}}
+        </text>
+      </view>
+
+      <view class="action-row" style="margin-top: 0;">
+        <view class="btn-secondary flex-1" style="margin-right:14rpx;" data-source="camera" catchtap="onRequestCapture">
+          🔄 {{zh ? '重拍 / 换图' : 'Retake'}}
+        </view>
+        <view class="flex-2 {{confirmedCount === 3 ? 'btn-primary' : 'btn-disabled'}}" catchtap="onConfirmAndWeave">
+          {{confirmedCount === 3 ? (zh ? '✨ 确认三项并织入黎锦' : '✨ Confirm All 3 & Weave') : (zh ? '请先确认以上 3 项 (' + confirmedCount + '/3)' : 'Confirm All 3 First (' + confirmedCount + '/3)')}}
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== SUB-TAB B: PINZI MIRROR DOODLE PAD ==================== -->
+  <view wx:if="{{activeTab === 'doodle'}}">
+    <view class="card">
+      <view class="row-between" style="margin-bottom:12rpx;">
+        <text class="section-title" style="margin-bottom:0;">{{doodlePinzi ? (zh ? '品字斜格画板 (13×13)' : 'Pinzi Brick Pad (13×13)') : (zh ? '方格设计画板 (13×13)' : 'Square Pad (13×13)')}}</text>
+        <view class="row">
+          <view class="pill sm-pill {{doodlePinzi ? 'pill-active' : ''}}" catchtap="onToggleDoodlePinzi">
+            {{doodlePinzi ? (zh ? '品字格' : 'Pinzi') : (zh ? '方格' : 'Square')}}
+          </view>
+          <view class="pill sm-pill {{doodleMirror ? 'pill-active' : ''}}" catchtap="onToggleDoodleMirror">
+            🪞 {{zh ? '镜像' : 'Mirror'}}
+          </view>
+        </view>
+      </view>
+
+      <view class="row-between" style="margin-bottom:16rpx;">
+        <view class="row">
+          <view class="brush-dot {{doodleBrush === 1 ? 'brush-active' : ''}}" style="background:{{brushColors[1]}};" data-brush="1" catchtap="onPickBrush"></view>
+          <view class="brush-dot {{doodleBrush === 2 ? 'brush-active' : ''}}" style="background:{{brushColors[2]}};" data-brush="2" catchtap="onPickBrush"></view>
+          <view class="brush-dot {{doodleBrush === 3 ? 'brush-active' : ''}}" style="background:{{brushColors[3]}};" data-brush="3" catchtap="onPickBrush"></view>
+          <view class="brush-dot brush-erase {{doodleBrush === 0 ? 'brush-active' : ''}}" data-brush="0" catchtap="onPickBrush">✕</view>
+        </view>
+        <view class="pill sm-pill" catchtap="onClearDoodle">{{zh ? '清空' : 'Clear'}}</view>
+      </view>
+
+      <canvas
+        type="2d"
+        id="doodlePadCanvas"
+        class="doodle-canvas"
+        bindtouchstart="onDoodleTouch"
+        bindtouchmove="onDoodleTouch"
+      ></canvas>
+
+      <view class="sample-row" style="margin-top:16rpx;">
+        <view class="pill sm-pill" data-tpl="coconut" catchtap="onLoadDoodleTemplate">🌴 {{zh ? '椰树' : 'Palm'}}</view>
+        <view class="pill sm-pill" data-tpl="kapok" catchtap="onLoadDoodleTemplate">🌺 {{zh ? '木棉花' : 'Kapok'}}</view>
+        <view class="pill sm-pill" data-tpl="fish" catchtap="onLoadDoodleTemplate">🐟 {{zh ? '双鱼' : 'Fish'}}</view>
+        <view class="pill sm-pill" data-tpl="heart" catchtap="onLoadDoodleTemplate">❤️ {{zh ? '爱心' : 'Heart'}}</view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">{{zh ? '自动转译为品字斜格实织' : 'Live Pinzi Translation'}}</view>
+      <view class="preview-pair">
+        <view class="preview-col-2">
+          <canvas type="2d" id="doodleWovenCanvas" class="preview-canvas"></canvas>
+          <view class="preview-cap">{{zh ? '品字实织' : 'Pinzi Woven'}}</view>
+        </view>
+        <view class="preview-col-2">
+          <canvas type="2d" id="doodleDraftCanvas" class="preview-canvas"></canvas>
+          <view class="preview-cap">{{zh ? '品字织稿' : 'Pinzi Chart'}}</view>
+        </view>
+      </view>
+      <view class="btn-primary" style="margin-top:20rpx; width:100%;" catchtap="onWeaveDoodleIntoCloth">
+        {{zh ? '✨ 把手绘纹样织进黎锦' : '✨ Weave Doodle into Cloth'}}
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- ==================== PRE-CAPTURE INSTRUCTIONS & EXPECTATION SHEET ==================== -->
+<view wx:if="{{showGuideModal}}" class="modal-mask" catchtap="onDismissGuide">
+  <view class="glass modal-card" catchtap="onNoop">
+    <view class="row-between" style="margin-bottom: 14rpx;">
+      <text class="modal-title">📸 {{pendingSource === 'camera' ? (zh ? '拍照前指引' : 'Before You Shoot') : (zh ? '选图前指引' : 'Before You Upload')}}</text>
+      <view class="modal-close" catchtap="onDismissGuide">✕</view>
+    </view>
+
+    <view class="modal-sub">{{zh ? '为了获得清晰准确的织造效果，请了解以下两点：' : 'For clean, weave-ready results, please note what we expect and what will happen:'}}</view>
+
+    <view class="guide-step-box">
+      <view class="guide-step-title">{{zh ? '我们希望拍到什么？' : '1. What Makes a Good Photo'}}</view>
+      <view class="guide-step-line">{{zh ? '① 中心纹样：将黎锦或图案平铺，正面垂直拍摄，避免严重倾斜或反光。' : '• Central Motif: Lay fabric flat and shoot straight-on under even light.'}}</view>
+      <view class="guide-step-line">{{zh ? '② 花带纹样：如拍摄完整黎锦，尽量把上下边缘的几何花带也收入画面。' : '• Border Bands: Include the top/bottom decorative border strips if present.'}}</view>
+      <view class="guide-step-line">{{zh ? '③ 配色方案：自然光下最准确，不要开启重度美颜或暗角滤镜。' : '• Colour Scheme: Natural daylight without heavy filters gives truest yarn hues.'}}</view>
+    </view>
+
+    <view class="guide-step-box">
+      <view class="guide-step-title">{{zh ? '拍照后会发生什么？' : '2. What Will Happen Next'}}</view>
+      <view class="guide-step-line">{{zh ? '• 照片只在您的手机本地分析，不会上传任何服务器。' : '• Analyzed 100% locally on your device — zero cloud uploads.'}}</view>
+      <view class="guide-step-line">{{zh ? '• 系统将分别提取「中心纹样」「上下花带」和「配色方案」，在您逐项确认满意前不会改动您的黎锦。' : '• We will extract the Motif, Border Band, and Colour Scheme and ask you to confirm all 3 before weaving anything.'}}</view>
+    </view>
+
+    <view class="row" style="gap: 14rpx; margin-top: 18rpx;">
+      <view class="btn-secondary flex-1" catchtap="onDismissGuide">{{zh ? '取消' : 'Cancel'}}</view>
+      <view class="btn-primary flex-2" catchtap="onProceedCapture">
+        {{pendingSource === 'camera' ? (zh ? '我知道了，打开相机' : 'Got It, Open Camera') : (zh ? '我知道了，选择照片' : 'Got It, Pick Photo')}}
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- Reliable Hidden DOM Canvas 2D for decoding camera/album photos on iOS & Android -->
+<canvas type="2d" id="photoDecodeCanvas" class="hidden-decode-canvas"></canvas>
+</view>

@@ -1,0 +1,16 @@
+{
+  "pages": [
+    "pages/studio/index",
+    "pages/create/index"
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "pageOrientation": "auto",
+    "backgroundTextStyle": "dark",
+    "backgroundColor": "#DCD1BE"
+  },
+  "resizable": true,
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json"
+}

@@ -1,0 +1,843 @@
+// Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+// engine/importer.js — On-device 3-Part Li Brocade Photo Analyzer & Pinzi Motif Converter.
+// Extracts & validates:
+//   1. Photo quality (exposure, contrast, resolution, blank-frame check)
+//   2. Colour scheme (ground + 3-4 distinct yarn colours + nearest traditional palette)
+//   3. Border band pattern (analyzes top/bottom border strips -> matches built-in Li bands)
+//   4. Central motif on the Pinzi (品字斜格) staggered brick lattice
+// Runs 100% locally inside WeChat Mini Program (zero server upload).
+
+const {
+  PALETTES, hexToRgb, rgbToHex, lum, selectFigureThreads, clamp,
+  findNearestPalette, setPhotoPalette
+} = require('./palettes');
+
+const BAND_NAMES = {
+  crosses:      { zh: '交叉花', en: 'Crosses' },
+  lattice:      { zh: '菱格网', en: 'Lattice' },
+  zigzag:       { zh: '锯齿波', en: 'Zigzag' },
+  diamondchain: { zh: '菱形链', en: 'Diamond Chain' },
+  mountain:     { zh: '五指山', en: 'Mountain' },
+  chevrons:     { zh: '人字纹', en: 'Chevrons' },
+  road:         { zh: '回字路', en: 'Key Road' },
+  flowers:      { zh: '小花带', en: 'Flowers' }
+};
+
+function rgbDistSq(a, b) {
+  const dr = a[0] - b[0];
+  const dg = a[1] - b[1];
+  const db = a[2] - b[2];
+  return 0.30 * dr * dr + 0.59 * dg * dg + 0.11 * db * db;
+}
+
+function rgbSat(c) {
+  return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
+}
+
+/**
+ * 1. Check whether an uploaded/captured photo is reasonable enough to analyze.
+ */
+function analyzePhotoQuality(rgba, w, h, naturalW = 0, naturalH = 0) {
+  let sumL = 0;
+  let sumL2 = 0;
+  let nonZeroAlpha = 0;
+  let edgeSum = 0;
+  let edgeCount = 0;
+  const n = w * h;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const a = rgba[i + 3];
+      if (a > 10) nonZeroAlpha++;
+      const l = (0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]) / 255;
+      sumL += l;
+      sumL2 += l * l;
+      if (x + 1 < w && y + 1 < h) {
+        const ir = i + 4;
+        const id = i + w * 4;
+        const lr = (0.299 * rgba[ir] + 0.587 * rgba[ir + 1] + 0.114 * rgba[ir + 2]) / 255;
+        const ld = (0.299 * rgba[id] + 0.587 * rgba[id + 1] + 0.114 * rgba[id + 2]) / 255;
+        edgeSum += Math.abs(l - lr) + Math.abs(l - ld);
+        edgeCount++;
+      }
+    }
+  }
+
+  const meanLum = n > 0 ? sumL / n : 0;
+  const variance = n > 0 ? Math.max(0, sumL2 / n - meanLum * meanLum) : 0;
+  const stdLum = Math.sqrt(variance);
+  const edgeEnergy = edgeCount > 0 ? edgeSum / edgeCount : 0;
+
+  const issuesZh = [];
+  const issuesEn = [];
+  let level = 'good';
+
+  if (nonZeroAlpha < n * 0.1) {
+    level = 'poor';
+    issuesZh.push('图片像素为空或读取失败，请重新拍照或换一张图片');
+    issuesEn.push('Image decoded empty — please retake or choose another photo');
+  } else {
+    if (naturalW > 0 && Math.min(naturalW, naturalH) < 120) {
+      level = 'warn';
+      issuesZh.push('图片分辨率偏低，识别细节可能不够清晰');
+      issuesEn.push('Low image resolution — fine motif details may blur');
+    }
+    if (meanLum < 0.11) {
+      level = 'poor';
+      issuesZh.push('画面过暗，请移至明亮自然光下拍摄');
+      issuesEn.push('Photo is too dark — shoot under bright, even daylight');
+    } else if (meanLum > 0.94 && stdLum < 0.06) {
+      level = 'poor';
+      issuesZh.push('画面过曝发白，请避免强光直射或反光');
+      issuesEn.push('Photo is overexposed — avoid glare and harsh light');
+    } else if (stdLum < 0.042 && edgeEnergy < 0.028) {
+      level = 'poor';
+      issuesZh.push('画面几乎没有图案对比（可能是纯色墙面或失焦），请对准黎锦纹样拍摄');
+      issuesEn.push('Very low contrast or blurry — frame a clear textile pattern');
+    } else if (stdLum < 0.085) {
+      level = 'warn';
+      issuesZh.push('对比度偏柔和，可在下方微调“抠背景阈值”提升清晰度');
+      issuesEn.push('Soft contrast — adjust Background Cutoff below if needed');
+    }
+  }
+
+  return {
+    ok: level !== 'poor',
+    level,
+    meanLum,
+    stdLum,
+    edgeEnergy,
+    issuesZh,
+    issuesEn
+  };
+}
+
+/**
+ * 2. Extract Ground Colour + 3 distinct Pattern Yarn Colours from the photo,
+ *    and match to the nearest built-in heritage palette.
+ */
+function extractColorScheme(rgba, w, h) {
+  const bins = new Map();
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 60));
+
+  for (let y = 0; y < h; y += step) {
+    for (let x = 0; x < w; x += step) {
+      const i = (y * w + x) * 4;
+      if (rgba[i + 3] < 80) continue;
+      const r = rgba[i] / 255;
+      const g = rgba[i + 1] / 255;
+      const b = rgba[i + 2] / 255;
+      // 16-level per-channel quantization (4096 bins)
+      const qr = Math.min(15, Math.floor(r * 16));
+      const qg = Math.min(15, Math.floor(g * 16));
+      const qb = Math.min(15, Math.floor(b * 16));
+      const key = (qr << 8) | (qg << 4) | qb;
+      // Slight extra weight for edge pixels when estimating ground cloth
+      const isEdge = x < w * 0.14 || x > w * 0.86 || y < h * 0.14 || y > h * 0.86;
+      let bObj = bins.get(key);
+      if (!bObj) {
+        bObj = { sr: 0, sg: 0, sb: 0, cnt: 0, edgeCnt: 0 };
+        bins.set(key, bObj);
+      }
+      bObj.sr += r;
+      bObj.sg += g;
+      bObj.sb += b;
+      bObj.cnt++;
+      if (isEdge) bObj.edgeCnt++;
+    }
+  }
+
+  const clusters = [];
+  for (const bObj of bins.values()) {
+    const rgb = [bObj.sr / bObj.cnt, bObj.sg / bObj.cnt, bObj.sb / bObj.cnt];
+    clusters.push({
+      rgb,
+      cnt: bObj.cnt,
+      edgeScore: bObj.cnt + bObj.edgeCnt * 1.4,
+      sat: rgbSat(rgb)
+    });
+  }
+
+  if (clusters.length === 0) {
+    const fallback = PALETTES.cobalt;
+    return {
+      ground: fallback.ground,
+      paneGround: fallback.paneGround,
+      threads: fallback.threads.slice(0, 3),
+      nearestPaletteId: fallback.id,
+      nearestNameZh: fallback.nameZh,
+      nearestNameEn: fallback.nameEn
+    };
+  }
+
+  // Merge nearby bins into clean colour clusters
+  clusters.sort((a, b) => b.cnt - a.cnt);
+  const merged = [];
+  for (const cl of clusters) {
+    let found = null;
+    for (const m of merged) {
+      if (rgbDistSq(cl.rgb, m.rgb) < 0.018) { found = m; break; }
+    }
+    if (found) {
+      const tot = found.cnt + cl.cnt;
+      found.rgb = [
+        (found.rgb[0] * found.cnt + cl.rgb[0] * cl.cnt) / tot,
+        (found.rgb[1] * found.cnt + cl.rgb[1] * cl.cnt) / tot,
+        (found.rgb[2] * found.cnt + cl.rgb[2] * cl.cnt) / tot
+      ];
+      found.cnt = tot;
+      found.edgeScore += cl.edgeScore;
+      found.sat = rgbSat(found.rgb);
+    } else if (merged.length < 24) {
+      merged.push({ ...cl });
+    }
+  }
+
+  // Ground colour: highest area + edge-weighted cluster
+  merged.sort((a, b) => b.edgeScore - a.edgeScore);
+  const groundCluster = merged[0];
+  const groundRgb = groundCluster.rgb;
+
+  // Pattern threads: pick up to 3 distinct colours with strong contrast against ground
+  const threadRgbs = [];
+  const candidates = merged.slice(1).map((m) => {
+    const distFromGround = Math.sqrt(rgbDistSq(m.rgb, groundRgb));
+    // Boost vivid yarns (reds, golds, teals) even if they occupy smaller area than ground
+    const prominence = Math.sqrt(m.cnt) * (0.65 + m.sat * 1.8) * distFromGround;
+    return { ...m, distFromGround, prominence };
+  }).filter((m) => m.distFromGround > 0.16);
+
+  candidates.sort((a, b) => b.prominence - a.prominence);
+
+  for (const cand of candidates) {
+    if (threadRgbs.length >= 3) break;
+    const tooClose = threadRgbs.some((t) => Math.sqrt(rgbDistSq(t, cand.rgb)) < 0.16);
+    if (!tooClose) threadRgbs.push(cand.rgb);
+  }
+
+  // Guarantee at least 3 usable high-contrast threads even on monochrome drawings
+  const gLum = lum(groundRgb);
+  const fallbackThreads = gLum > 0.55
+    ? [[0.14, 0.24, 0.42], [0.72, 0.22, 0.20], [0.78, 0.55, 0.16]]
+    : [[0.92, 0.87, 0.72], [0.82, 0.34, 0.26], [0.85, 0.64, 0.24]];
+
+  for (const fb of fallbackThreads) {
+    if (threadRgbs.length >= 3) break;
+    if (!threadRgbs.some((t) => Math.sqrt(rgbDistSq(t, fb)) < 0.16)) {
+      threadRgbs.push(fb);
+    }
+  }
+
+  const nearest = findNearestPalette(groundRgb, threadRgbs);
+  const groundHex = rgbToHex(groundRgb);
+  const threadHexes = threadRgbs.map(rgbToHex);
+
+  return {
+    ground: groundHex,
+    paneGround: groundHex,
+    threads: threadHexes,
+    groundRgb,
+    threadRgbs,
+    nearestPaletteId: nearest.id,
+    nearestNameZh: nearest.nameZh,
+    nearestNameEn: nearest.nameEn
+  };
+}
+
+/**
+ * 3. Analyze upper & lower border strips (top 22% and bottom 22%) to identify
+ *    the closest traditional Li brocade border band pattern.
+ */
+function detectBorderBand(rgba, w, h, groundRgb) {
+  const stripH = Math.max(8, Math.floor(h * 0.22));
+  const strips = [
+    { y0: 0, y1: stripH },
+    { y0: h - stripH, y1: h }
+  ];
+
+  let fgCount = 0;
+  let totalCount = 0;
+  let hTransitions = 0;
+  let vTransitions = 0;
+  let diagTransitions = 0;
+  const colProfile = new Float32Array(w);
+
+  const isFgAt = (x, y) => {
+    const i = (y * w + x) * 4;
+    if (rgba[i + 3] < 80) return 0;
+    const rgb = [rgba[i] / 255, rgba[i + 1] / 255, rgba[i + 2] / 255];
+    return Math.sqrt(rgbDistSq(rgb, groundRgb)) > 0.20 ? 1 : 0;
+  };
+
+  for (const st of strips) {
+    for (let y = st.y0; y < st.y1; y++) {
+      for (let x = 0; x < w; x++) {
+        const cur = isFgAt(x, y);
+        fgCount += cur;
+        totalCount++;
+        colProfile[x] += cur;
+        if (x + 1 < w && cur !== isFgAt(x + 1, y)) hTransitions++;
+        if (y + 1 < st.y1 && cur !== isFgAt(x, y + 1)) vTransitions++;
+        if (x + 1 < w && y + 1 < st.y1 && cur !== isFgAt(x + 1, y + 1)) diagTransitions++;
+      }
+    }
+  }
+
+  const density = totalCount > 0 ? fgCount / totalCount : 0;
+  const detected = density >= 0.06 && density <= 0.85;
+
+  // Estimate dominant horizontal repeat period via normalized autocorrelation
+  let meanP = 0;
+  for (let x = 0; x < w; x++) meanP += colProfile[x];
+  meanP /= Math.max(1, w);
+  let bestLag = 8;
+  let bestCorr = -1;
+  const maxLag = Math.min(Math.floor(w * 0.35), 26);
+  for (let lag = 4; lag <= maxLag; lag++) {
+    let num = 0, d1 = 0, d2 = 0;
+    for (let x = 0; x < w - lag; x++) {
+      const a = colProfile[x] - meanP;
+      const b = colProfile[x + lag] - meanP;
+      num += a * b;
+      d1 += a * a;
+      d2 += b * b;
+    }
+    const corr = (d1 > 1e-6 && d2 > 1e-6) ? num / Math.sqrt(d1 * d2) : 0;
+    if (corr > bestCorr) {
+      bestCorr = corr;
+      bestLag = lag;
+    }
+  }
+
+  // Classify border geometry into one of the 8 built-in Li bands
+  let bandId = 'crosses';
+  if (!detected) {
+    bandId = 'crosses';
+  } else {
+    const hvRatio = hTransitions / Math.max(1, vTransitions);
+    const diagRatio = diagTransitions / Math.max(1, (hTransitions + vTransitions) * 0.5);
+    if (density > 0.44 && bestLag >= 11) bandId = 'diamondchain';
+    else if (diagRatio > 1.08 && hvRatio > 1.15) bandId = 'zigzag';
+    else if (diagRatio > 1.04 && density > 0.28) bandId = 'lattice';
+    else if (hvRatio < 0.78) bandId = 'road';
+    else if (bestLag >= 13 && density > 0.22) bandId = 'mountain';
+    else if (bestLag <= 7 && density > 0.24) bandId = 'chevrons';
+    else if (density < 0.18) bandId = 'flowers';
+    else bandId = 'crosses';
+  }
+
+  const meta = BAND_NAMES[bandId] || BAND_NAMES.crosses;
+  return {
+    bandId,
+    nameZh: meta.zh,
+    nameEn: meta.en,
+    detected,
+    density,
+    periodPx: bestLag,
+    reasonZh: detected
+      ? `已在上下边缘检测到花带节奏，自动匹配为「${meta.zh}」（可随时切换）`
+      : `照片未包含明显边缘花带，默认搭配「${meta.zh}」（可点选其他花带）`,
+    reasonEn: detected
+      ? `Border rhythm detected along edges — matched to "${meta.en}" (tap to change)`
+      : `No strong border band found in frame — suggested "${meta.en}" (tap to change)`
+  };
+}
+
+/**
+ * Crop either the central middle-pane region ('brocade' swatch mode) or full square ('motif' mode).
+ */
+function cropRgbaRegion(rgba, w, h, cropMode = 'motif') {
+  if (cropMode !== 'brocade') {
+    return { data: rgba, width: w, height: h };
+  }
+  // Extract central 60% vertical x 70% horizontal window so border bands don't bleed into the motif
+  const y0 = Math.floor(h * 0.20);
+  const y1 = Math.ceil(h * 0.80);
+  const x0 = Math.floor(w * 0.15);
+  const x1 = Math.ceil(w * 0.85);
+  const cw = Math.max(8, x1 - x0);
+  const ch = Math.max(8, y1 - y0);
+  const out = new Uint8ClampedArray(cw * ch * 4);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const si = ((y0 + y) * w + (x0 + x)) * 4;
+      const di = (y * cw + x) * 4;
+      out[di] = rgba[si];
+      out[di + 1] = rgba[si + 1];
+      out[di + 2] = rgba[si + 2];
+      out[di + 3] = rgba[si + 3];
+    }
+  }
+  return { data: out, width: cw, height: ch };
+}
+
+/**
+ * Evaluate a motif grid for gentle, everyday-friendly weave feedback.
+ */
+function evaluateMotifWeavability(grid) {
+  let bricks = 0;
+  let maxColorsRow = 0;
+  let maxIsolated = 0;
+  const pinzi = !!grid.nativePinzi;
+
+  for (let r = 0; r < grid.h; r++) {
+    const row = grid.rows[r];
+    const seen = new Set();
+    const maxC = (pinzi && (r & 1) === 1) ? (grid.w - 1) : grid.w;
+    for (let c = 0; c < maxC; c++) {
+      const v = row[c];
+      if (v > 0) {
+        bricks++;
+        seen.add(v);
+        let n = 0;
+        if (c > 0 && row[c - 1] > 0) n++;
+        if (c + 1 < maxC && row[c + 1] > 0) n++;
+        if (pinzi) {
+          const d = (r & 1) === 1 ? 1 : -1;
+          for (const rr of [r - 1, r + 1]) {
+            if (rr >= 0 && rr < grid.h) {
+              if (grid.rows[rr][c] > 0) n++;
+              if (c + d >= 0 && c + d < grid.w && grid.rows[rr][c + d] > 0) n++;
+            }
+          }
+        } else {
+          if (r > 0 && grid.rows[r - 1][c] > 0) n++;
+          if (r + 1 < grid.h && grid.rows[r + 1][c] > 0) n++;
+        }
+        if (n === 0) maxIsolated++;
+      }
+    }
+    if (seen.size > maxColorsRow) maxColorsRow = seen.size;
+  }
+
+  let level = 'good';
+  let labelZh = '很好织 · 品字对齐';
+  let labelEn = 'Pinzi Ready';
+  if (bricks < 6) {
+    level = 'warn';
+    labelZh = '画面偏空 · 可调低抠背景阈值';
+    labelEn = 'Very sparse — lower cutoff';
+  } else if (maxIsolated > 6 || maxColorsRow > 3) {
+    level = 'hint';
+    labelZh = '细节偏碎 · 建议开启智能降噪';
+    labelEn = 'Busy dots — try Despeckle';
+  }
+
+  return { bricks, maxColorsRow, maxIsolated, level, labelZh, labelEn };
+}
+
+function despeckleGrid(grid) {
+  const { w, h, rows } = grid;
+  const pinzi = !!grid.nativePinzi;
+  const out = rows.map((r) => new Uint8Array(r));
+  for (let r = 0; r < h; r++) {
+    const maxC = (pinzi && (r & 1) === 1) ? (w - 1) : w;
+    for (let c = 0; c < maxC; c++) {
+      if (rows[r][c] === 0) continue;
+      let neighbors = 0;
+      if (pinzi) {
+        if (c > 0 && rows[r][c - 1] > 0) neighbors++;
+        if (c + 1 < maxC && rows[r][c + 1] > 0) neighbors++;
+        const d = (r & 1) === 1 ? 1 : -1;
+        for (const rr of [r - 1, r + 1]) {
+          if (rr >= 0 && rr < h) {
+            if (rows[rr][c] > 0) neighbors++;
+            if (c + d >= 0 && c + d < w && rows[rr][c + d] > 0) neighbors++;
+          }
+        }
+      } else {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const rr = r + dr, cc = c + dc;
+            if (rr >= 0 && rr < h && cc >= 0 && cc < w && rows[rr][cc] > 0) neighbors++;
+          }
+        }
+      }
+      if (neighbors === 0) out[r][c] = 0;
+    }
+  }
+  return { w, h, rows: out, nativePinzi: pinzi };
+}
+
+function mirrorGridX(grid) {
+  const { w, h, rows } = grid;
+  const pinzi = !!grid.nativePinzi;
+  const out = rows.map((r) => new Uint8Array(r));
+  for (let r = 0; r < h; r++) {
+    if (pinzi && (r & 1) === 1) {
+      const nOdd = w - 1;
+      const mid = Math.floor(nOdd / 2);
+      for (let c = 0; c < mid; c++) out[r][nOdd - 1 - c] = out[r][c];
+      out[r][w - 1] = 0;
+    } else {
+      const mid = Math.floor(w / 2);
+      for (let c = 0; c < mid; c++) out[r][w - 1 - c] = out[r][c];
+    }
+  }
+  return { w, h, rows: out, nativePinzi: pinzi };
+}
+
+function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
+  const gridSize = opts.gridSize || 17;
+  const lattice = opts.lattice || 'pinzi';
+  const pinzi = lattice === 'pinzi';
+  const numColors = clamp(opts.numColors || 2, 1, 3);
+  const cutoff = opts.cutoff !== undefined ? opts.cutoff : 0.34;
+  const autoBg = opts.autoBg !== false;
+  const invert = !!opts.invert;
+  const despeckle = opts.despeckle !== false;
+  const mirrorX = !!opts.mirrorX;
+  const paletteId = opts.palette || 'cobalt';
+
+  const pal = PALETTES[paletteId] || PALETTES.cobalt;
+  const paneRgb = hexToRgb(pal.paneGround || pal.ground);
+  const allThreads = pal.threads.map(hexToRgb);
+  const usable = selectFigureThreads(paneRgb, allThreads).slice(0, numColors);
+
+  let bg = opts.knownGroundRgb || null;
+  let hasCornerBg = !!bg;
+  if (!bg) {
+    const corners = [
+      [0, 0], [imgW - 1, 0], [0, imgH - 1], [imgW - 1, imgH - 1],
+      [Math.floor(imgW / 2), 0], [Math.floor(imgW / 2), imgH - 1]
+    ];
+    let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
+    for (const [cx, cy] of corners) {
+      const idx = (cy * imgW + cx) * 4;
+      if (rgba[idx + 3] > 30) {
+        bgR += rgba[idx] / 255;
+        bgG += rgba[idx + 1] / 255;
+        bgB += rgba[idx + 2] / 255;
+        bgCount++;
+      }
+    }
+    hasCornerBg = bgCount > 0;
+    bg = hasCornerBg ? [bgR / bgCount, bgG / bgCount, bgB / bgCount] : [1, 1, 1];
+  }
+
+  const cellRgb = [];
+  const cellFg = [];
+  let minLum = 1, maxLum = 0;
+
+  for (let r = 0; r < gridSize; r++) {
+    const off = pinzi ? 0.5 * (r & 1) : 0;
+    const maxC = (pinzi && (r & 1) === 1) ? (gridSize - 1) : gridSize;
+    const y0 = Math.floor(((gridSize - 1 - r) / gridSize) * imgH);
+    const y1 = Math.max(y0 + 1, Math.floor(((gridSize - r) / gridSize) * imgH));
+
+    for (let c = 0; c < gridSize; c++) {
+      if (c >= maxC) {
+        cellRgb.push(bg);
+        cellFg.push(false);
+        continue;
+      }
+      const x0 = Math.max(0, Math.floor(((c + off) / gridSize) * imgW));
+      const x1 = Math.min(imgW, Math.max(x0 + 1, Math.floor(((c + 1 + off) / gridSize) * imgW)));
+      let sr = 0, sg = 0, sb = 0, sa = 0, cnt = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const p = (y * imgW + x) * 4;
+          const a = rgba[p + 3] / 255;
+          sr += (rgba[p] / 255) * a;
+          sg += (rgba[p + 1] / 255) * a;
+          sb += (rgba[p + 2] / 255) * a;
+          sa += a;
+          cnt++;
+        }
+      }
+      const alpha = cnt > 0 ? sa / cnt : 0;
+      const rgb = sa > 0.01 ? [sr / sa, sg / sa, sb / sa] : bg;
+      const l = lum(rgb);
+
+      let isFg = false;
+      if (alpha < 0.25) {
+        isFg = false;
+      } else if (autoBg && hasCornerBg) {
+        const dist = Math.sqrt(rgbDistSq(rgb, bg));
+        isFg = dist > cutoff * 0.72;
+      } else {
+        isFg = l < (1 - cutoff * 0.85);
+      }
+      if (invert) isFg = !isFg;
+
+      if (isFg) {
+        if (l < minLum) minLum = l;
+        if (l > maxLum) maxLum = l;
+      }
+      cellRgb.push(rgb);
+      cellFg.push(isFg);
+    }
+  }
+
+  const lumSpan = Math.max(0.05, maxLum - minLum);
+  const rows = [];
+  for (let r = 0; r < gridSize; r++) {
+    const row = new Uint8Array(gridSize);
+    for (let c = 0; c < gridSize; c++) {
+      const idx = r * gridSize + c;
+      if (!cellFg[idx]) { row[c] = 0; continue; }
+      if (numColors === 1) {
+        row[c] = 1;
+      } else {
+        const rgb = cellRgb[idx];
+        const sat = rgbSat(rgb);
+        if (sat > 0.16) {
+          let best = 0;
+          let bd = Infinity;
+          for (let k = 0; k < usable.length; k++) {
+            const d = rgbDistSq(rgb, usable[k]);
+            if (d < bd) { bd = d; best = k; }
+          }
+          row[c] = best + 1;
+        } else {
+          const t = (lum(rgb) - minLum) / lumSpan;
+          row[c] = Math.min(numColors, Math.floor(t * numColors) + 1);
+        }
+      }
+    }
+    rows.push(row);
+  }
+
+  let grid = { w: gridSize, h: gridSize, rows, nativePinzi: pinzi };
+  if (mirrorX) grid = mirrorGridX(grid);
+  if (despeckle) grid = despeckleGrid(grid);
+
+  return {
+    ...grid,
+    stats: evaluateMotifWeavability(grid)
+  };
+}
+
+/**
+ * Full 3-Part Brocade Photo Analyzer:
+ * extracts Colour Scheme + Border Band + Central Pinzi Motif in one pass.
+ */
+function analyzeTextilePhoto(rgba, w, h, opts = {}) {
+  const colorScheme = extractColorScheme(rgba, w, h);
+  setPhotoPalette(colorScheme);
+  const borderBand = detectBorderBand(rgba, w, h, colorScheme.groundRgb);
+  const cropMode = opts.cropMode || (borderBand.detected ? 'brocade' : 'motif');
+  const cropped = cropRgbaRegion(rgba, w, h, cropMode);
+  const activePalId = opts.usePhotoColors === false
+    ? (opts.palette || colorScheme.nearestPaletteId)
+    : 'photo';
+
+  const motif = rgbaToMotif(cropped.data, cropped.width, cropped.height, {
+    ...opts,
+    palette: activePalId,
+    knownGroundRgb: colorScheme.groundRgb
+  });
+
+  return {
+    colorScheme,
+    borderBand,
+    cropMode,
+    croppedRgba: cropped,
+    motif
+  };
+}
+
+function parseMotifFile(text, filename = 'motif.txt', maxSize = 21) {
+  const lower = (filename || '').toLowerCase();
+
+  if (lower.endsWith('.json') || text.trim().startsWith('{')) {
+    try {
+      const obj = JSON.parse(text);
+      const src = obj.rows ? obj : (obj.figures ? Object.values(obj.figures)[0] : null);
+      if (src && Array.isArray(src.rows)) {
+        const w = src.w || 15;
+        const h = src.h || src.rows.length;
+        const rows = src.rows.map((line) => {
+          const arr = new Uint8Array(w);
+          if (typeof line === 'string' && line.includes(':')) {
+            let col = 0;
+            for (const part of line.split(',')) {
+              const [s, cnt] = part.split(':').map(Number);
+              if (!isNaN(s) && !isNaN(cnt)) {
+                for (let k = 0; k < cnt && col < w; k++, col++) arr[col] = s;
+              }
+            }
+          } else if (Array.isArray(line)) {
+            for (let c = 0; c < Math.min(w, line.length); c++) arr[c] = Number(line[c]) || 0;
+          }
+          return arr;
+        });
+        const grid = { w, h, rows, nativePinzi: !!src.nativePinzi };
+        return { ...grid, stats: evaluateMotifWeavability(grid), sourceType: 'json' };
+      }
+    } catch (e) {}
+  }
+
+  if (lower.endsWith('.wif') || text.includes('[WIF]')) {
+    const sections = {};
+    let cur = null;
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith(';')) continue;
+      if (line.startsWith('[') && line.endsWith(']')) {
+        cur = line.slice(1, -1).toUpperCase();
+        sections[cur] = {};
+      } else if (cur && line.includes('=')) {
+        const eq = line.indexOf('=');
+        sections[cur][line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+      }
+    }
+    const threading = sections.THREADING || {};
+    const liftplan = sections.LIFTPLAN || {};
+    const weftColors = sections['WEFT COLORS'] || {};
+    const defaultWeft = (sections.WEFT && sections.WEFT.Color) || '1';
+    const nEnds = Math.min(maxSize * 2, Number((sections.WARP && sections.WARP.Threads) || 32));
+    const nPicks = Number((sections.WEFT && sections.WEFT.Threads) || 0);
+
+    const patternRows = [];
+    const colMap = new Map();
+    let nextSlot = 1;
+    for (let p = 1; p <= nPicks && patternRows.length < maxSize; p++) {
+      const wc = weftColors[String(p)] || defaultWeft;
+      if (wc === defaultWeft) continue;
+      if (!colMap.has(wc)) colMap.set(wc, Math.min(3, nextSlot++));
+      const slot = colMap.get(wc);
+      const lifted = new Set((liftplan[String(p)] || '').split(',').map((s) => s.trim()).filter(Boolean));
+      const row = new Uint8Array(Math.ceil(nEnds / 2));
+      for (let c = 0; c < row.length; c++) {
+        const g1 = String(c * 2 + 1);
+        const s1 = threading[g1];
+        if (s1 && !lifted.has(s1)) row[c] = slot;
+      }
+      patternRows.push(row);
+    }
+    if (patternRows.length > 0) {
+      const w = Math.min(maxSize, patternRows[0].length);
+      const h = patternRows.length;
+      const rows = patternRows.map((r) => r.slice(0, w));
+      const grid = { w, h, rows, nativePinzi: false };
+      return { ...grid, stats: evaluateMotifWeavability(grid), sourceType: 'wif' };
+    }
+  }
+
+  const lines = text.split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith('#') && !l.startsWith('//'));
+
+  const parsed = lines.map((line) => {
+    const tokens = line.includes(',')
+      ? line.split(',').map((t) => t.trim())
+      : line.replace(/\s+/g, '').split('');
+    return tokens.map((ch) => {
+      if (ch === '1' || ch === '#' || ch === 'X' || ch === 'x') return 1;
+      if (ch === '2' || ch === '*' || ch === 'O' || ch === 'o') return 2;
+      if (ch === '3' || ch === '+' || ch === '@') return 3;
+      const num = Number(ch);
+      if (!isNaN(num) && num >= 1 && num <= 3) return num;
+      return 0;
+    });
+  }).slice(0, maxSize);
+
+  const h = Math.max(1, parsed.length);
+  const w = Math.min(maxSize, Math.max(1, ...parsed.map((r) => r.length)));
+  const rows = [];
+  for (let r = 0; r < h; r++) {
+    const src = parsed[h - 1 - r];
+    const row = new Uint8Array(w);
+    for (let c = 0; c < Math.min(w, src.length); c++) row[c] = src[c];
+    rows.push(row);
+  }
+  const grid = { w, h, rows, nativePinzi: false };
+  return { ...grid, stats: evaluateMotifWeavability(grid), sourceType: 'txt' };
+}
+
+/**
+ * Built-in sample bitmaps, including 'swatch' (full Li brocade swatch with top/bottom
+ * border bands + central diamond motif + indigo/red/gold colour scheme).
+ */
+function generateSampleBitmap(sampleId, size = 96) {
+  const data = new Uint8ClampedArray(size * size * 4);
+  const cx = size / 2;
+  const cy = size / 2;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      let r = 246, g = 242, b = 234;
+
+      if (sampleId === 'swatch') {
+        // Traditional indigo Li brocade swatch with top/bottom zigzag/diamond bands + centre motif
+        r = 32; g = 62; b = 96; // indigo ground
+        const inBand = y < size * 0.21 || y > size * 0.79;
+        const onRule = Math.abs(y - size * 0.21) < 2 || Math.abs(y - size * 0.79) < 2;
+        if (onRule) {
+          r = 236; g = 216; b = 152; // cream framing thread
+        } else if (inBand) {
+          const by = y < size * 0.5 ? (y - size * 0.105) : (y - size * 0.895);
+          const u = ((x % 14) - 7);
+          const d = Math.abs(u) + Math.abs(by);
+          if (Math.abs(d - 5) <= 1.3) { r = 212; g = 68; b = 56; }
+          else if (d < 2.6) { r = 238; g = 200; b = 96; }
+        } else {
+          // Central lotus/kapok diamond motif
+          const nx = (x - cx) / (size * 0.26);
+          const ny = (y - cy) / (size * 0.24);
+          const md = Math.abs(nx) + Math.abs(ny);
+          if (md < 0.28) { r = 242; g = 198; b = 78; }
+          else if (md < 0.62 && md > 0.42) { r = 216; g = 68; b = 56; }
+          else if (md < 0.92 && md > 0.76) { r = 238; g = 224; b = 178; }
+          else if (Math.abs(nx) < 0.10 && Math.abs(ny) < 0.92) { r = 238; g = 224; b = 178; }
+          else if (Math.abs(ny) < 0.10 && Math.abs(nx) < 0.92) { r = 238; g = 224; b = 178; }
+        }
+      } else {
+        const nx = (x - cx) / (size * 0.44);
+        const ny = (y - cy) / (size * 0.44);
+        if (sampleId === 'kapok') {
+          const ang = Math.atan2(ny + 0.08, nx);
+          const rad = Math.hypot(nx, ny + 0.08);
+          const petal = 0.56 + 0.34 * Math.cos(5 * ang - Math.PI / 2);
+          if (rad < 0.22) { r = 232; g = 180; b = 36; }
+          else if (rad < petal && ny < 0.62) { r = 204; g = 46; b = 42; }
+          else if (Math.abs(nx) < 0.09 && ny >= 0.45 && ny < 0.96) { r = 62; g = 128; b = 78; }
+        } else if (sampleId === 'gecko') {
+          const body = (nx * nx) / 0.035 + ((ny + 0.05) * (ny + 0.05)) / 0.22 < 1;
+          const head = (nx * nx) / 0.04 + ((ny + 0.62) * (ny + 0.62)) / 0.045 < 1;
+          const tail = Math.abs(nx - 0.14 * Math.sin((ny - 0.35) * 6)) < 0.06 && ny > 0.32 && ny < 0.95;
+          const fArm = Math.abs(Math.abs(nx) - (0.18 + Math.max(0, -ny - 0.15) * 0.9)) < 0.075 && ny > -0.58 && ny < -0.12;
+          const bLeg = Math.abs(Math.abs(nx) - (0.18 + Math.max(0, ny - 0.15) * 0.85)) < 0.075 && ny > 0.10 && ny < 0.52;
+          if (body || head || tail || fArm || bLeg) { r = 32; g = 42; b = 64; }
+          if (Math.hypot(nx, ny + 0.05) < 0.10) { r = 218; g = 148; b = 40; }
+        } else {
+          const ax = Math.abs(nx);
+          const upperWing = Math.hypot((ax - 0.44) * 1.1, (ny + 0.28) * 1.1) < 0.44;
+          const lowerWing = Math.hypot((ax - 0.34) * 1.2, (ny - 0.34) * 1.2) < 0.34;
+          const torso = ax < 0.08 && ny > -0.55 && ny < 0.58;
+          const ant = Math.abs(ax - (0.08 + Math.max(0, -ny - 0.48) * 0.6)) < 0.045 && ny < -0.45 && ny > -0.88;
+          if (upperWing || lowerWing) {
+            r = 186; g = 58; b = 62;
+            if (Math.hypot(ax - 0.46, ny + 0.28) < 0.15) { r = 238; g = 196; b = 78; }
+          }
+          if (torso || ant) { r = 38; g = 88; b = 112; }
+        }
+      }
+
+      data[idx] = r;
+      data[idx + 1] = g;
+      data[idx + 2] = b;
+      data[idx + 3] = 255;
+    }
+  }
+  return { width: size, height: size, data };
+}
+
+module.exports = {
+  analyzePhotoQuality,
+  extractColorScheme,
+  detectBorderBand,
+  cropRgbaRegion,
+  analyzeTextilePhoto,
+  rgbaToMotif,
+  parseMotifFile,
+  generateSampleBitmap,
+  evaluateMotifWeavability,
+  despeckleGrid,
+  mirrorGridX
+};

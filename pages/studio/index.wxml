@@ -1,0 +1,480 @@
+<view class="studio-root {{isLandscape ? 'is-landscape' : ''}}">
+  <!-- Full-Bleed Interactive Brocade Canvas -->
+  <canvas
+    type="2d"
+    id="studioCanvas"
+    class="full-canvas"
+    bindtap="onTapCanvas"
+    bindtouchstart="onCanvasTouchStart"
+    bindtouchmove="onCanvasTouchMove"
+    bindtouchend="onCanvasTouchEnd"
+  ></canvas>
+
+  <!-- Floating Top Glass Navigation Bar -->
+  <view class="top-bar" style="top: {{navTop}}px; height: {{navHeight}}px; padding-right: {{navRightPad}}px;">
+    <view class="glass nav-pill">
+      <text class="nav-brand">{{zh ? '织锦小工坊' : 'Li Brocade'}}</text>
+      <view class="nav-divider"></view>
+      <text class="nav-action" catchtap="onToggleLang">{{zh ? 'EN' : '中'}}</text>
+    </view>
+
+    <view class="row" style="gap: 12rpx;">
+      <view class="glass icon-pill" catchtap="onSurprise" hover-class="pill-press">🎲</view>
+      <view class="glass export-pill" catchtap="onOpenExport" hover-class="pill-press">
+        <text>{{zh ? '导出' : 'Export'}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Live Format, Centre Mode, Thread Gauge & Resolution Pill -->
+  <view wx:if="{{!activeSheet}}" class="glass gauge-badge" style="top: {{navTop + navHeight + 10}}px;" data-sheet="craft" catchtap="onOpenSheet">
+    <text>{{formatLabel}} · {{centreLabel}} · {{threadSizeText}}</text>
+  </view>
+
+  <!-- Floating Contextual Canvas Controls -->
+  <view class="canvas-float-stack {{activeSheet ? 'stack-hidden' : ''}}">
+    <view class="glass-dark float-btn {{isRotated ? 'float-btn-active' : ''}}" catchtap="onToggleRotate">
+      <text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
+    </view>
+    <view class="glass-dark float-btn" catchtap="onCycleZoom">
+      <text>{{zoomLevel === 'hero' ? (zh ? '全幅' : 'Full') : (zoomLevel === 'full' ? (zh ? '微距' : 'Macro') : (zh ? '特写' : 'Hero'))}}</text>
+    </view>
+    <view class="glass-dark float-btn {{viewMode === 'back' ? 'float-btn-active' : ''}}" catchtap="onToggleBack">
+      <text>{{viewMode === 'back' ? (zh ? '正面' : 'Face') : (zh ? '背面' : 'Back')}}</text>
+    </view>
+    <view class="glass-dark float-btn {{viewMode === 'draft' ? 'float-btn-active' : ''}}" catchtap="onToggleDraft">
+      <text>{{viewMode === 'draft' ? (zh ? '实织' : 'Cloth') : (zh ? '织稿' : 'Draft')}}</text>
+    </view>
+  </view>
+
+  <!-- Draft Sub-Switch Bar -->
+  <view wx:if="{{viewMode === 'draft' && !activeSheet}}" class="glass draft-float-bar">
+    <view class="draft-opt {{draftMode === 'pinzi' ? 'draft-opt-active' : ''}}" data-dmode="pinzi" catchtap="onSetDraftMode">{{zh ? '品字织稿' : 'Pinzi'}}</view>
+    <view class="draft-opt {{draftMode === 'square' ? 'draft-opt-active' : ''}}" data-dmode="square" catchtap="onSetDraftMode">{{zh ? '方格稿' : 'Square'}}</view>
+    <view class="draft-opt {{draftMode === 'skewed' ? 'draft-opt-active' : ''}}" data-dmode="skewed" catchtap="onSetDraftMode">{{zh ? '未对齐' : 'Skew'}}</view>
+  </view>
+
+  <!-- ==================== FLOATING BOTTOM DOCK (4 Icons) ==================== -->
+  <view class="dock-wrap {{activeSheet ? 'dock-hidden' : ''}}">
+    <view class="glass dock-pill">
+      <view class="dock-item" data-sheet="style" catchtap="onOpenSheet" hover-class="pill-press">
+        <text class="dock-ico">✨</text>
+        <text class="dock-lbl">{{zh ? '风格' : 'Style'}}</text>
+      </view>
+      <view class="dock-item" data-sheet="motif" catchtap="onOpenSheet" hover-class="pill-press">
+        <text class="dock-ico">🌺</text>
+        <text class="dock-lbl">{{zh ? '中心织面' : 'Centre'}}</text>
+      </view>
+      <view class="dock-item" data-sheet="yarn" catchtap="onOpenSheet" hover-class="pill-press">
+        <view class="dock-yarn-dot" style="background: {{activeGroundHex}}; border-color: {{activeThreadHex}};"></view>
+        <text class="dock-lbl">{{zh ? '配色' : 'Yarn'}}</text>
+      </view>
+      <view class="dock-item" data-sheet="craft" catchtap="onOpenSheet" hover-class="pill-press">
+        <text class="dock-ico">⚙️</text>
+        <text class="dock-lbl">{{zh ? '工艺' : 'Craft'}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== FROSTED BOTTOM SHEET ==================== -->
+  <view class="sheet-wrap {{activeSheet ? 'sheet-open' : ''}}">
+    <view class="glass sheet-card">
+      <view class="sheet-handle-row" catchtap="onCloseSheet">
+        <view class="sheet-handle"></view>
+      </view>
+      <view class="row-between sheet-head">
+        <text class="sheet-title">{{sheetTitle}}</text>
+        <view class="sheet-close" catchtap="onCloseSheet">✕</view>
+      </view>
+
+      <!-- 1. STYLE SHEET -->
+      <scroll-view wx:if="{{activeSheet === 'style'}}" scroll-y class="sheet-body">
+        <view class="style-grid">
+          <view
+            class="style-tile"
+            wx:for="{{stories}}"
+            wx:key="id"
+            data-id="{{item.id}}"
+            catchtap="onTapStory"
+          >
+            <view class="style-dot-row">
+              <view class="style-swatch" style="background: {{item.swatchBg}};">
+                <view class="style-swatch-in" style="background: {{item.swatchFg}};"></view>
+              </view>
+              <text class="style-badge">{{zh ? item.badgeZh : item.badgeEn}}</text>
+            </view>
+            <view class="style-name">{{zh ? item.titleZh : item.titleEn}}</view>
+            <view class="style-sub">{{zh ? item.subZh : item.subEn}}</view>
+          </view>
+        </view>
+      </scroll-view>
+
+      <!-- 2. MIDDLE PANE SHEET (7 Centre Modes: Multi-Motif Sequence + 6 Geometric/Ikat Fields) -->
+      <view wx:if="{{activeSheet === 'motif'}}" class="sheet-body-flex">
+        <!-- Middle Pane Mode Strip (Motifs, Medallions, Diamonds, Key, Waves, Stones, Ikat) -->
+        <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 14rpx;">
+          <view class="cat-row">
+            <view
+              class="mode-pill {{design.centreMode === item.id ? 'mode-pill-active' : ''}}"
+              wx:for="{{centreModes}}"
+              wx:key="id"
+              data-mode="{{item.id}}"
+              catchtap="onSelectCentreMode"
+            >
+              {{zh ? item.nameZh : item.nameEn}}
+            </view>
+          </view>
+        </scroll-view>
+
+        <!-- MODE A: Multi-Motif Sequence Picker (when centreMode === 'figures') -->
+        <view wx:if="{{design.centreMode === 'figures'}}">
+          <!-- Multi-Motif Slot Bar (All / Slot 1 / Slot 2 / Slot 3... + Mix) -->
+          <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 12rpx;">
+            <view class="cat-row">
+              <view class="slot-pill {{activeSlot === -1 ? 'slot-pill-active' : ''}}" data-slot="-1" catchtap="onSelectSlot">
+                {{zh ? '全部统一' : 'All Slots'}}
+              </view>
+              <view
+                class="slot-pill {{activeSlot === idx ? 'slot-pill-active' : ''}}"
+                wx:for="{{slotItems}}"
+                wx:for-index="idx"
+                wx:key="idx"
+                data-slot="{{idx}}"
+                catchtap="onSelectSlot"
+              >
+                {{idx + 1}}: {{item.label}}
+              </view>
+              <view class="slot-pill slot-pill-mix" catchtap="onMixMotifs">
+                🔀 {{zh ? '混搭' : 'Mix'}}
+              </view>
+            </view>
+          </scroll-view>
+
+          <!-- Import Photo / File / Pinzi Draw Banner -->
+          <view class="import-banner" catchtap="onGoCreate">
+            <view class="row">
+              <text style="font-size:32rpx; margin-right:12rpx;">📷</text>
+              <view>
+                <view class="import-title">{{zh ? '照片 / 文件变黎锦 · 品字手绘' : 'Import Photo / File · Pinzi Draw'}}</view>
+                <view class="import-sub">{{zh ? '纯本地处理，不上传服务器' : '100% on-device · zero uploads'}}</view>
+              </view>
+            </view>
+            <text class="import-arrow">›</text>
+          </view>
+
+          <!-- 5 Categories -->
+          <scroll-view scroll-x class="cat-scroll">
+            <view class="cat-row">
+              <view
+                class="cat-pill {{activeCategory === item.id ? 'cat-pill-active' : ''}}"
+                wx:for="{{categories}}"
+                wx:key="id"
+                data-id="{{item.id}}"
+                catchtap="onSelectCategory"
+              >
+                {{zh ? item.nameZh : item.nameEn}} ({{item.figures.length}})
+              </view>
+            </view>
+          </scroll-view>
+
+          <!-- 91 Built-in Motifs + Custom Motif -->
+          <scroll-view scroll-y class="motif-list-scroll">
+            <view class="chip-wrap">
+              <view
+                wx:if="{{hasCustomMotif}}"
+                class="chip {{activeSlotFigure === 'custom' ? 'chip-active' : ''}}"
+                style="margin: 0 12rpx 12rpx 0;"
+                data-id="custom"
+                catchtap="onSelectFigure"
+              >
+                ✨ {{customMotifName}}
+              </view>
+              <view
+                class="chip {{activeSlotFigure === item.id ? 'chip-active' : ''}}"
+                style="margin: 0 12rpx 12rpx 0;"
+                wx:for="{{visibleFigures}}"
+                wx:key="id"
+                data-id="{{item.id}}"
+                catchtap="onSelectFigure"
+              >
+                {{zh ? item.nameZh : item.nameEn}}
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+
+        <!-- MODE B: Non-Motif Middle-Pane Fields (Medallions, Diamonds, Key, Waves, Stones, Ikat) -->
+        <view wx:else class="field-panel">
+          <view class="field-desc-card">
+            <view class="field-desc-title">{{centreLabel}}</view>
+            <view class="field-desc-text">{{centreDesc}}</view>
+          </view>
+
+          <view class="sub-label">{{zh ? '中心织面疏密' : 'Field Pattern Density'}}</view>
+          <view class="row-between" style="margin-bottom: 20rpx;">
+            <view class="gauge-pill {{design.fieldDensity === 'sparse' ? 'gauge-pill-active' : ''}}" data-fd="sparse" catchtap="onSelectFieldDensity">
+              {{zh ? '舒朗大图' : 'Open'}}
+            </view>
+            <view class="gauge-pill {{design.fieldDensity === 'medium' ? 'gauge-pill-active' : ''}}" data-fd="medium" catchtap="onSelectFieldDensity">
+              {{zh ? '标准均衡' : 'Balanced'}}
+            </view>
+            <view class="gauge-pill {{design.fieldDensity === 'dense' ? 'gauge-pill-active' : ''}}" data-fd="dense" catchtap="onSelectFieldDensity">
+              {{zh ? '细密满地' : 'Dense'}}
+            </view>
+          </view>
+
+          <view class="row" style="gap: 14rpx;">
+            <button class="btn-secondary" style="flex: 1;" catchtap="onNewSeed">
+              🎲 {{zh ? '换一组肌理种子' : 'New Pattern Seed'}}
+            </button>
+          </view>
+        </view>
+      </view>
+
+      <!-- 3. YARN PALETTE SHEET -->
+      <scroll-view wx:if="{{activeSheet === 'yarn'}}" scroll-y class="sheet-body">
+        <view class="yarn-grid">
+          <view
+            class="yarn-card {{design.palette === item.id ? 'yarn-card-active' : ''}}"
+            wx:for="{{displayedPalettes}}"
+            wx:key="id"
+            data-id="{{item.id}}"
+            catchtap="onSelectPalette"
+          >
+            <view class="yarn-ball" style="background: {{item.ground}};">
+              <view class="yarn-dot" style="background: {{item.threads[0]}};"></view>
+              <view class="yarn-dot" style="background: {{item.threads[1]}};"></view>
+            </view>
+            <text class="yarn-name">{{zh ? item.nameZh : item.nameEn}}</text>
+          </view>
+        </view>
+        <view class="more-btn" catchtap="onToggleAllPalettes">
+          {{showAllPalettes ? (zh ? '收起更多配色 ▲' : 'Show Core 6 ▲') : (zh ? '展开全部 24 款配色 ▼' : 'Show All 24 Palettes ▼')}}
+        </view>
+      </scroll-view>
+
+      <!-- 4. CRAFT SHEET -->
+      <scroll-view wx:if="{{activeSheet === 'craft'}}" scroll-y class="sheet-body">
+        <view class="sub-label">{{zh ? '海南传统织锦形制（传世实物）' : 'Authentic Hainan Heritage Formats'}}</view>
+        <view class="row-between" style="margin-bottom: 12rpx;">
+          <view class="gauge-pill {{design.format === 'heritage_indigo' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_indigo" catchtap="onSelectFormat">
+            {{zh ? '鸟鹿多层' : 'Indigo'}}
+          </view>
+          <view class="gauge-pill {{design.format === 'heritage_diamond' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_diamond" catchtap="onSelectFormat">
+            {{zh ? '回纹大菱' : 'Diamond'}}
+          </view>
+          <view class="gauge-pill {{design.format === 'heritage_loom' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_loom" catchtap="onSelectFormat">
+            {{zh ? '墨绿织机' : 'Loom'}}
+          </view>
+          <view class="gauge-pill {{design.format === 'heritage_skirt' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_skirt" catchtap="onSelectFormat">
+            {{zh ? '彩条筒裙' : 'Skirt'}}
+          </view>
+        </view>
+
+        <view class="sub-label">{{zh ? '自由定制幅面' : 'Custom Cloth Formats'}}</view>
+        <view class="row-between" style="margin-bottom: 18rpx;">
+          <view class="gauge-pill {{design.format === 'panel' ? 'gauge-pill-active' : ''}}" data-fmt="panel" catchtap="onSelectFormat">
+            {{zh ? '标准锦片' : 'Panel'}}
+          </view>
+          <view class="gauge-pill {{design.format === 'scarf' ? 'gauge-pill-active' : ''}}" data-fmt="scarf" catchtap="onSelectFormat">
+            {{zh ? '宽幅围巾' : 'Scarf'}}
+          </view>
+          <view class="gauge-pill {{design.format === 'allover' ? 'gauge-pill-active' : ''}}" data-fmt="allover" catchtap="onSelectFormat">
+            {{zh ? '满地菱格' : 'All-Over'}}
+          </view>
+          <view class="gauge-pill {{design.format === 'belt' ? 'gauge-pill-active' : ''}}" data-fmt="belt" catchtap="onSelectFormat">
+            {{zh ? '织锦腰带' : 'Belt'}}
+          </view>
+        </view>
+
+        <view class="gauge-box">
+          <view class="row-between" style="margin-bottom: 6rpx;">
+            <text class="sub-label" style="margin-bottom:0; color:#161C26;">{{zh ? '纱线粗细与分辨率' : 'Thread Size & Resolution'}}</text>
+            <text class="gauge-readout">{{threadSizeText}} · {{resolutionText}}</text>
+          </view>
+          <slider
+            min="6" max="16" step="1" value="{{threadSliderVal}}"
+            activeColor="#B7473A" backgroundColor="rgba(22,28,38,0.12)" block-size="20"
+            bindchanging="onThreadSliderChanging" bindchange="onThreadSliderChange"
+          />
+          <view class="row-between" style="margin-top: 4rpx;">
+            <view class="gauge-pill {{threadSliderVal <= 7 ? 'gauge-pill-active' : ''}}" data-ts="6" catchtap="onPickThreadPreset">
+              {{zh ? '超细丝线' : 'Ultra-Fine'}}
+            </view>
+            <view class="gauge-pill {{threadSliderVal >= 8 && threadSliderVal <= 10 ? 'gauge-pill-active' : ''}}" data-ts="10" catchtap="onPickThreadPreset">
+              {{zh ? '标准织锦' : 'Standard'}}
+            </view>
+            <view class="gauge-pill {{threadSliderVal >= 11 && threadSliderVal <= 13 ? 'gauge-pill-active' : ''}}" data-ts="13" catchtap="onPickThreadPreset">
+              {{zh ? '中粗棉纱' : 'Medium'}}
+            </view>
+            <view class="gauge-pill {{threadSliderVal >= 14 ? 'gauge-pill-active' : ''}}" data-ts="16" catchtap="onPickThreadPreset">
+              {{zh ? '特粗手纺' : 'Chunky'}}
+            </view>
+          </view>
+        </view>
+
+        <!-- Fringe Direction Selector (Complies with Thread Size & Warp/Weft Direction) -->
+        <view class="sub-label">{{zh ? '流苏方向（自动随纱线粗细与织向变化）' : 'Fringe Direction (Matches Thread Size & Weave Axis)'}}</view>
+        <view class="row-between" style="margin-bottom: 18rpx;">
+          <view class="gauge-pill {{design.fringeDir === 'auto' ? 'gauge-pill-active' : ''}}" data-fdir="auto" catchtap="onSelectFringeDir">
+            {{zh ? '自动跟随' : 'Auto'}}
+          </view>
+          <view class="gauge-pill {{design.fringeDir === 'vertical' ? 'gauge-pill-active' : ''}}" data-fdir="vertical" catchtap="onSelectFringeDir">
+            {{zh ? '↕ 上下流苏' : '↕ Top/Bot'}}
+          </view>
+          <view class="gauge-pill {{design.fringeDir === 'horizontal' ? 'gauge-pill-active' : ''}}" data-fdir="horizontal" catchtap="onSelectFringeDir">
+            {{zh ? '↔ 左右流苏' : '↔ Left/Right'}}
+          </view>
+          <view class="gauge-pill {{design.fringeDir === 'none' ? 'gauge-pill-active' : ''}}" data-fdir="none" catchtap="onSelectFringeDir">
+            {{zh ? '无流苏' : 'None'}}
+          </view>
+        </view>
+
+        <view class="sub-label">{{zh ? '织造工艺与中区装饰' : 'Loom & Middle-Pane Details'}}</view>
+        <view class="chip-wrap" style="margin-bottom: 18rpx;">
+          <view class="chip {{design.lattice === 'pinzi' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="lattice" catchtap="onToggleOption">
+            {{zh ? '品字斜格' : 'Pinzi Lattice'}}
+          </view>
+          <view class="chip {{design.symmetryLR ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryLR" catchtap="onToggleOption">
+            {{zh ? '左右对称' : 'Mirror L-R'}}
+          </view>
+          <view class="chip {{design.symmetryTB ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryTB" catchtap="onToggleOption">
+            {{zh ? '上下对称' : 'Symmetry T-B'}}
+          </view>
+          <view class="chip {{design.paneSeeds ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="paneSeeds" catchtap="onToggleOption">
+            ✦ {{zh ? '地纹小花' : 'Pane Seeds'}}
+          </view>
+          <view class="chip" style="margin:0 12rpx 12rpx 0;" catchtap="onCycleSeparator">
+            {{zh ? '分隔：' + sepLabel : 'Divider: ' + sepLabel}}
+          </view>
+          <view class="chip" style="margin:0 12rpx 12rpx 0;" catchtap="onWeaveAnimate">
+            ▶ {{zh ? '织一遍' : 'Weave Anim'}}
+          </view>
+        </view>
+
+        <view class="sub-label">{{zh ? '上下花带' : 'Border Band'}}</view>
+        <view class="chip-wrap" style="margin-bottom: 18rpx;">
+          <view
+            class="chip {{design.band === item.id ? 'chip-active' : ''}}"
+            style="margin: 0 12rpx 12rpx 0;"
+            wx:for="{{bands}}"
+            wx:key="id"
+            data-id="{{item.id}}"
+            catchtap="onSelectBand"
+          >
+            {{zh ? item.nameZh : item.nameEn}}
+          </view>
+        </view>
+
+        <view class="screening-strip">
+          {{zh ? '可织性参考：' + screening.sheds + ' 根挑花杆 · 最长浮线 ' + screening.longest + ' 针 · 单纬最多 ' + screening.colours + ' 色 · 双指捏合可缩放' : 'Loom: ' + screening.sheds + ' rods · max float ' + screening.longest + ' · ' + screening.colours + ' yarns/pick · Pinch to zoom'}}
+        </view>
+      </scroll-view>
+
+      <!-- 5. EXPORT & SHARE SHEET (Custom Postcard Text + Selectable Backdrop + 6 Formats) -->
+      <scroll-view wx:if="{{activeSheet === 'export'}}" scroll-y class="sheet-body">
+        <view class="export-top-row">
+          <canvas type="2d" id="exportThumbCanvas" class="export-thumb"></canvas>
+          <view class="export-opts-col">
+            <view class="chip-wrap" style="margin-bottom: 10rpx;">
+              <view class="chip sm-chip {{exportKind === 'postcard' ? 'chip-active' : ''}}" data-kind="postcard" catchtap="onSetExportKind">{{zh ? '明信片' : 'Postcard'}}</view>
+              <view class="chip sm-chip {{exportKind === 'wallpaper' ? 'chip-active' : ''}}" data-kind="wallpaper" catchtap="onSetExportKind">{{zh ? '壁纸' : 'Wallpaper'}}</view>
+              <view class="chip sm-chip {{exportKind === 'draft' ? 'chip-active' : ''}}" data-kind="draft" catchtap="onSetExportKind">{{zh ? '品字稿' : 'Draft'}}</view>
+            </view>
+
+            <!-- Export Background Swatch Picker (for Postcard & Wallpaper) -->
+            <view wx:if="{{exportKind !== 'draft'}}">
+              <view class="mini-label">{{zh ? '导出背景' : 'Export Background'}}</view>
+              <view class="bg-swatch-row">
+                <view
+                  class="bg-pill {{exportBg === item.id ? 'bg-pill-active' : ''}}"
+                  wx:for="{{exportBgList}}"
+                  wx:key="id"
+                  data-bg="{{item.id}}"
+                  catchtap="onSelectExportBg"
+                >
+                  <view class="bg-dot" style="background: {{item.id === 'cloth' ? activeGroundHex : item.preview}};"></view>
+                  <text>{{zh ? item.nameZh : item.nameEn}}</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- Custom Postcard Text & Preset Blessings -->
+        <view wx:if="{{exportKind === 'postcard'}}" class="postcard-text-box">
+          <view class="row-between" style="margin-bottom: 8rpx;">
+            <text class="mini-label" style="margin-bottom: 0;">{{zh ? '明信片文字（可自由输入或点选常用语）' : 'Postcard Text (Type Custom or Pick Preset)'}}</text>
+            <text class="clear-text-btn" catchtap="onClearPostcardText">{{zh ? '清空文字' : 'Clear'}}</text>
+          </view>
+          <view class="input-row">
+            <input
+              class="glass-input"
+              value="{{customTitle}}"
+              maxlength="48"
+              placeholder="{{zh ? '输入自定义祝福语 / 标题（留空则无字）' : 'Custom title or greeting (leave blank for art only)'}}"
+              placeholder-class="input-ph"
+              bindinput="onPostcardTitleInput"
+            />
+          </view>
+          <view class="row" style="gap: 10rpx; margin-top: 8rpx;">
+            <input
+              class="glass-input glass-input-sm"
+              style="flex: 1.5;"
+              value="{{customSubtitle}}"
+              maxlength="48"
+              placeholder="{{zh ? '可选副标题' : 'Optional subtitle'}}"
+              placeholder-class="input-ph"
+              bindinput="onPostcardSubtitleInput"
+            />
+            <input
+              class="glass-input glass-input-sm stamp-input"
+              style="flex: 1;"
+              value="{{stampName}}"
+              maxlength="16"
+              placeholder="{{zh ? '印章名' : 'Stamp'}}"
+              placeholder-class="input-ph"
+              bindinput="onStampNameInput"
+            />
+          </view>
+          <view class="chip-wrap" style="margin-top: 10rpx;">
+            <view
+              class="chip xs-chip {{blessingId === item.id ? 'chip-active' : ''}}"
+              wx:for="{{blessings}}"
+              wx:key="id"
+              data-id="{{item.id}}"
+              catchtap="onSelectBlessing"
+            >
+              {{zh ? item.zh : item.en}}
+            </view>
+          </view>
+        </view>
+
+        <view class="row" style="gap: 12rpx; margin: 16rpx 0;">
+          <button class="btn-primary" style="flex: 1.4;" catchtap="onSaveToAlbum">
+            {{zh ? '💾 保存高清 PNG' : '💾 Save HD PNG'}}
+          </button>
+          <button class="btn-secondary" style="flex: 1;" open-type="share">
+            {{zh ? '转发好友' : 'Share'}}
+          </button>
+        </view>
+
+        <view class="sub-label">{{zh ? '织造与专业文件导出（本地直出）' : 'Professional Loom & Vector Files'}}</view>
+        <view class="export-file-grid">
+          <view class="file-chip" data-fmt="wif" catchtap="onExportFile">🧵 WIF 1.1</view>
+          <view class="file-chip" data-fmt="svg" catchtap="onExportFile">📐 SVG 矢量</view>
+          <view class="file-chip" data-fmt="txt" catchtap="onExportFile">📄 TXT 织稿</view>
+          <view class="file-chip" data-fmt="csv" catchtap="onExportFile">📊 CSV 矩阵</view>
+          <view class="file-chip" data-fmt="json" catchtap="onExportFile">🗂️ JSON</view>
+          <view class="file-chip" catchtap="onCopyLatex">📋 LaTeX</view>
+        </view>
+
+        <view class="privacy-note">
+          {{zh ? '纯本地运行，不上传照片。对个人学习及手工艺人织造销售手工实物永久免费（AGPLv3 / 商业双许可）。' : '100% on-device. Free for personal use & independent artisans weaving and selling handmade textiles (AGPLv3 / Commercial).'}}
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+
+  <canvas type="2d" id="hdExportCanvas" class="hidden-export-canvas"></canvas>
+</view>

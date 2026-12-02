@@ -1,0 +1,17 @@
+GNU AFFERO GENERAL PUBLIC LICENSE
+Version 3, 19 November 2007
+
+Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
+
+This software is dual-licensed:
+1. Open Source License: GNU Affero General Public License v3.0 or later
+   (SPDX: AGPL-3.0-or-later).
+2. Commercial License: Available separately for proprietary or closed-source
+   commercial integration; see COMMERCIAL-LICENSE.md.
+
+NOTE FOR REPOSITORY PUBLICATION:
+Before publishing to GitHub, Gitee, or CTAN, replace this file with the
+verbatim official FSF text from:
+  https://www.gnu.org/licenses/agpl-3.0.txt
+(e.g.: curl -o LICENSE https://www.gnu.org/licenses/agpl-3.0.txt)
+so that GitHub's automated license detector recognizes AGPL-3.0-or-later.

@@ -1,0 +1,24 @@
+# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.2)
+
+Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D port of `librocade` v3.0 featuring the **Pinzi (`品字斜格`) backstrap loom skeleton**, **2026 Liquid Glass UI** (cross-platform iOS & Android), **Thread Size & Resolution control**, **Multi-Format Cloths (Panel, Wide Scarf, All-Over Diamonds, Belt)**, **On-Device Photo/File Motif Import**, and **6-Format Serverless Export**.
+
+## Open in WeChat Developer Tools (微信开发者工具)
+
+1. Unzip `librocade-wechat-mp-v3.2.zip`.
+2. Open **WeChat Developer Tools** → **Import Project (`导入项目`)** and select `librocade-mp/`.
+3. Use a Test Account (`touristappid`) for local preview, or bind your `wx...` AppID under **Details (`详情`) → Basic Information (`基本信息`)** to upload an Experience Version (`体验版`).
+4. Zero `npm install`, zero build step, and **¥0/month** server cost.
+
+## Highlights in v3.2
+
+- **Multi-Format Cloths (`幅面`):** Switch between Standard Panel (`标准锦片`), Deep Multi-Register Wide Scarf (`宽幅围巾`), All-Over Pinzi Diamond Scarf (`满地菱格`), and Woven Belt (`织锦腰带`).
+- **Thread Size & Resolution (`纱线粗细与分辨率`):** Continuous slider (`0.06 cm`–`0.16 cm`) + 4 presets (`超细丝线` / `标准织锦` / `中粗棉纱` / `特粗手纺`) dynamically scaling stitch grid density, warp ends per stitch, motif resampling, and rendered yarn diameter.
+- **2-Finger Pinch-to-Zoom & Studio Realism:** Seamless pinch-to-zoom, 1-finger pan, double-tap reset, shaded cylindrical yarns, diagonal S-twist ply grooves, selvedge weft return loops, and soft studio daylight across the cloth.
+- **6-Format Serverless Export:** Live preview thumbnail + HD PNG (Postcard / Wallpaper / Pinzi Draft), WIF 1.1 (`.wif`), Vector SVG (`.svg`), Counted Charts (`.txt` / `.csv`), JSON (`.json`), and LaTeX snippet.
+- **91 Built-in Motifs & 24 Palettes:** Complete `librocade` v3.0 library + on-device photo/file import and native Pinzi touch doodle pad.
+
+## License
+
+Dual-licensed under **GNU AGPLv3 (`AGPL-3.0-or-later`)** and a **Commercial License** (see `LICENSE` and `COMMERCIAL-LICENSE.md`). 100% free for personal use, education, open-source projects, and independent artisans weaving and selling handmade physical textiles.
+
+See `CHANGELOG.md` for full version history from v2.0 through v3.2.

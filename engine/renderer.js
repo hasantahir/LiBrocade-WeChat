@@ -1,0 +1,1122 @@
+// Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+// engine/renderer.js — Authentic Matte Spun-Cotton Backstrap Loom Renderer (v3.1).
+// Features:
+//   * Portrait & Landscape responsive framing
+//   * Thread-size & direction-compliant twisted cotton fringes (vertical Top/Bot & horizontal Left/Right)
+//   * Direction-aware two-tone twined heading cord (双色辫子边)
+//   * Selectable Export Backdrops (Bamboo Mat, Rice Paper, Cloth Ground, Charcoal Studio, Pure White)
+//   * Custom Postcard Title & Subtitle typography with automatic light/dark contrast
+
+const { lum, hexToRgb, mixScalar, scaleRgb, rgbCss, hash } = require('./palettes');
+const { rowOffset } = require('./pinzi');
+
+function addBucket(map, rgb, item) {
+  const k = rgbCss(rgb);
+  let arr = map.get(k);
+  if (!arr) { arr = []; map.set(k, arr); }
+  arr.push(item);
+}
+
+function flushRects(ctx, map) {
+  for (const [color, rects] of map) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      ctx.rect(r[0], r[1], r[2], r[3]);
+    }
+    ctx.fill();
+  }
+}
+
+function flushSegs(ctx, map, width, cap = 'butt', dash = null, phase = 0) {
+  if (map.size === 0) return;
+  ctx.lineWidth = width;
+  ctx.lineCap = cap;
+  if (dash) {
+    ctx.setLineDash(dash);
+    const per = dash[0] + dash[1];
+    ctx.lineDashOffset = ((phase % per) + per) % per;
+  } else {
+    ctx.setLineDash([]);
+  }
+  for (const [color, segs] of map) {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      ctx.moveTo(s[0], s[1]);
+      ctx.lineTo(s[2], s[3]);
+    }
+    ctx.stroke();
+  }
+  if (dash) ctx.setLineDash([]);
+}
+
+
+/**
+ * Sanitize user-entered text for Android/iOS Canvas 2D fillText():
+ * Removes Variation Selectors (U+FE00-FE0F, which cause tofu boxes after emojis like 🏝️
+ * on Android Skia Canvas 2D), stray zero-width marks, control chars, and lone UTF-16 surrogates.
+ */
+function sanitizeCanvasText(raw) {
+  if (raw === undefined || raw === null) return '';
+  let s = String(raw)
+    .replace(/[\uFE00-\uFE0F\u200B\u200C\u200E\u200F\uFEFF]/g, '')
+    .replace(/[\x00-\x1F\x7F]/g, '');
+  // Strip any unpaired UTF-16 surrogate code units
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      const next = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+      if (next >= 0xDC00 && next <= 0xDFFF) {
+        out += s[i] + s[i + 1];
+        i++;
+      }
+    } else if (code >= 0xDC00 && code <= 0xDFFF) {
+      // skip stray low surrogate
+    } else {
+      out += s[i];
+    }
+  }
+  return out.trim();
+}
+
+/**
+ * Draw a rounded square path centered at (0, 0) with half-size hs and corner radius r.
+ */
+function roundedSquarePath(ctx, hs, r) {
+  ctx.beginPath();
+  ctx.moveTo(-hs + r, -hs);
+  ctx.lineTo(hs - r, -hs);
+  ctx.quadraticCurveTo(hs, -hs, hs, -hs + r);
+  ctx.lineTo(hs, hs - r);
+  ctx.quadraticCurveTo(hs, hs, hs - r, hs);
+  ctx.lineTo(-hs + r, hs);
+  ctx.quadraticCurveTo(-hs, hs, -hs, hs - r);
+  ctx.lineTo(-hs, -hs + r);
+  ctx.quadraticCurveTo(-hs, -hs, -hs + r, -hs);
+  ctx.closePath();
+}
+
+/**
+ * Draw an authentic Chinese cinnabar-red artist signature chop (印章) for "HT Abbas".
+ * Uses traditional Zhuwen (朱文印, carved red border & red seal lettering) on light paper/bamboo
+ * backgrounds and Baiwen (白文印, carved red stone with ivory lettering) on dark backgrounds,
+ * complete with subtle hand-pressed tilt and stone-carved ink paste (印泥) micro-grain.
+ */
+function drawChineseSealStamp(ctx, cx, cy, size, stampName = 'HT Abbas', isDarkBg = false) {
+  const clean = sanitizeCanvasText(stampName || 'HT Abbas') || 'HT Abbas';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  let topLine = 'H T';
+  let botLine = 'ABBAS';
+  if (parts.length >= 2) {
+    const p0 = parts[0].toUpperCase();
+    topLine = p0.length === 2 ? `${p0[0]} ${p0[1]}` : p0.slice(0, 6);
+    botLine = parts.slice(1).join(' ').toUpperCase().slice(0, 8);
+  } else if (clean.length <= 4) {
+    topLine = clean.toUpperCase();
+    botLine = '';
+  } else {
+    const mid = Math.ceil(clean.length / 2);
+    topLine = clean.slice(0, mid).toUpperCase();
+    botLine = clean.slice(mid).toUpperCase();
+  }
+
+  const cinnabar = '#B5221C';
+  const ivory = '#F7F1E5';
+  const hs = size * 0.5;
+  const rad = size * 0.095;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.024); // subtle hand-stamped angle (~-1.4 deg)
+
+  if (isDarkBg) {
+    // Baiwen (白文印): solid cinnabar-vermilion stone chop with ivory carved border & lettering
+    roundedSquarePath(ctx, hs, rad);
+    ctx.fillStyle = cinnabar;
+    ctx.fill();
+
+    // Inner carved ivory hairline frame
+    roundedSquarePath(ctx, hs * 0.84, rad * 0.65);
+    ctx.strokeStyle = ivory;
+    ctx.lineWidth = Math.max(1, size * 0.024);
+    ctx.stroke();
+
+    ctx.fillStyle = ivory;
+    ctx.strokeStyle = ivory;
+  } else {
+    // Zhuwen (朱文印): classic red-border relief seal stamped directly onto paper/bamboo
+    roundedSquarePath(ctx, hs, rad);
+    ctx.fillStyle = 'rgba(181, 34, 28, 0.045)';
+    ctx.fill();
+
+    ctx.strokeStyle = cinnabar;
+    ctx.lineWidth = Math.max(2, size * 0.068);
+    ctx.stroke();
+
+    // Fine inner carved frame
+    roundedSquarePath(ctx, hs * 0.79, rad * 0.5);
+    ctx.lineWidth = Math.max(0.8, size * 0.018);
+    ctx.stroke();
+
+    ctx.fillStyle = cinnabar;
+    ctx.strokeStyle = cinnabar;
+  }
+
+  // Seal-carved typography (stacked balanced grid)
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const fontStack = '"Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif';
+
+  if (botLine) {
+    // Top initials: e.g. "H T"
+    const topPx = Math.round(size * (topLine.length <= 3 ? 0.275 : 0.22));
+    ctx.font = `900 ${topPx}px ${fontStack}`;
+    ctx.fillText(topLine, 0, -size * 0.165, size * 0.68);
+
+    // Traditional carved seal divider bar
+    ctx.beginPath();
+    ctx.lineWidth = Math.max(0.9, size * 0.022);
+    ctx.moveTo(-size * 0.28, size * 0.015);
+    ctx.lineTo(size * 0.28, size * 0.015);
+    ctx.stroke();
+
+    // Bottom surname: e.g. "ABBAS"
+    const botPx = Math.round(size * (botLine.length <= 5 ? 0.195 : 0.16));
+    ctx.font = `900 ${botPx}px ${fontStack}`;
+    ctx.fillText(botLine, 0, size * 0.195, size * 0.70);
+  } else {
+    const singlePx = Math.round(size * 0.30);
+    ctx.font = `900 ${singlePx}px ${fontStack}`;
+    ctx.fillText(topLine, 0, 0, size * 0.72);
+  }
+
+  // Subtle deterministic cinnabar seal-paste (印泥) stone-grain specks along outer border
+  ctx.fillStyle = isDarkBg ? 'rgba(20, 14, 14, 0.22)' : 'rgba(247, 243, 236, 0.52)';
+  for (let i = 0; i < 16; i++) {
+    const side = i & 3;
+    const t = (hash(i, 19, 77) - 0.5) * size * 0.88;
+    const jitter = (hash(i, 31, 77) - 0.5) * size * 0.06;
+    const sx = side === 0 ? t : (side === 1 ? hs + jitter : (side === 2 ? t : -hs + jitter));
+    const sy = side === 0 ? -hs + jitter : (side === 1 ? t : (side === 2 ? hs + jitter : t));
+    const sw = Math.max(0.8, size * (0.018 + 0.02 * hash(i, 43, 77)));
+    ctx.fillRect(sx - sw * 0.5, sy - sw * 0.5, sw, sw);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draw a woven Hainan bamboo mat (竹席) twill backdrop.
+ */
+function drawBambooMatBackdrop(ctx, width, height) {
+  ctx.fillStyle = '#DCD1BE';
+  ctx.fillRect(0, 0, width, height);
+
+  const step = Math.max(10, Math.round(Math.min(width, height) / 34));
+  ctx.save();
+  ctx.strokeStyle = 'rgba(130, 108, 76, 0.14)';
+  ctx.lineWidth = Math.max(1, step * 0.08);
+  ctx.beginPath();
+  for (let x = -height; x < width + height; x += step) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + height * 0.45, height);
+  }
+  for (let y = 0; y < height + width; y += step) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y - width * 0.45);
+  }
+  ctx.stroke();
+
+  const rad = ctx.createRadialGradient(
+    width * 0.5, height * 0.48, Math.min(width, height) * 0.15,
+    width * 0.5, height * 0.5, Math.max(width, height) * 0.72
+  );
+  rad.addColorStop(0, 'rgba(255, 250, 240, 0.24)');
+  rad.addColorStop(1, 'rgba(72, 56, 36, 0.18)');
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
+/**
+ * Draw any selectable export backdrop and return adaptive ink/border styling.
+ * bgStyle: 'bamboo' | 'paper' | 'cloth' | 'charcoal' | 'white'
+ */
+function drawExportBackdrop(ctx, width, height, bgStyle = 'paper', clothGroundHex = '#164A6C') {
+  const style = bgStyle || 'paper';
+  if (style === 'bamboo') {
+    drawBambooMatBackdrop(ctx, width, height);
+    return {
+      isDark: false,
+      borderCol: 'rgba(110, 86, 56, 0.35)',
+      titleCol: '#241B12',
+      subCol: '#5E4B35'
+    };
+  }
+  if (style === 'charcoal') {
+    const grad = ctx.createRadialGradient(width * 0.5, height * 0.4, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.75);
+    grad.addColorStop(0, '#262D3B');
+    grad.addColorStop(1, '#151922');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+    return {
+      isDark: true,
+      borderCol: 'rgba(235, 224, 200, 0.26)',
+      titleCol: '#F6F1E6',
+      subCol: 'rgba(246, 241, 230, 0.68)'
+    };
+  }
+  if (style === 'cloth') {
+    const bgHex = clothGroundHex || '#164A6C';
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, width, height);
+    const dark = lum(hexToRgb(bgHex)) < 0.52;
+    return {
+      isDark: dark,
+      borderCol: dark ? 'rgba(255, 250, 240, 0.28)' : 'rgba(27, 38, 59, 0.24)',
+      titleCol: dark ? '#F7F2E7' : '#1B263B',
+      subCol: dark ? 'rgba(247, 242, 231, 0.72)' : '#5B6470'
+    };
+  }
+  if (style === 'white') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    return {
+      isDark: false,
+      borderCol: '#E2DDD5',
+      titleCol: '#161C26',
+      subCol: '#6B7280'
+    };
+  }
+  // Default: 'paper' (Warm Xuan Rice Paper)
+  ctx.fillStyle = '#F7F3EC';
+  ctx.fillRect(0, 0, width, height);
+  return {
+    isDark: false,
+    borderCol: '#D5C7B2',
+    titleCol: '#1B263B',
+    subCol: '#7A6A58'
+  };
+}
+
+/**
+ * Draw the signature two-tone twined heading cord (双色辫子边) either horizontally
+ * (top/bottom edges for vertical warps) or vertically (left/right edges for horizontal warps).
+ */
+function drawTwinedCord(ctx, clothW, clothH, Px, Py, tc) {
+  if (!tc) return;
+  const colA = tc.colA;
+  const colB = tc.colB;
+  const colADk = mixScalar(colA, 0, 0.18);
+  const colBDk = mixScalar(colB, 0, 0.18);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  if (tc.orientation === 'vertical') {
+    // Vertical twined cord along left & right heading edges
+    const pitch = Math.max(2.2, Py * 1.45);
+    const segW = Math.max(1.2, Px * 0.68);
+    const n = Math.ceil(clothH / pitch);
+    for (const colIdx of [tc.colLeft, tc.colRight]) {
+      const xc = (colIdx + 0.5) * Px;
+      ctx.strokeStyle = 'rgba(10, 14, 20, 0.32)';
+      ctx.lineWidth = segW * 1.35;
+      ctx.beginPath();
+      ctx.moveTo(xc - 0.14 * Px, 0);
+      ctx.lineTo(xc - 0.14 * Px, clothH);
+      ctx.stroke();
+
+      for (let i = 0; i < n; i++) {
+        const y0 = i * pitch;
+        const y1 = Math.min(clothH, y0 + pitch * 0.85);
+        const isA = (i & 1) === 0;
+        ctx.strokeStyle = rgbCss(isA ? colADk : colBDk);
+        ctx.lineWidth = segW;
+        ctx.beginPath();
+        ctx.moveTo(xc - 0.30 * Px, y0);
+        ctx.lineTo(xc + 0.30 * Px, y1);
+        ctx.stroke();
+
+        ctx.strokeStyle = rgbCss(isA ? colA : colB);
+        ctx.lineWidth = segW * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(xc - 0.22 * Px, y0 + 0.1 * pitch);
+        ctx.lineTo(xc + 0.26 * Px, y1 - 0.05 * pitch);
+        ctx.stroke();
+      }
+    }
+  } else {
+    // Horizontal twined cord along bottom & top heading edges
+    const pitch = Math.max(2.2, Px * 1.45);
+    const segW = Math.max(1.2, Py * 0.62);
+    const n = Math.ceil(clothW / pitch);
+    for (const rCord of [tc.rowBottom, tc.rowTop]) {
+      const yc = (rCord + 0.5) * Py;
+      ctx.strokeStyle = 'rgba(10, 14, 20, 0.34)';
+      ctx.lineWidth = segW * 1.35;
+      ctx.beginPath();
+      ctx.moveTo(0, yc - 0.14 * Py);
+      ctx.lineTo(clothW, yc - 0.14 * Py);
+      ctx.stroke();
+
+      for (let i = 0; i < n; i++) {
+        const x0 = i * pitch;
+        const x1 = Math.min(clothW, x0 + pitch * 0.85);
+        const isA = (i & 1) === 0;
+        ctx.strokeStyle = rgbCss(isA ? colADk : colBDk);
+        ctx.lineWidth = segW;
+        ctx.beginPath();
+        ctx.moveTo(x0, yc - 0.30 * Py);
+        ctx.lineTo(x1, yc + 0.30 * Py);
+        ctx.stroke();
+
+        ctx.strokeStyle = rgbCss(isA ? colA : colB);
+        ctx.lineWidth = segW * 0.72;
+        ctx.beginPath();
+        ctx.moveTo(x0 + 0.1 * pitch, yc - 0.22 * Py);
+        ctx.lineTo(x1 - 0.05 * pitch, yc + 0.26 * Py);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Draw authentic hand-twisted multi-strand cotton fringes complying strictly with:
+ *   1. Thread Size (0.06 cm fine silk -> slender, dense tassels & tight twist pitch;
+ *                   0.16 cm chunky handspun -> thicker, fewer rope tassels & coarse twist pitch)
+ *   2. Direction ('vertical' = Top & Bottom along warp columns using warpCol[];
+ *                 'horizontal' = Left & Right along rows using rowEdgeCol[])
+ */
+function drawTwistedFringe(ctx, params) {
+  const {
+    fringeDir, nc, nr, Px, Py, clothW, clothH, fringeSpan,
+    warpCol, rowEdgeCol, colours, colTone, rowTone, seed, threadSize, stitch
+  } = params;
+
+  if (fringeDir === 'none') return;
+
+  const ts = Math.max(0.06, Math.min(0.16, threadSize || 0.08));
+  const gaugeNorm = (ts - 0.06) / 0.10; // 0.0 at 0.06cm .. 1.0 at 0.16cm
+  const b = stitch || 2;
+
+  // Each twisted tassel bundles ~3 stitches of yarn; because nc/nr scales inversely with threadSize,
+  // finer thread (high nc) automatically produces finer, more numerous tassels, and thicker thread
+  // (low nc) automatically produces bolder, sparser rope tassels!
+  const groupStep = b >= 3 ? 3 : (b === 1 ? 3 : 3);
+  const widthFillRatio = 0.34 + 0.22 * gaugeNorm; // 0.34 (delicate silk) -> 0.56 (chunky handspun)
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  if (fringeDir === 'horizontal') {
+    const fLen = fringeSpan * Px * 0.92;
+    const tasselW = Math.max(0.95, Py * groupStep * widthFillRatio);
+    const twistOn = Math.max(1.2, tasselW * 1.15);
+    const twistOff = Math.max(1.0, tasselW * 0.85);
+
+    for (let r = 1; r < nr - 1; r += groupStep) {
+      const ci = (rowEdgeCol && rowEdgeCol[r]) ? rowEdgeCol[r] : 1;
+      const tone = (rowTone && rowTone[r]) ? rowTone[r] : 1;
+      const baseCol = scaleRgb(colours[ci] || colours[1], tone);
+      const dkCol = mixScalar(baseCol, 0, 0.30);
+      const ltCol = mixScalar(baseCol, 1, 0.13);
+      const yBase = (r + groupStep * 0.42) * Py;
+
+      for (const dir of [-1, 1]) {
+        const x0 = dir < 0 ? 0 : clothW;
+        const len = fLen * (0.72 + 0.30 * hash(r, dir < 0 ? 31 : 37, seed));
+        // Exit strictly perpendicular along horizontal thread direction first, then gentle organic drape
+        const drape1 = (hash(r, dir < 0 ? 41 : 43, seed) - 0.5) * Py * (2.0 + 1.4 * gaugeNorm);
+        const drape2 = drape1 - Py * (1.2 + 0.8 * gaugeNorm) + (hash(r, dir < 0 ? 53 : 59, seed) - 0.5) * Py * 2.2;
+
+        // Soft contact shadow on backdrop
+        ctx.strokeStyle = 'rgba(20, 16, 10, 0.20)';
+        ctx.lineWidth = tasselW * 1.12;
+        ctx.beginPath();
+        ctx.moveTo(x0, yBase - 1.1);
+        ctx.bezierCurveTo(
+          x0 + dir * len * 0.36, yBase + drape1 * 0.35 - 1.2,
+          x0 + dir * len * 0.72, yBase + drape1 - 1.4,
+          x0 + dir * len,        yBase + drape2 - 1.5
+        );
+        ctx.stroke();
+
+        // Core twisted yarn cord
+        ctx.strokeStyle = rgbCss(dkCol);
+        ctx.lineWidth = tasselW;
+        ctx.beginPath();
+        ctx.moveTo(x0, yBase);
+        ctx.bezierCurveTo(
+          x0 + dir * len * 0.36, yBase + drape1 * 0.35,
+          x0 + dir * len * 0.72, yBase + drape1,
+          x0 + dir * len,        yBase + drape2
+        );
+        ctx.stroke();
+
+        // 2-ply cotton twist highlight scaled to thread size
+        ctx.strokeStyle = rgbCss(ltCol);
+        ctx.lineWidth = Math.max(0.55, tasselW * 0.52);
+        ctx.setLineDash([twistOn, twistOff]);
+        ctx.beginPath();
+        ctx.moveTo(x0, yBase + 0.25);
+        ctx.bezierCurveTo(
+          x0 + dir * len * 0.36, yBase + drape1 * 0.35 + 0.25,
+          x0 + dir * len * 0.72, yBase + drape1 + 0.25,
+          x0 + dir * len,        yBase + drape2 + 0.25
+        );
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  } else {
+    // Vertical Top & Bottom fringes along warp thread columns
+    const fLen = fringeSpan * Py * 0.92;
+    const tasselW = Math.max(0.95, Px * groupStep * widthFillRatio);
+    const twistOn = Math.max(1.2, tasselW * 1.15);
+    const twistOff = Math.max(1.0, tasselW * 0.85);
+
+    for (let c = 1; c < nc - 1; c += groupStep) {
+      const ci = (warpCol && warpCol[c]) ? warpCol[c] : 1;
+      const tone = (colTone && colTone[c]) ? colTone[c] : 1;
+      const baseCol = scaleRgb(colours[ci] || colours[1], tone);
+      const dkCol = mixScalar(baseCol, 0, 0.30);
+      const ltCol = mixScalar(baseCol, 1, 0.13);
+      const xBase = (c + groupStep * 0.42) * Px;
+
+      for (const dir of [-1, 1]) {
+        const y0 = dir < 0 ? 0 : clothH;
+        const len = fLen * (0.72 + 0.30 * hash(c, dir < 0 ? 31 : 37, seed));
+        // Exit perpendicular along vertical warp direction before natural sway
+        const sway1 = (hash(c, dir < 0 ? 41 : 43, seed) - 0.5) * Px * (2.0 + 1.4 * gaugeNorm);
+        const sway2 = sway1 + (hash(c, dir < 0 ? 53 : 59, seed) - 0.5) * Px * 2.6;
+
+        ctx.strokeStyle = 'rgba(20, 16, 10, 0.20)';
+        ctx.lineWidth = tasselW * 1.12;
+        ctx.beginPath();
+        ctx.moveTo(xBase + 1.1, y0 - dir * 0.4);
+        ctx.bezierCurveTo(
+          xBase + sway1 * 0.35 + 1.2, y0 + dir * len * 0.36,
+          xBase + sway1 + 1.4,        y0 + dir * len * 0.72,
+          xBase + sway2 + 1.5,        y0 + dir * len
+        );
+        ctx.stroke();
+
+        ctx.strokeStyle = rgbCss(dkCol);
+        ctx.lineWidth = tasselW;
+        ctx.beginPath();
+        ctx.moveTo(xBase, y0);
+        ctx.bezierCurveTo(
+          xBase + sway1 * 0.35, y0 + dir * len * 0.36,
+          xBase + sway1,        y0 + dir * len * 0.72,
+          xBase + sway2,        y0 + dir * len
+        );
+        ctx.stroke();
+
+        ctx.strokeStyle = rgbCss(ltCol);
+        ctx.lineWidth = Math.max(0.55, tasselW * 0.52);
+        ctx.setLineDash([twistOn, twistOff]);
+        ctx.beginPath();
+        ctx.moveTo(xBase - 0.25, y0);
+        ctx.bezierCurveTo(
+          xBase + sway1 * 0.35 - 0.25, y0 + dir * len * 0.36,
+          xBase + sway1 - 0.25,        y0 + dir * len * 0.72,
+          xBase + sway2 - 0.25,        y0 + dir * len
+        );
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Render woven cloth with authentic matte spun-cotton threads.
+ * opts.bgStyle: 'bamboo' | 'paper' | 'cloth' | 'charcoal' | 'white' | 'transparent'
+ */
+function renderCloth(ctx, woven, width, height, opts = {}) {
+  const mode = opts.mode || 'face';
+  const zoomLevel = opts.zoomLevel || 'full';
+  const revealRatio = opts.revealRatio !== undefined ? opts.revealRatio : 1;
+  const panX = opts.panX || 0;
+  const panY = opts.panY || 0;
+  const userScale = opts.userScale || 1.0;
+
+  const { panel, runs, backFloats, backPasses, colTone, rowTone, stitch, warpAspect } = woven;
+  const { nc, nr, gground, warpDyed, warpCol, rowEdgeCol, colours, lattice, seed, twinedCord } = panel;
+  const pinzi = lattice === 'pinzi';
+  const b = stitch || 2;
+  const isBack = mode === 'back';
+  const ts = woven.threadSize || 0.08;
+
+  const effectiveFringeDir = opts.fringe === false
+    ? 'none'
+    : (opts.fringeDir || woven.fringeDir || panel.fringeDir || 'vertical');
+  const showFringe = zoomLevel === 'full' && effectiveFringeDir !== 'none';
+
+  // Backdrop (skip if caller already painted an export backdrop)
+  ctx.save();
+  if (opts.bgStyle === 'transparent') {
+    // caller owns backdrop
+  } else if (opts.bgStyle) {
+    drawExportBackdrop(ctx, width, height, opts.bgStyle, opts.clothGroundHex);
+  } else if (opts.bgColor) {
+    ctx.fillStyle = opts.bgColor;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    drawBambooMatBackdrop(ctx, width, height);
+  }
+
+  // Fringe span proportional to physical cloth dimension (consistent across all thread sizes)
+  const fringeSpan = showFringe
+    ? (effectiveFringeDir === 'horizontal'
+        ? Math.max(5.5, nc * 0.072)
+        : Math.max(5.5, nr * 0.068))
+    : 0;
+  const fringeCols = (showFringe && effectiveFringeDir === 'horizontal') ? fringeSpan : 0;
+  const fringeRows = (showFringe && effectiveFringeDir === 'vertical') ? fringeSpan : 0;
+
+  const isLandscape = width > height;
+  const clothSpanW = (nc + fringeCols * 2) * warpAspect;
+  const clothSpanH = nr + fringeRows * 2;
+  // In landscape mode, automatically rotate tall cloths 90 deg so the long axis fills the wide viewport!
+  const rotate90 = opts.rotate90 !== undefined
+    ? !!opts.rotate90
+    : (opts.autoRotateLandscape !== false && isLandscape && clothSpanH > clothSpanW);
+
+  const padX = opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 16 : 12) : 0);
+  const padTop = opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 42 : 88) : 0);
+  const padBot = opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 54 : 96) : 0);
+  const availW = Math.max(10, width - padX * 2);
+  const availH = Math.max(10, height - padTop - padBot);
+
+  let P;
+  const gaugeFactor = ts / 0.08;
+  if (zoomLevel === 'macro') {
+    P = Math.max(11, Math.min(22, (Math.min(width, height) / 22) * Math.sqrt(gaugeFactor)));
+  } else if (zoomLevel === 'hero') {
+    const baseHeroP = Math.min(availW, availH) / (64 * warpAspect);
+    P = Math.max(3.6, Math.min(12.5, baseHeroP * gaugeFactor));
+  } else if (rotate90) {
+    // Rotated 90 deg: cloth height spans availW and cloth width spans availH!
+    P = Math.min(availW / clothSpanH, availH / clothSpanW);
+  } else {
+    P = Math.min(availW / clothSpanW, availH / clothSpanH);
+  }
+  P = Math.max(1.4, Math.min(28, P * userScale));
+
+  const Px = P * warpAspect;
+  const Py = P;
+  const Tx = Px / b;
+  const Ty = Py / b;
+  const clothW = nc * Px;
+  const clothH = nr * Py;
+
+  const centerX = width / 2 + panX;
+  const centerY = (zoomLevel === 'full' ? (padTop + availH / 2) : (height / 2)) + panY;
+
+  ctx.save();
+  ctx.translate(centerX, centerY);
+  if (rotate90) {
+    ctx.rotate(Math.PI / 2);
+  }
+  ctx.scale(1, -1);
+  ctx.translate(-clothW / 2, -clothH / 2);
+
+  if (isBack) {
+    ctx.translate(clothW, 0);
+    ctx.scale(-1, 1);
+  }
+
+  // Soft cloth contact shadow on backdrop
+  if (zoomLevel === 'full') {
+    ctx.save();
+    ctx.shadowColor = 'rgba(22, 18, 12, 0.32)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetX = 3;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = rgbCss(colours[1] || [0.1, 0.2, 0.25]);
+    ctx.fillRect(0, 0, clothW, clothH);
+    ctx.restore();
+  }
+
+  const maxRow = Math.max(0, Math.min(nr, Math.ceil(nr * revealRatio)));
+  const detail = P >= 5.2 ? 3 : (P >= 1.8 ? 2 : 1);
+  const yarns = detail >= 2;
+
+  // Exact viewport culling bounds in cloth coordinates (handles both 0 deg and 90 deg rotation!)
+  let xMin, xMax, yMin, yMax;
+  if (rotate90) {
+    xMin = clothW / 2 - centerY - 28;
+    xMax = clothW / 2 + (height - centerY) + 28;
+    yMin = clothH / 2 - centerX - 28;
+    yMax = clothH / 2 + (width - centerX) + 28;
+  } else {
+    xMin = clothW / 2 - centerX - 28;
+    xMax = clothW / 2 + (width - centerX) + 28;
+    yMin = clothH / 2 - (height - centerY) - 28;
+    yMax = clothH / 2 + centerY + 28;
+  }
+  if (isBack) {
+    const bxMin = clothW - xMax;
+    const bxMax = clothW - xMin;
+    xMin = bxMin;
+    xMax = bxMax;
+  }
+  const visColLo = Math.max(0, Math.floor(xMin / Px));
+  const visColHi = Math.min(nc - 1, Math.ceil(xMax / Px));
+  const visRowLo = Math.max(0, Math.floor(yMin / Py));
+  const visRowHi = Math.min(maxRow - 1, Math.ceil(yMax / Py));
+
+  // 1. Thread-size & direction-compliant twisted cotton fringes
+  if (showFringe) {
+    drawTwistedFringe(ctx, {
+      fringeDir: effectiveFringeDir,
+      nc, nr, Px, Py, clothW, clothH, fringeSpan,
+      warpCol, rowEdgeCol, colours, colTone, rowTone, seed,
+      threadSize: ts, stitch: b
+    });
+  }
+
+  // 2. Dense Warp-Faced Plain-Weave Ground
+  const gfill = new Map();
+  const warpRib = new Map();
+  const bead0 = new Map();
+  const bead1 = new Map();
+
+  for (let c = visColLo; c <= visColHi; c++) {
+    const tone = colTone[c];
+    const x = c * Px;
+    let r = visRowLo;
+    while (r <= visRowHi) {
+      const idx = c * nr + r;
+      const gi = warpDyed[idx] > 0 ? warpDyed[idx] : (gground[idx] || 1);
+      let r1 = r + 1;
+      while (r1 <= visRowHi) {
+        const i2 = c * nr + r1;
+        const g2 = warpDyed[i2] > 0 ? warpDyed[i2] : (gground[i2] || 1);
+        if (g2 !== gi) break;
+        r1++;
+      }
+      const base = scaleRgb(colours[gi], tone);
+      const y = r * Py;
+      const h = (r1 - r) * Py;
+      const valley = yarns ? mixScalar(base, 0, 0.18) : base;
+      addBucket(gfill, valley, [x - 0.15, y - 0.15, Px + 0.3, h + 0.3]);
+
+      if (yarns) {
+        const crown = mixScalar(base, 1, 0.08 + 0.06 * lum(base));
+        if (detail >= 3) {
+          for (let j = 0; j < b; j++) {
+            const xt = x + (j + 0.5) * Tx;
+            const up = ((r * b + c * b + j + (isBack ? 1 : 0)) & 1) === 0;
+            addBucket(up ? bead0 : bead1, crown, [xt, y, xt, y + h]);
+          }
+        } else {
+          addBucket(warpRib, crown, [x + 0.5 * Px, y, x + 0.5 * Px, y + h]);
+        }
+      }
+      r = r1;
+    }
+  }
+
+  flushRects(ctx, gfill);
+  if (yarns) {
+    if (detail >= 3) {
+      const on = 0.96 * Ty;
+      const off = 2 * Ty - on;
+      flushSegs(ctx, bead0, 0.94 * Tx, 'butt', [on, off], on * 0.5 - 0.5 * Ty + 4 * Ty);
+      flushSegs(ctx, bead1, 0.94 * Tx, 'butt', [on, off], on * 0.5 - 1.5 * Ty + 4 * Ty);
+    } else {
+      flushSegs(ctx, warpRib, Math.max(0.7, 0.62 * Px), 'butt');
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.09)';
+      ctx.lineWidth = Math.max(0.45, Py * 0.22);
+      ctx.beginPath();
+      for (let r = visRowLo; r <= visRowHi; r++) {
+        const y = r * Py;
+        ctx.moveTo(visColLo * Px, y);
+        ctx.lineTo((visColHi + 1) * Px, y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // Clip floats to woven cloth
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, clothW, maxRow * Py);
+  ctx.clip();
+
+  // 3. Discontinuous back-of-cloth weft turns
+  if (isBack) {
+    ctx.lineCap = 'round';
+    for (const p of backPasses) {
+      if (p.r < visRowLo || p.r > visRowHi) continue;
+      const col = mixScalar(colours[p.ci], 0, 0.14);
+      ctx.strokeStyle = rgbCss(col);
+      ctx.lineWidth = Math.max(0.9, 0.42 * Py);
+      const hi = (p.r & 1) === 0;
+      const offP = rowOffset(lattice, p.r);
+      const x0 = ((hi ? (p.b + 0.85) : (p.a + 0.15)) + offP) * Px;
+      const y0 = (p.r + 0.5) * Py;
+      if (p.next && p.next.r < maxRow) {
+        const q = p.next;
+        const offQ = rowOffset(lattice, q.r);
+        const x3 = ((hi ? (q.b + 0.85) : (q.a + 0.15)) + offQ) * Px;
+        const y3 = (q.r + 0.5) * Py;
+        const bulge = (hi ? 0.65 : -0.65) * Px;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.bezierCurveTo(x0 + bulge, y0, x3 + bulge, y3, x3, y3);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 4. Matte Spun-Cotton Pattern Floats
+  const activeRuns = isBack ? backFloats : runs;
+  const hh = 0.94 * Py;
+  const ge = 0.025 * Px;
+  const yshadow = new Map();
+  const yrim = new Map();
+  const ybody = new Map();
+  const ycrown = new Map();
+  const ytwist = new Map();
+  const bind = new Map();
+  const flatRects = new Map();
+
+  for (let i = 0; i < activeRuns.length; i++) {
+    const run = activeRuns[i];
+    if (run.r < visRowLo || run.r > visRowHi) continue;
+    if (run.b < visColLo - 1 || run.a > visColHi + 1) continue;
+
+    const slub = 0.96 + 0.08 * hash(run.a, run.r, seed + 17);
+    const base = scaleRgb(colours[run.ci], rowTone[run.r] * slub);
+    const off = rowOffset(lattice, run.r);
+    const len = run.b - run.a + 1;
+    const x0 = (run.a + off) * Px + ge;
+    const x1 = (run.a + off + len) * Px - ge;
+    const w = Math.max(0.6, x1 - x0);
+    const waver = (hash(run.a + run.b, run.r, seed + 7) - 0.5) * 0.06 * Py;
+    const yc = (run.r + 0.5) * Py + waver;
+
+    if (!yarns) {
+      addBucket(flatRects, base, [x0, yc - hh * 0.5, w, hh]);
+      continue;
+    }
+
+    const gcol = colours[gground[run.a * nr + run.r] || 1];
+    addBucket(yshadow, mixScalar(gcol, 0, 0.34), [x0, yc - 0.14 * hh, x1, yc - 0.14 * hh]);
+    addBucket(yrim, mixScalar(base, 0, 0.19), [x0, yc - 0.04 * hh, x1, yc - 0.04 * hh]);
+    addBucket(ybody, base, [x0, yc + 0.05 * hh, x1, yc + 0.05 * hh]);
+    addBucket(ycrown, mixScalar(base, 1, 0.09), [x0, yc + 0.17 * hh, x1, yc + 0.17 * hh]);
+
+    if (detail >= 3 && w > 0.5 * hh) {
+      const k = isBack ? 0.52 : -0.52;
+      addBucket(ytwist, mixScalar(base, 0, 0.16), [x0 - k * yc, yc, x1 - k * yc, yc]);
+    }
+
+    for (let ti = 0; ti < run.ties.length; ti++) {
+      const t = run.ties[ti];
+      const shift = pinzi ? ((run.r & 1) * Math.floor(b / 2)) : 0;
+      const g0 = t * b + shift;
+      const q = run.r * b + Math.floor(b / 2);
+      const j = b === 1 ? 0 : ((q + g0 + (isBack ? 1 : 0)) & 1);
+      const xc = (Math.min(nc * b - 1, g0 + j) + 0.5) * Tx;
+      const bc = scaleRgb(colours[gground[t * nr + run.r] || 1], colTone[t]);
+      addBucket(bind, bc, [xc, yc - hh * 0.48, xc, yc + hh * 0.48]);
+    }
+  }
+
+  flushRects(ctx, flatRects);
+  if (yarns) {
+    flushSegs(ctx, yshadow, hh * 0.96, 'butt');
+    flushSegs(ctx, yrim, hh * 0.92, 'butt');
+    flushSegs(ctx, ybody, hh * 0.72, 'butt');
+    flushSegs(ctx, ycrown, hh * 0.34, 'butt');
+    if (ytwist.size > 0) {
+      const k = isBack ? 0.52 : -0.52;
+      ctx.save();
+      ctx.transform(1, 0, k, 1, 0, 0);
+      flushSegs(ctx, ytwist, 0.62 * hh, 'butt', [0.09 * hh, 0.42 * hh], 0);
+      ctx.restore();
+    }
+    flushSegs(ctx, bind, Math.max(0.75, 0.86 * Tx), 'butt');
+  }
+
+  // 4b. Direction-Aware Two-Tone Twined Heading Cord
+  if (twinedCord && !isBack && revealRatio > 0.95 && effectiveFringeDir !== 'none') {
+    const tc = {
+      ...twinedCord,
+      orientation: effectiveFringeDir === 'horizontal' ? 'vertical' : 'horizontal'
+    };
+    drawTwinedCord(ctx, clothW, clothH, Px, Py, tc);
+  }
+
+  ctx.restore(); // end cloth clip
+
+  // 4c. Subtle natural daylight across woven cotton plane
+  if (opts.lighting !== false && revealRatio > 0.99) {
+    const lightGrad = ctx.createLinearGradient(0, clothH, clothW, 0);
+    lightGrad.addColorStop(0, 'rgba(255, 250, 240, 0.06)');
+    lightGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.00)');
+    lightGrad.addColorStop(1, 'rgba(18, 16, 12, 0.08)');
+    ctx.fillStyle = lightGrad;
+    ctx.fillRect(0, 0, clothW, clothH);
+  }
+
+  // 5. Bamboo shuttle sweep animation
+  if (revealRatio < 0.999 && revealRatio > 0.01) {
+    const sy = maxRow * Py;
+    ctx.fillStyle = '#C98A2E';
+    ctx.strokeStyle = '#523210';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, sy);
+    ctx.lineTo(clothW, sy);
+    ctx.stroke();
+
+    const sx = ((maxRow & 1) === 0 ? (revealRatio * 7 % 1) : (1 - (revealRatio * 7 % 1))) * clothW;
+    ctx.beginPath();
+    ctx.moveTo(sx - 18, sy);
+    ctx.quadraticCurveTo(sx, sy + 5.5, sx + 18, sy);
+    ctx.quadraticCurveTo(sx, sy - 5.5, sx - 18, sy);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+  ctx.restore();
+}
+
+/**
+ * Render the weaver's draft (Pinzi staggered brick paper, Square blueprint, or Naive Skew).
+ */
+function renderDraft(ctx, woven, width, height, opts = {}) {
+  const draftMode = opts.draftMode || 'pinzi';
+  const guides = opts.guides || 8;
+  const highlightPinzi = opts.highlightPinzi !== false && draftMode === 'pinzi';
+  const showRods = opts.showRods !== false;
+
+  const { panel, faceties, backties, rodOfRow } = woven;
+  const { nc, nr, grid, colours, isGround } = panel;
+  const isStaggered = draftMode !== 'square';
+
+  ctx.save();
+  ctx.fillStyle = '#FCFBF8';
+  ctx.fillRect(0, 0, width, height);
+
+  const rightMargin = showRods ? 26 : 10;
+  const pad = 12;
+  const availW = Math.max(10, width - pad - rightMargin);
+  const availH = Math.max(10, height - pad * 2);
+
+  const yFactor = isStaggered ? 0.66 : 1.0;
+  const cellW = Math.min(availW / nc, availH / (nr * yFactor));
+  const cellH = cellW * yFactor;
+  const chartW = nc * cellW;
+  const chartH = nr * cellH;
+  const ox = pad + (availW - chartW) / 2;
+  const oy = pad + (availH - chartH) / 2;
+
+  ctx.save();
+  ctx.translate(ox, oy + chartH);
+  ctx.scale(1, -1);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, chartW, chartH);
+  ctx.clip();
+
+  for (let r = 0; r < nr; r++) {
+    const off = isStaggered ? 0.5 * (r & 1) : 0;
+    for (let c = 0; c < nc; c++) {
+      const ci = grid[c * nr + r];
+      if (ci > 0 && !isGround[ci]) {
+        ctx.fillStyle = rgbCss(colours[ci]);
+        ctx.fillRect((c + off) * cellW, r * cellH, cellW + 0.3, cellH + 0.3);
+      }
+    }
+  }
+
+  ctx.strokeStyle = 'rgba(27, 38, 59, 0.22)';
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  for (let r = 0; r <= nr; r++) {
+    ctx.moveTo(0, r * cellH);
+    ctx.lineTo(chartW, r * cellH);
+  }
+  if (isStaggered) {
+    for (let r = 0; r < nr; r++) {
+      const start = (r & 1) === 1 ? 0.5 : 1;
+      for (let x = start; x < nc; x += 1) {
+        ctx.moveTo(x * cellW, r * cellH);
+        ctx.lineTo(x * cellW, (r + 1) * cellH);
+      }
+    }
+  } else {
+    for (let c = 0; c <= nc; c++) {
+      ctx.moveTo(c * cellW, 0);
+      ctx.lineTo(c * cellW, chartH);
+    }
+  }
+  ctx.stroke();
+
+  if (guides > 0) {
+    ctx.strokeStyle = 'rgba(38, 66, 148, 0.55)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    for (let c = guides; c < nc; c += guides) {
+      ctx.moveTo(c * cellW, 0);
+      ctx.lineTo(c * cellW, chartH);
+    }
+    for (let r = guides; r < nr; r += guides) {
+      ctx.moveTo(0, r * cellH);
+      ctx.lineTo(chartW, r * cellH);
+    }
+    ctx.stroke();
+  }
+
+  for (let r = 0; r < nr; r++) {
+    const off = isStaggered ? 0.5 * (r & 1) : 0;
+    for (let c = 0; c < nc; c++) {
+      const idx = c * nr + r;
+      if (faceties[idx] || backties[idx]) {
+        ctx.fillStyle = faceties[idx] ? '#FFFFFF' : '#111111';
+        ctx.beginPath();
+        ctx.arc((c + 0.5 + off) * cellW, (r + 0.5) * cellH, Math.max(1.0, cellH * 0.22), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  if (highlightPinzi && nc >= 12 && nr >= 10) {
+    const midC = Math.floor(nc / 2);
+    const rOdd = Math.floor(nr / 2) | 1;
+    const rEven = rOdd + 1;
+    const drawPin = (cBase, strokeCol) => {
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect((cBase) * cellW, rEven * cellH, cellW, cellH);
+      ctx.strokeRect((cBase - 0.5) * cellW, rOdd * cellH, cellW, cellH);
+      ctx.strokeRect((cBase + 0.5) * cellW, rOdd * cellH, cellW, cellH);
+    };
+    drawPin(midC, '#D63826');
+    if (midC + 2 < nc) drawPin(midC + 2, '#E68A1E');
+  }
+
+  ctx.restore();
+  ctx.strokeStyle = '#1B263B';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(0, 0, chartW, chartH);
+  ctx.restore();
+
+  if (showRods && cellH >= 6) {
+    ctx.fillStyle = '#556070';
+    ctx.font = `${Math.max(8, Math.min(11, Math.floor(cellH * 0.85)))}px sans-serif`;
+    ctx.textBaseline = 'middle';
+    for (let r = 0; r < nr; r++) {
+      if (rodOfRow[r] > 0) {
+        const sy = oy + chartH - (r + 0.5) * cellH;
+        ctx.fillText(String(rodOfRow[r]), ox + chartW + 4, sy);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Render HD phone wallpaper with user-selectable export background.
+ */
+function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth') {
+  ctx.save();
+  const theme = drawExportBackdrop(ctx, width, height, bgStyle || 'cloth', paletteHex || '#164A6C');
+  ctx.save();
+  ctx.translate(0, Math.round(height * 0.15));
+  renderCloth(ctx, woven, width, Math.round(height * 0.70), {
+    mode: 'face',
+    zoomLevel: 'full',
+    fringe: true,
+    autoRotateLandscape: false,
+    bgStyle: 'transparent',
+    pad: Math.round(width * 0.045)
+  });
+  ctx.restore();
+  ctx.fillStyle = theme.subCol;
+  ctx.font = `${Math.round(width * 0.028)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('织锦小工坊 · 海南黎锦品字斜格', width / 2, height - Math.round(height * 0.048));
+  ctx.restore();
+}
+
+/**
+ * Render HD Gift Postcard with custom user text, custom subtitle, and selectable export background.
+ */
+function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgStyle = 'paper', clothGroundHex = '#164A6C', stampName = 'HT Abbas') {
+  ctx.save();
+  const theme = drawExportBackdrop(ctx, width, height, bgStyle || 'paper', clothGroundHex);
+  const m = Math.round(width * 0.04);
+  ctx.strokeStyle = theme.borderCol;
+  ctx.lineWidth = Math.max(1.5, width * 0.0022);
+  ctx.strokeRect(m, m, width - m * 2, height - m * 2);
+
+  const titleStr = sanitizeCanvasText(blessingText);
+  const subStr = sanitizeCanvasText(subtitle);
+  const hasFooter = titleStr.length > 0 || subStr.length > 0;
+  const clothBoxH = Math.round(height * (hasFooter ? 0.66 : 0.80));
+
+  ctx.save();
+  ctx.translate(m * 1.4, m * 1.2);
+  renderCloth(ctx, woven, width - m * 2.8, clothBoxH, {
+    mode: 'face',
+    zoomLevel: 'full',
+    fringe: true,
+    autoRotateLandscape: false,
+    bgStyle: 'transparent',
+    pad: Math.max(6, Math.round(width * 0.01))
+  });
+  ctx.restore();
+
+  const textFont = '"PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  if (hasFooter) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    if (titleStr.length > 0) {
+      const charFactor = titleStr.length > 16 ? 0.042 : (titleStr.length > 9 ? 0.054 : 0.068);
+      ctx.fillStyle = theme.titleCol;
+      ctx.font = `600 ${Math.round(width * charFactor)}px ${textFont}`;
+      ctx.fillText(titleStr, width / 2, Math.round(height * 0.815), width - m * 5.2);
+    }
+
+    if (subStr.length > 0) {
+      ctx.fillStyle = theme.subCol;
+      ctx.font = `${Math.round(width * 0.027)}px ${textFont}`;
+      ctx.fillText(subStr, width / 2, Math.round(height * (titleStr.length > 0 ? 0.878 : 0.835)), width - m * 5.2);
+    }
+  }
+
+  // Authentic Chinese cinnabar-red artist signature chop ("HT Abbas")
+  const sealSize = Math.round(width * 0.092);
+  const sealCx = width - m * 2.35;
+  const sealCy = Math.round(height * (hasFooter ? 0.835 : 0.895));
+  drawChineseSealStamp(ctx, sealCx, sealCy, sealSize, stampName || 'HT Abbas', theme.isDark);
+  ctx.restore();
+}
+
+module.exports = {
+  sanitizeCanvasText,
+  drawChineseSealStamp,
+  drawExportBackdrop,
+  renderCloth,
+  renderDraft,
+  renderWallpaper,
+  renderPostcard
+};

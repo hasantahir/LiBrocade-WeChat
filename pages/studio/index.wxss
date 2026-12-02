@@ -1,0 +1,1048 @@
+.studio-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #ECE7DF;
+}
+
+.full-canvas {
+  position: relative;
+  z-index: 1;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+}
+
+/* Floating Top Navigation Bar */
+.top-bar {
+  position: fixed;
+  left: 24rpx;
+  right: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 30;
+}
+
+.nav-pill {
+  height: 100%;
+  padding: 0 24rpx;
+  border-radius: 999rpx;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+}
+
+.nav-brand {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #161C26;
+  letter-spacing: 0.5rpx;
+}
+
+.nav-divider {
+  width: 2rpx;
+  height: 22rpx;
+  background: rgba(22, 28, 38, 0.16);
+  margin: 0 14rpx;
+}
+
+.nav-action {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #B7473A;
+}
+
+.icon-pill {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+}
+
+.export-pill {
+  height: 64rpx;
+  padding: 0 24rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #161C26;
+}
+
+.pill-press {
+  transform: scale(0.94);
+  opacity: 0.85;
+}
+
+/* Contextual Canvas Floating Buttons */
+.canvas-float-stack {
+  position: fixed;
+  right: 24rpx;
+  bottom: calc(176rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+  z-index: 20;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.stack-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(16rpx);
+}
+
+.float-btn {
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  text-align: center;
+}
+
+.float-btn-active {
+  background: rgba(183, 71, 58, 0.90) !important;
+  color: #FFFDF9 !important;
+}
+
+/* Draft sub-toggle bar */
+.draft-float-bar {
+  position: fixed;
+  left: 24rpx;
+  bottom: calc(176rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: row;
+  padding: 6rpx;
+  border-radius: 999rpx;
+  z-index: 20;
+}
+
+.draft-opt {
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  color: #4B5563;
+}
+
+.draft-opt-active {
+  background: #161C26;
+  color: #FFFDF9;
+  font-weight: 600;
+}
+
+/* Floating Bottom Dock */
+.dock-wrap {
+  position: fixed;
+  left: 32rpx;
+  right: 32rpx;
+  bottom: calc(28rpx + env(safe-area-inset-bottom));
+  z-index: 25;
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dock-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(40rpx);
+}
+
+.dock-pill {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-around;
+  border-radius: 44rpx;
+  padding: 16rpx 12rpx;
+}
+
+.dock-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 140rpx;
+}
+
+.dock-ico {
+  font-size: 36rpx;
+  line-height: 1.1;
+}
+
+.dock-yarn-dot {
+  width: 38rpx;
+  height: 38rpx;
+  border-radius: 50%;
+  border: 6rpx solid #E8DFB8;
+  box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.2);
+}
+
+.dock-lbl {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #27303F;
+  margin-top: 6rpx;
+}
+
+/* Frosted Bottom Sheet */
+.sheet-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  transform: translateY(105%);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.sheet-open {
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.sheet-card {
+  border-radius: 40rpx 40rpx 0 0;
+  padding: 14rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
+  max-height: 54vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-handle-row {
+  display: flex;
+  justify-content: center;
+  padding: 6rpx 0 14rpx;
+}
+
+.sheet-handle {
+  width: 72rpx;
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: rgba(22, 28, 38, 0.18);
+}
+
+.sheet-head {
+  margin-bottom: 18rpx;
+}
+
+.sheet-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #161C26;
+}
+
+.sheet-close {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  background: rgba(22, 28, 38, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  color: #4B5563;
+}
+
+.sheet-body {
+  max-height: 38vh;
+}
+
+.sheet-body-flex {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Style Grid */
+.style-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.style-tile {
+  width: 48.5%;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1.5rpx solid rgba(22, 28, 38, 0.08);
+  border-radius: 24rpx;
+  padding: 18rpx;
+  margin-bottom: 16rpx;
+}
+
+.style-dot-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10rpx;
+}
+
+.style-swatch {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.style-swatch-in {
+  width: 20rpx;
+  height: 20rpx;
+  border-radius: 50%;
+}
+
+.style-badge {
+  font-size: 19rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(183, 71, 58, 0.12);
+  color: #A6362A;
+  font-weight: 600;
+}
+
+.style-name {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #161C26;
+}
+
+.style-sub {
+  font-size: 20rpx;
+  color: #6B7280;
+  margin-top: 4rpx;
+}
+
+/* Motif Sheet */
+.import-banner {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(135deg, #1E324F 0%, #2C5A80 100%);
+  color: #FFFDF9;
+  border-radius: 22rpx;
+  padding: 18rpx 22rpx;
+  margin-bottom: 16rpx;
+}
+
+.import-title {
+  font-size: 25rpx;
+  font-weight: 700;
+}
+
+.import-sub {
+  font-size: 20rpx;
+  color: rgba(255, 253, 249, 0.78);
+  margin-top: 2rpx;
+}
+
+.import-arrow {
+  font-size: 36rpx;
+  color: rgba(255, 253, 249, 0.8);
+}
+
+.cat-scroll {
+  width: 100%;
+  white-space: nowrap;
+  margin-bottom: 14rpx;
+}
+
+.cat-row {
+  display: inline-flex;
+  flex-direction: row;
+}
+
+.cat-pill {
+  padding: 8rpx 20rpx;
+  margin-right: 10rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  background: rgba(22, 28, 38, 0.06);
+  color: #4B5563;
+}
+
+.cat-pill-active {
+  background: #161C26;
+  color: #FFFDF9;
+  font-weight: 600;
+}
+
+.motif-list-scroll {
+  max-height: 22vh;
+}
+
+.chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+/* Yarn Sheet */
+.yarn-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.yarn-card {
+  width: 33.33%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14rpx 8rpx;
+  border-radius: 20rpx;
+  border: 2rpx solid transparent;
+}
+
+.yarn-card-active {
+  border-color: #B7473A;
+  background: rgba(183, 71, 58, 0.08);
+}
+
+.yarn-ball {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 -6rpx 10rpx rgba(0, 0, 0, 0.25), 0 4rpx 10rpx rgba(0, 0, 0, 0.12);
+}
+
+.yarn-dot {
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  margin: 0 3rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.5);
+}
+
+.yarn-name {
+  font-size: 22rpx;
+  margin-top: 8rpx;
+  color: #27303F;
+  font-weight: 500;
+}
+
+.more-btn {
+  text-align: center;
+  padding: 16rpx 0 4rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #B7473A;
+}
+
+/* Craft & Export Sheet */
+.sub-label {
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #6B7280;
+  margin-bottom: 10rpx;
+}
+
+.screening-strip {
+  padding: 14rpx 18rpx;
+  border-radius: 16rpx;
+  background: rgba(22, 28, 38, 0.05);
+  font-size: 21rpx;
+  color: #4B5563;
+}
+
+.privacy-note {
+  font-size: 20rpx;
+  color: #6B7280;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.hidden-export-canvas {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 720px;
+  height: 960px;
+}
+
+/* Live Thread Gauge Pill & Craft Slider Box */
+.gauge-badge {
+  position: fixed;
+  left: 24rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #374151;
+  z-index: 20;
+}
+
+.gauge-box {
+  background: rgba(22, 28, 38, 0.045);
+  border-radius: 22rpx;
+  padding: 16rpx 18rpx;
+  margin-bottom: 18rpx;
+}
+
+.gauge-readout {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: #B7473A;
+}
+
+.gauge-pill {
+  flex: 1;
+  text-align: center;
+  padding: 8rpx 4rpx;
+  margin: 0 4rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  background: rgba(255, 255, 255, 0.72);
+  color: #374151;
+}
+
+.gauge-pill-active {
+  background: #161C26;
+  color: #FFFDF9;
+  font-weight: 600;
+}
+
+/* v2.3 Export Sheet Preview & 6-Format File Grid */
+.export-top-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.export-thumb {
+  width: 156rpx;
+  height: 196rpx;
+  border-radius: 18rpx;
+  background: #F4EFE6;
+  border: 1.5rpx solid rgba(22, 28, 38, 0.10);
+  flex-shrink: 0;
+}
+
+.export-opts-col {
+  flex: 1;
+}
+
+.sm-chip {
+  padding: 10rpx 18rpx;
+  font-size: 22rpx;
+  margin: 0 8rpx 8rpx 0;
+}
+
+.xs-chip {
+  padding: 6rpx 14rpx;
+  font-size: 20rpx;
+  margin: 0 8rpx 8rpx 0;
+}
+
+.export-file-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 14rpx;
+}
+
+.file-chip {
+  width: 31.5%;
+  text-align: center;
+  padding: 14rpx 6rpx;
+  margin-bottom: 12rpx;
+  border-radius: 18rpx;
+  background: rgba(22, 28, 38, 0.06);
+  color: #161C26;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+
+/* v2.4 Middle Pane Mode Strip, Multi-Motif Slot Bar & Field Panel */
+.mode-pill {
+  padding: 10rpx 22rpx;
+  margin-right: 10rpx;
+  border-radius: 999rpx;
+  font-size: 23rpx;
+  font-weight: 600;
+  background: rgba(22, 28, 38, 0.06);
+  color: #374151;
+}
+
+.mode-pill-active {
+  background: #B7473A;
+  color: #FFFDF9;
+  box-shadow: 0 6rpx 14rpx rgba(183, 71, 58, 0.25);
+}
+
+.slot-pill {
+  padding: 8rpx 18rpx;
+  margin-right: 10rpx;
+  border-radius: 16rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5rpx solid rgba(22, 28, 38, 0.12);
+  color: #27303F;
+}
+
+.slot-pill-active {
+  background: #161C26;
+  border-color: #161C26;
+  color: #FFFDF9;
+}
+
+.slot-pill-mix {
+  background: rgba(183, 71, 58, 0.12);
+  border-color: rgba(183, 71, 58, 0.28);
+  color: #A6362A;
+}
+
+.field-panel {
+  padding: 6rpx 0 12rpx;
+}
+
+.field-desc-card {
+  background: rgba(22, 28, 38, 0.045);
+  border-radius: 22rpx;
+  padding: 20rpx 22rpx;
+  margin-bottom: 20rpx;
+}
+
+.field-desc-title {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #161C26;
+  margin-bottom: 6rpx;
+}
+
+.field-desc-text {
+  font-size: 22rpx;
+  color: #4B5563;
+  line-height: 1.5;
+}
+
+/* v3.1 Export Background Swatches & Custom Postcard Text Inputs */
+.mini-label {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #6B7280;
+  margin-bottom: 8rpx;
+}
+
+.bg-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+.bg-pill {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6rpx 14rpx 6rpx 8rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 500;
+  background: rgba(22, 28, 38, 0.06);
+  color: #27303F;
+  border: 1.5rpx solid transparent;
+}
+
+.bg-pill-active {
+  background: #161C26;
+  color: #FFFDF9;
+  font-weight: 600;
+}
+
+.bg-dot {
+  width: 22rpx;
+  height: 22rpx;
+  border-radius: 50%;
+  margin-right: 8rpx;
+  border: 1.5rpx solid rgba(128, 128, 128, 0.4);
+}
+
+.postcard-text-box {
+  margin-top: 14rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 20rpx;
+  background: rgba(22, 28, 38, 0.045);
+}
+
+.clear-text-btn {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #B7473A;
+}
+
+.input-row {
+  width: 100%;
+}
+
+.glass-input {
+  width: 100%;
+  height: 64rpx;
+  padding: 0 18rpx;
+  border-radius: 14rpx;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1.5rpx solid rgba(22, 28, 38, 0.14);
+  font-size: 24rpx;
+  color: #161C26;
+}
+
+.glass-input-sm {
+  height: 56rpx;
+  font-size: 22rpx;
+  color: #374151;
+}
+
+.input-ph {
+  color: #9CA3AF;
+}
+
+
+.stamp-input {
+  color: #B5221C;
+  font-weight: 700;
+}
+
+/* ==================== LANDSCAPE RESPONSIVE ADAPTATIONS ====================
+ * CRITICAL WeChat Mini Program rule: 1rpx = windowWidth / 750.
+ * When rotated to landscape (~844-932px wide), rpx values more than double!
+ * Every UI chrome element under .is-landscape therefore uses true physical `px`
+ * so icons, pills, dock, and sheets stay sleek and leave maximum space for the cloth.
+ */
+.is-landscape .top-bar {
+  left: 14px;
+}
+
+.is-landscape .nav-pill {
+  padding: 0 12px;
+  border-radius: 999px;
+}
+
+.is-landscape .nav-brand {
+  font-size: 13px;
+  letter-spacing: 0.2px;
+}
+
+.is-landscape .nav-divider {
+  width: 1px;
+  height: 11px;
+  margin: 0 8px;
+}
+
+.is-landscape .nav-action {
+  font-size: 11px;
+}
+
+.is-landscape .icon-pill {
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+}
+
+.is-landscape .export-pill {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.is-landscape .gauge-badge {
+  left: 14px;
+  padding: 4px 10px;
+  font-size: 10px;
+}
+
+.is-landscape .canvas-float-stack {
+  right: 14px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  gap: 6px;
+}
+
+.is-landscape .float-btn {
+  padding: 5px 11px;
+  font-size: 11px;
+}
+
+.is-landscape .draft-float-bar {
+  left: 14px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  padding: 3px;
+}
+
+.is-landscape .draft-opt {
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+.is-landscape .dock-wrap {
+  left: 50%;
+  right: auto;
+  width: 264px;
+  transform: translateX(-50%);
+  bottom: calc(10px + env(safe-area-inset-bottom));
+}
+
+.is-landscape .dock-hidden {
+  transform: translateX(-50%) translateY(28px);
+}
+
+.is-landscape .dock-pill {
+  border-radius: 24px;
+  padding: 6px 8px;
+}
+
+.is-landscape .dock-item {
+  width: 60px;
+}
+
+.is-landscape .dock-ico {
+  font-size: 16px;
+}
+
+.is-landscape .dock-yarn-dot {
+  width: 17px;
+  height: 17px;
+  border-width: 3px;
+}
+
+.is-landscape .dock-lbl {
+  font-size: 10px;
+  margin-top: 2px;
+}
+
+/* Landscape Frosted Sheet (centered compact modal drawer in px) */
+.is-landscape .sheet-wrap {
+  left: 50%;
+  right: auto;
+  width: 480px;
+  max-width: 82vw;
+  transform: translateX(-50%) translateY(105%);
+}
+
+.is-landscape .sheet-open {
+  transform: translateX(-50%) translateY(0);
+}
+
+.is-landscape .sheet-card {
+  border-radius: 20px 20px 0 0;
+  padding: 8px 16px calc(14px + env(safe-area-inset-bottom));
+  max-height: 78vh;
+}
+
+.is-landscape .sheet-handle-row {
+  padding: 3px 0 6px;
+}
+
+.is-landscape .sheet-handle {
+  width: 36px;
+  height: 4px;
+}
+
+.is-landscape .sheet-head {
+  margin-bottom: 8px;
+}
+
+.is-landscape .sheet-title {
+  font-size: 14px;
+}
+
+.is-landscape .sheet-close {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+
+.is-landscape .sheet-body {
+  max-height: 60vh;
+}
+
+.is-landscape .motif-list-scroll {
+  max-height: 30vh;
+}
+
+.is-landscape .sub-label,
+.is-landscape .mini-label {
+  font-size: 11px;
+  margin-bottom: 5px;
+}
+
+.is-landscape .chip {
+  padding: 5px 11px;
+  font-size: 11px;
+}
+
+.is-landscape .sm-chip {
+  padding: 4px 9px;
+  font-size: 11px;
+  margin: 0 4px 4px 0;
+}
+
+.is-landscape .xs-chip {
+  padding: 3px 8px;
+  font-size: 10px;
+  margin: 0 4px 4px 0;
+}
+
+.is-landscape .style-tile {
+  border-radius: 12px;
+  padding: 9px;
+  margin-bottom: 8px;
+}
+
+.is-landscape .style-swatch {
+  width: 24px;
+  height: 24px;
+}
+
+.is-landscape .style-swatch-in {
+  width: 10px;
+  height: 10px;
+}
+
+.is-landscape .style-badge {
+  font-size: 9px;
+  padding: 2px 6px;
+}
+
+.is-landscape .style-name {
+  font-size: 12px;
+}
+
+.is-landscape .style-sub {
+  font-size: 10px;
+}
+
+.is-landscape .import-banner {
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.is-landscape .import-title {
+  font-size: 12px;
+}
+
+.is-landscape .import-sub {
+  font-size: 10px;
+}
+
+.is-landscape .cat-pill,
+.is-landscape .mode-pill,
+.is-landscape .slot-pill {
+  padding: 4px 10px;
+  margin-right: 5px;
+  font-size: 11px;
+}
+
+.is-landscape .yarn-card {
+  width: 25%;
+  padding: 6px 4px;
+  border-radius: 10px;
+}
+
+.is-landscape .yarn-ball {
+  width: 34px;
+  height: 34px;
+}
+
+.is-landscape .yarn-dot {
+  width: 9px;
+  height: 9px;
+}
+
+.is-landscape .yarn-name {
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.is-landscape .more-btn {
+  font-size: 11px;
+  padding: 8px 0 2px;
+}
+
+.is-landscape .gauge-box {
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.is-landscape .gauge-readout {
+  font-size: 11px;
+}
+
+.is-landscape .gauge-pill {
+  padding: 4px 3px;
+  margin: 0 2px;
+  font-size: 10px;
+}
+
+.is-landscape .screening-strip {
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 10px;
+}
+
+.is-landscape .export-thumb {
+  width: 82px;
+  height: 102px;
+  border-radius: 10px;
+}
+
+.is-landscape .bg-pill {
+  padding: 3px 8px 3px 5px;
+  font-size: 10px;
+}
+
+.is-landscape .bg-dot {
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+}
+
+.is-landscape .postcard-text-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+
+.is-landscape .clear-text-btn {
+  font-size: 10px;
+}
+
+.is-landscape .glass-input {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.is-landscape .glass-input-sm {
+  height: 28px;
+  font-size: 11px;
+}
+
+.is-landscape .btn-primary,
+.is-landscape .btn-secondary {
+  font-size: 12px;
+  padding: 9px 14px;
+}
+
+.is-landscape .file-chip {
+  padding: 7px 4px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.is-landscape .privacy-note {
+  font-size: 10px;
+}
