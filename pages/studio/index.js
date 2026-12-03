@@ -64,7 +64,6 @@ Page({
     blessingId: 'coconut',
     customTitle: '椰风海韵',
     customSubtitle: '海南黎锦 · 踞腰织机品字斜格',
-    stampName: 'HT Abbas',
     hasCustomMotif: false,
     customMotifName: '我的纹样',
     formatLabel: '标准锦片',
@@ -90,6 +89,7 @@ Page({
   manualRotate: null, // null = auto (rotate tall cloths in landscape), true/false = user override
   animTimer: null,
   rafPending: false,
+  lastWoven: null,
   mixIdx: 0,
 
   onLoad(query) {
@@ -171,7 +171,7 @@ Page({
     const seq = app.ensureFigureSequence(d);
     const pal = PALETTES[d.palette] || PALETTES.cobalt;
     const cm = app.globalData.customMotif;
-    const spec = app.getThreadSpec(d.threadSize, d.format);
+    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
 
     let activeSlot = this.data.activeSlot;
     if (activeSlot >= seq.length) activeSlot = -1;
@@ -311,11 +311,14 @@ Page({
           panX: this.panX,
           panY: this.panY
         });
+        // setData crosses to the view layer; send it only when something shown changed,
+        // not on every pan or pinch frame (the woven cloth is cached in app.js).
         if (this.data.isRotated !== rotate90) {
           this.setData({ screening: woven.screening, isRotated: rotate90 });
-        } else {
+        } else if (this.lastWoven !== woven) {
           this.setData({ screening: woven.screening });
         }
+        this.lastWoven = woven;
       } catch (err) {
         console.error('[librocade] redraw error:', err);
       }
@@ -496,7 +499,7 @@ Page({
     const d = app.globalData.design;
     const preset = MIX_PRESETS[this.mixIdx % MIX_PRESETS.length];
     this.mixIdx++;
-    const spec = app.getThreadSpec(d.threadSize, d.format);
+    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
     d.centreMode = 'figures';
     d.ikat = false;
     d.figureSequence = Array.from({ length: spec.cells }, (_, i) => preset[i % preset.length]);
@@ -529,7 +532,7 @@ Page({
     if (d.centreMode === 'figures' && d.figure !== 'custom') {
       const fA = FIGURE_LIST[Math.floor(Math.random() * FIGURE_LIST.length)].id;
       const fB = FIGURE_LIST[Math.floor(Math.random() * FIGURE_LIST.length)].id;
-      const spec = app.getThreadSpec(d.threadSize, d.format);
+      const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
       d.figureSequence = Array.from({ length: spec.cells }, (_, i) => (i === 1 || i === spec.cells - 2) ? fB : fA);
       d.figure = fA;
     }
@@ -738,11 +741,6 @@ Page({
     this.scheduleExportThumb();
   },
 
-  onStampNameInput(e) {
-    this.setData({ stampName: e.detail.value });
-    this.scheduleExportThumb();
-  },
-
   onClearPostcardText() {
     app.haptic();
     this.setData({
@@ -770,10 +768,11 @@ Page({
       renderDraft(ctx, woven, w, h, {
         draftMode: app.globalData.design.lattice === 'pinzi' ? 'pinzi' : 'square',
         guides: 8,
-        highlightPinzi: false
+        highlightPinzi: false,
+        seal: true
       });
     } else {
-      renderPostcard(ctx, woven, w, h, this.data.customTitle, this.data.customSubtitle, bgStyle, clothGroundHex, this.data.stampName);
+      renderPostcard(ctx, woven, w, h, this.data.customTitle, this.data.customSubtitle, bgStyle, clothGroundHex);
     }
   },
 
@@ -814,13 +813,7 @@ Page({
             success: () => { wx.hideLoading(); wx.showToast({ title: this.data.zh ? '已保存到相册' : 'Saved', icon: 'success' }); },
             fail: (err) => {
               wx.hideLoading();
-              if (err && err.errMsg && err.errMsg.indexOf('auth deny') >= 0) {
-                wx.showModal({
-                  title: this.data.zh ? '需要相册权限' : 'Permission Needed',
-                  content: this.data.zh ? '请在设置中允许保存到相册' : 'Allow album access in Settings.',
-                  success: (m) => { if (m.confirm) wx.openSetting(); }
-                });
-              }
+              app.explainPermissionFailure(err, this.data.zh);
             }
           });
         },
@@ -868,7 +861,8 @@ Page({
     const code = generateLatex(app.globalData.design, app.globalData.customMotif);
     wx.setClipboardData({
       data: code,
-      success: () => wx.showToast({ title: this.data.zh ? 'LaTeX 已复制' : 'LaTeX copied', icon: 'success' })
+      success: () => wx.showToast({ title: this.data.zh ? 'LaTeX 已复制' : 'LaTeX copied', icon: 'success' }),
+      fail: (err) => app.explainPermissionFailure(err, this.data.zh)
     });
   },
 

@@ -2,7 +2,18 @@
   "description": "织锦小工坊 · Li Brocade Studio (Pinzi Loom + Photo/File Motif Import)",
   "packOptions": {
     "ignore": [
-      { "type": "file", "value": "README.md" }
+      {
+        "type": "file",
+        "value": "README.md"
+      },
+      {
+        "type": "suffix",
+        "value": ".md"
+      },
+      {
+        "type": "folder",
+        "value": "tests"
+      }
     ]
   },
   "setting": {

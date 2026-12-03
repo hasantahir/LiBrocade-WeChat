@@ -105,6 +105,7 @@
             </view>
             <view class="style-name">{{zh ? item.titleZh : item.titleEn}}</view>
             <view class="style-sub">{{zh ? item.subZh : item.subEn}}</view>
+            <view class="style-src" wx:if="{{item.sourceZh}}">{{zh ? item.sourceZh : item.sourceEn}}</view>
           </view>
         </view>
       </scroll-view>
@@ -426,15 +427,6 @@
               placeholder="{{zh ? '可选副标题' : 'Optional subtitle'}}"
               placeholder-class="input-ph"
               bindinput="onPostcardSubtitleInput"
-            />
-            <input
-              class="glass-input glass-input-sm stamp-input"
-              style="flex: 1;"
-              value="{{stampName}}"
-              maxlength="16"
-              placeholder="{{zh ? '印章名' : 'Stamp'}}"
-              placeholder-class="input-ph"
-              bindinput="onStampNameInput"
             />
           </view>
           <view class="chip-wrap" style="margin-top: 10rpx;">

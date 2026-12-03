@@ -5,7 +5,22 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
-## [Unreleased]
+## [3.2.2] (2026-12-03)
+
+### Fixed
+- **Pinzi mapping (不歪):** square drafts are now carried onto the bricks by the 1-2-1 rule of librocade v2.9 for every shape, not only for single-cell stems. Even rows copy the drawing; each brick of the offset rows takes the colour of any cell beneath it, so a run of n cells becomes n + 1 bricks centred on the same line. Bars, bodies and filled shapes no longer shift by half a brick on alternate rows (a three-cell bar had row centres 4.5, 5, 4.5, 5; now 4.5 throughout). Where two pattern colours share a brick the lower motif slot wins, so mirrored motifs stay mirrored.
+- **Thread size on the pinzi lattice:** a brick is now always two warp ends, so the half-brick shift of alternate rows is exactly one warp end at every thread size. Before, 0.06 cm used 3 ends and 0.16 cm used 1, giving shifts of 1.5 and 0.5 ends and tie-downs out of line with their floats. Thread size now changes only the number of bricks; the square lattice keeps 1 to 3 ends per stitch.
+- **Odd row counts:** every format and thread size now has an odd number of rows, so rows mirrored top to bottom (上下对称) lie on the same offset, as librocade expects.
+
+### Changed
+- **Smooth pan and pinch:** `app.buildCurrentWoven()` keeps the woven cloth until the design, the custom motif or the palette changes, so pan, pinch, rotation and the shuttle animation no longer recompose and reweave the cloth on every frame; the studio sends `setData` only when the cloth changes.
+- **Provenance:** 传统黎锦 (Li Heritage) now holds the 21 figures traced to documented Li brocade references. The coconut palm and the six new compositions (pine, spiral frog, twin diamond, sun, moon, roads) move to a new category, 新创纹样 (New Designs). The four heritage cloths in 风格 (Style) are labelled as recomposed from photographs.
+- **Maker's seal 哈桑:** the postcard seal now reads 哈桑 in squared seal script (缪篆), drawn as strokes (`engine/seal.js`) so it looks the same on every phone: Zhuwen (朱文) on light backdrops, Baiwen (白文) on dark ones. It is the program's attribution mark and is no longer editable; the subtitle field carries the user's own signature. Postcards, wallpapers and exported charts carry the seal; SVG, WIF, JSON, TXT and CSV charts and the LaTeX snippet carry the attribution.
+
+### Added
+- `PRIVACY.md`: the items and purpose texts to declare in the privacy guide (用户隐私保护指引).
+- `app.explainPermissionFailure()`: privacy and permission failures of photo, file, album and clipboard calls are explained to the user instead of failing silently.
+- `tests/run.js`: 26 engine checks that run with plain Node (`node tests/run.js`); the folder is left out of the uploaded package.
 
 ### Repository
 - Published as a git repository. `LICENSE` now holds the verbatim GNU AGPL v3 text, as the previous placeholder asked before publication; the copyright and dual-licence statement moved to `NOTICE`.

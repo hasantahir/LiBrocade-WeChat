@@ -1,0 +1,227 @@
+// Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+//
+// Engine checks for the mini program, run with plain Node (no packages needed):
+//   node tests/run.js
+// They load app.js and engine/ exactly as WeChat does, behind a minimal wx stub.
+// This folder is excluded from the uploaded package (project.config.json, packOptions).
+
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
+
+global.wx = {
+  getWindowInfo: () => ({ windowWidth: 390, windowHeight: 844, pixelRatio: 3, statusBarHeight: 47 }),
+  getSystemInfoSync: () => global.wx.getWindowInfo(),
+  getMenuButtonBoundingClientRect: () => ({ top: 51, left: 296, width: 87, height: 32, right: 383, bottom: 83 }),
+  vibrateShort() {},
+  showModal() {}
+};
+let app = null;
+global.App = (cfg) => { app = cfg; };
+global.getApp = () => app;
+require(path.join(ROOT, 'app.js'));
+app.onLaunch({});
+
+const pinzi = require(path.join(ROOT, 'engine/pinzi.js'));
+const renderer = require(path.join(ROOT, 'engine/renderer.js'));
+const motifs = require(path.join(ROOT, 'engine/motifs.js'));
+const palettes = require(path.join(ROOT, 'engine/palettes.js'));
+const seal = require(path.join(ROOT, 'engine/seal.js'));
+
+let passed = 0;
+let failed = 0;
+function check(name, ok, detail) {
+  if (ok) passed++; else failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
+}
+
+const FORMATS = ['heritage_indigo', 'heritage_diamond', 'heritage_loom', 'heritage_skirt', 'panel', 'scarf', 'allover', 'belt'];
+const SIZES = [0.06, 0.07, 0.08, 0.10, 0.13, 0.145, 0.16];
+const baseDesign = JSON.parse(JSON.stringify(app.globalData.design));
+function setDesign(patch) { app.globalData.design = { ...JSON.parse(JSON.stringify(baseDesign)), ...patch }; }
+
+// ---------------------------------------------------------------- 1. 1-2-1 rule (不歪)
+function tile(rows, opts = {}) {
+  const m = { w: rows[0].length, h: rows.length, rows: rows.map((s) => Uint8Array.from(s, (ch) => (ch === '.' ? 0 : Number(ch)))) };
+  return pinzi.composeSingleMotif(m, 'hainan_indigo', { lattice: 'pinzi', pad: 2, ...opts });
+}
+/** horizontal centre of the pattern bricks in each pattern row, in stitch widths */
+function rowCentres(p) {
+  const out = [];
+  for (let r = 0; r < p.nr; r++) {
+    let lo = Infinity, hi = -Infinity;
+    for (let c = 0; c < p.nc; c++) {
+      if (p.grid[c * p.nr + r] > 1) {
+        const x = c + ((r & 1) ? 0.5 : 0);
+        lo = Math.min(lo, x); hi = Math.max(hi, x + 1);
+      }
+    }
+    if (lo < Infinity) out.push((lo + hi) / 2);
+  }
+  return out;
+}
+function bricksPerRow(p) {
+  const out = [];
+  for (let r = 0; r < p.nr; r++) {
+    let n = 0;
+    for (let c = 0; c < p.nc; c++) if (p.grid[c * p.nr + r] > 1) n++;
+    if (n) out.push(n);
+  }
+  return out;
+}
+{
+  const stem = tile(['..1..', '..1..', '..1..', '..1..', '..1..']);
+  check('one-cell stem stays on one line', new Set(rowCentres(stem)).size === 1, rowCentres(stem).join(' '));
+  check('one-cell stem follows 1-2-1 (品)', bricksPerRow(stem).join('') === '12121', bricksPerRow(stem).join(''));
+  const bar = tile(['.111.', '.111.', '.111.', '.111.', '.111.']);
+  check('three-cell bar stays centred (no half-brick zigzag)', new Set(rowCentres(bar)).size === 1, rowCentres(bar).join(' '));
+  check('three-cell bar widens to four bricks on offset rows', bricksPerRow(bar).join(',') === '3,4,3,4,3', bricksPerRow(bar).join(','));
+  const skew = tile(['.111.', '.111.', '.111.', '.111.', '.111.'], { skewTest: true });
+  check('naive shift (draft comparison view) still leans', new Set(rowCentres(skew)).size === 2);
+}
+{
+  // a motif and its mirrored copy must be mirror images on the bricks, about the motif's
+  // axis A = x0 + w / 2 (x0 = left edge of the drawing): even rows map brick c to
+  // 2A - 1 - c, offset rows to 2A - 2 - c
+  let bad = [];
+  for (const cat of motifs.FIGURE_CATEGORIES) {
+    for (const f of cat.figures) {
+      const m = motifs.getFigure(f.id);
+      const a = pinzi.composeSingleMotif(m, 'hainan_indigo', { lattice: 'pinzi', pad: 2 });
+      const nc = a.nc, nr = a.nr;
+      // the same motif drawn mirrored, through the public composer
+      const mf = { ...m, rows: m.rows.map((row) => Uint8Array.from(row).reverse()) };
+      const b = pinzi.composeSingleMotif(mf, 'hainan_indigo', { lattice: 'pinzi', pad: 2 });
+      let ok = true;
+      for (let r = 0; r < nr && ok; r++) {
+        for (let c = 0; c < nc; c++) {
+          const twoA = 2 * (Math.floor(nc / 2) - Math.floor(m.w / 2)) + m.w;
+          const mc = (r & 1) ? twoA - 2 - c : twoA - 1 - c;
+          if (mc < 0 || mc >= nc) continue;
+          if ((a.grid[c * nr + r] > 1) !== (b.grid[mc * nr + r] > 1)) { ok = false; break; }
+        }
+      }
+      if (!ok) bad.push(f.id);
+    }
+  }
+  check('every one of the 91 figures mirrors exactly on the pinzi lattice', bad.length === 0, bad.length ? bad.join(' ') : '91 figures');
+}
+
+// ---------------------------------------------------------------- 2. thread size, rows, stitch
+{
+  let stitchOk = true, oddOk = true, squareKeeps = true, tieOk = true, floatOk = true, errors = [];
+  for (const f of FORMATS) {
+    for (const ts of SIZES) {
+      const sp = app.getThreadSpec(ts, f, 'pinzi');
+      if (sp.stitch !== 2) stitchOk = false;
+      if ((sp.nr & 1) !== 1) oddOk = false;
+      const sq = app.getThreadSpec(ts, f, 'square');
+      if ((ts <= 0.07 && sq.stitch !== 3) || (ts >= 0.145 && sq.stitch !== 1)) squareKeeps = false;
+      try {
+        setDesign({ format: f, threadSize: ts, lattice: 'pinzi' });
+        const w = app.buildCurrentWoven();
+        if ((w.panel.nr & 1) !== 1 || w.stitch !== 2) oddOk = false;
+        if (w.screening.longest > w.maxFloat) floatOk = false;
+        // tie-downs on offset rows fall on a warp end inside the brick (renderer's formula)
+        const b = w.stitch;
+        for (const run of w.runs) {
+          for (const t of run.ties) {
+            const off = (run.r & 1) ? 0.5 : 0;
+            const shift = (run.r & 1) * Math.floor(b / 2);
+            for (const j of [0, 1]) {
+              const end = t * b + shift + j;          // warp end used for the tie
+              const lo = (t + off) * b, hi = (t + 1 + off) * b;
+              if (!(end >= lo && end + 1 <= hi)) tieOk = false;
+            }
+          }
+        }
+      } catch (e) { errors.push(`${f}@${ts}: ${e.message}`); }
+    }
+  }
+  check('pinzi: two warp ends per brick at every thread size', stitchOk);
+  check('odd number of rows for every format and thread size', oddOk);
+  check('square lattice keeps 1 to 3 ends per stitch', squareKeeps);
+  check('pinzi tie-downs sit on warp ends inside their brick', tieOk);
+  check('no free float longer than the limit', floatOk);
+  check(`all ${FORMATS.length} formats x ${SIZES.length} thread sizes compose and weave`, errors.length === 0, errors.slice(0, 3).join('; '));
+  setDesign({});
+}
+
+// ---------------------------------------------------------------- 3. cache for pan and pinch
+{
+  setDesign({ format: 'panel', threadSize: 0.08 });
+  const a = app.buildCurrentWoven();
+  const b = app.buildCurrentWoven();
+  check('repeated redraws reuse the woven cloth', a === b);
+  app.globalData.design.seed = (app.globalData.design.seed || 0) + 1;
+  const c = app.buildCurrentWoven();
+  check('a design change weaves again', c !== b);
+  app.globalData.customMotif = { w: 3, h: 3, rows: [Uint8Array.from([0, 1, 0]), Uint8Array.from([1, 1, 1]), Uint8Array.from([0, 1, 0])] };
+  const d = app.buildCurrentWoven();
+  check('a new custom motif weaves again', d !== c);
+  app.globalData.customMotif = null;
+  setDesign({ palette: 'photo' });
+  palettes.setPhotoPalette({ ground: '#203040', threads: ['#E0C080', '#C03020'] });
+  const e1 = app.buildCurrentWoven();
+  palettes.setPhotoPalette({ ground: '#203040', threads: ['#80C0E0', '#C03020'] });
+  const e2 = app.buildCurrentWoven();
+  check('a replaced photo palette weaves again', e1 !== e2);
+  setDesign({});
+}
+
+// ---------------------------------------------------------------- 4. provenance
+{
+  const heritage = ['human', 'crab', 'frog', 'fish', 'turtle', 'deer', 'bird', 'ox', 'banyan', 'ancestors', 'lizard',
+    'butterfly', 'goat', 'hill', 'elk', 'peacock', 'duck', 'kingfisher', 'sapling', 'star', 'saltire'];
+  const newDesigns = ['coconut', 'pine', 'spiralfrog', 'twindiamond', 'sun', 'moon', 'roads'];
+  const cat = (id) => motifs.FIGURE_CATEGORIES.find((c) => c.id === id).figures.map((f) => f.id).sort().join();
+  check('传统黎锦 holds exactly the 21 documented heritage figures', cat('heritage') === heritage.slice().sort().join());
+  check('新创纹样 holds the 7 new compositions, coconut included', cat('newstyle') === newDesigns.slice().sort().join());
+  check('all 91 figures are still available', motifs.FIGURE_LIST.length === 91);
+  const fromPhotos = motifs.STORIES.filter((s) => s.id.indexOf('heritage-') === 0);
+  check('the four photo-based cloths say they are recomposed', fromPhotos.length === 4 && fromPhotos.every((s) => s.sourceZh && s.sourceEn));
+}
+
+// ---------------------------------------------------------------- 5. seal and attribution
+function recordingCtx() {
+  const calls = [];
+  const grad = { addColorStop() {} };
+  return new Proxy({ calls }, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (k === 'createLinearGradient' || k === 'createRadialGradient' || k === 'createPattern') return () => grad;
+      if (k === 'measureText') return (s) => ({ width: String(s).length * 10 });
+      return (...args) => { calls.push([k, args]); };
+    },
+    set(t, k, v) { t[k] = v; return true; }
+  });
+}
+{
+  check('the seal reads 哈桑', seal.SEAL_NAME === '哈桑');
+  setDesign({ format: 'panel', threadSize: 0.08 });
+  const w = app.buildCurrentWoven();
+  const errs = [];
+  const run = (name, fn) => { try { fn(); } catch (e) { errs.push(`${name}: ${e.message}`); } };
+  const ctxP = recordingCtx();
+  run('postcard', () => renderer.renderPostcard(ctxP, w, 1200, 1600, '椰风海韵', '海南黎锦', 'paper', '#164A6C'));
+  run('postcard dark', () => renderer.renderPostcard(recordingCtx(), w, 1200, 1600, '', '', 'charcoal', '#164A6C'));
+  run('wallpaper', () => renderer.renderWallpaper(recordingCtx(), w, 1080, 2340, '#164A6C', 'cloth'));
+  run('chart', () => renderer.renderDraft(recordingCtx(), w, 1200, 1600, { draftMode: 'pinzi', guides: 8, seal: true }));
+  run('cloth', () => renderer.renderCloth(recordingCtx(), w, 390, 760, { zoomLevel: 'full' }));
+  run('cloth macro', () => renderer.renderCloth(recordingCtx(), w, 390, 760, { zoomLevel: 'macro' }));
+  check('postcard, wallpaper, chart and cloth render without errors', errs.length === 0, errs.join('; '));
+  const sealStrokes = ctxP.calls.filter(([k]) => k === 'lineTo').length;
+  const latinText = ctxP.calls.filter(([k, a]) => k === 'fillText' && /ABBAS|H T/.test(String(a[0]))).length;
+  check('postcard carries the 哈桑 seal, not the old Latin chop', sealStrokes > 20 && latinText === 0);
+  const svg = pinzi.generateSvg(w);
+  check('SVG export carries the seal and the attribution', svg.indexOf('<title>哈桑</title>') > 0 && svg.indexOf('Hasan T Abbas') > 0);
+  check('WIF export names the authors', /Author=.*Hasan T Abbas/.test(pinzi.generateWif(w)));
+  check('JSON, chart and LaTeX exports carry the attribution',
+    JSON.parse(pinzi.generateJson(w)).seal === '哈桑' &&
+    pinzi.generateChart(w, 'txt').indexOf('哈桑') > 0 && pinzi.generateChart(w, 'csv').indexOf('哈桑') > 0 &&
+    pinzi.generateLatex(app.globalData.design, null).indexOf('哈桑') > 0);
+  setDesign({});
+}
+
+console.log(`\n${passed} of ${passed + failed} checks passed`);
+process.exit(failed ? 1 : 0);

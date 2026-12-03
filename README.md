@@ -1,4 +1,4 @@
-# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.2)
+# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.2.2)
 
 Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D port of `librocade` v3.0 featuring the **Pinzi (`品字斜格`) backstrap loom skeleton**, **2026 Liquid Glass UI** (cross-platform iOS & Android), **Thread Size & Resolution control**, **Multi-Format Cloths (Panel, Wide Scarf, All-Over Diamonds, Belt)**, **On-Device Photo/File Motif Import**, and **6-Format Serverless Export**.
 
@@ -16,13 +16,19 @@ Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D por
 - **Thread Size & Resolution (`纱线粗细与分辨率`):** Continuous slider (`0.06 cm`–`0.16 cm`) + 4 presets (`超细丝线` / `标准织锦` / `中粗棉纱` / `特粗手纺`) dynamically scaling stitch grid density, warp ends per stitch, motif resampling, and rendered yarn diameter.
 - **2-Finger Pinch-to-Zoom & Studio Realism:** Seamless pinch-to-zoom, 1-finger pan, double-tap reset, shaded cylindrical yarns, diagonal S-twist ply grooves, selvedge weft return loops, and soft studio daylight across the cloth.
 - **6-Format Serverless Export:** Live preview thumbnail + HD PNG (Postcard / Wallpaper / Pinzi Draft), WIF 1.1 (`.wif`), Vector SVG (`.svg`), Counted Charts (`.txt` / `.csv`), JSON (`.json`), and LaTeX snippet.
-- **91 Built-in Motifs & 24 Palettes:** Complete `librocade` v3.0 library + on-device photo/file import and native Pinzi touch doodle pad.
+- **91 Built-in Motifs & 28 Palettes:** Complete `librocade` v3.0 library (21 documented heritage figures, 7 new designs in Li style, and the kids, communications, computing and nano sets) + on-device photo/file import and native Pinzi touch doodle pad.
 
 ## License
 
 Dual-licensed under **GNU AGPLv3 (`AGPL-3.0-or-later`)** and a **Commercial License** (see `NOTICE`, `LICENSE` and `COMMERCIAL-LICENSE.md`). 100% free for personal use, education, open-source projects, and independent artisans weaving and selling handmade physical textiles.
 
-See `CHANGELOG.md` for full version history from v2.0 through v3.2.1.
+See `CHANGELOG.md` for full version history from v2.0 through v3.2.2.
+
+## Checks, privacy and attribution
+
+- `node tests/run.js` runs the engine checks with plain Node (no packages needed).
+- `PRIVACY.md` lists what to declare in the privacy guide (用户隐私保护指引) before release.
+- Exports carry the maker's seal 哈桑 (`engine/seal.js`) as the program's attribution mark.
 
 ## Related
 

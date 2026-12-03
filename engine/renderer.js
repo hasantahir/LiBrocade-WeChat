@@ -10,6 +10,7 @@
 
 const { lum, hexToRgb, mixScalar, scaleRgb, rgbCss, hash } = require('./palettes');
 const { rowOffset } = require('./pinzi');
+const { drawSeal, SEAL_ASPECT } = require('./seal');
 
 function addBucket(map, rgb, item) {
   const k = rgbCss(rgb);
@@ -102,112 +103,12 @@ function roundedSquarePath(ctx, hs, r) {
 }
 
 /**
- * Draw an authentic Chinese cinnabar-red artist signature chop (印章) for "HT Abbas".
- * Uses traditional Zhuwen (朱文印, carved red border & red seal lettering) on light paper/bamboo
- * backgrounds and Baiwen (白文印, carved red stone with ivory lettering) on dark backgrounds,
- * complete with subtle hand-pressed tilt and stone-carved ink paste (印泥) micro-grain.
+ * The maker's seal 哈桑 (see engine/seal.js), the attribution mark of this program.
+ * `size` is the footprint of the former square chop; the name seal is a vertical
+ * rectangle 1.5 times that tall. The name argument is kept for compatibility only.
  */
-function drawChineseSealStamp(ctx, cx, cy, size, stampName = 'HT Abbas', isDarkBg = false) {
-  const clean = sanitizeCanvasText(stampName || 'HT Abbas') || 'HT Abbas';
-  const parts = clean.split(/\s+/).filter(Boolean);
-  let topLine = 'H T';
-  let botLine = 'ABBAS';
-  if (parts.length >= 2) {
-    const p0 = parts[0].toUpperCase();
-    topLine = p0.length === 2 ? `${p0[0]} ${p0[1]}` : p0.slice(0, 6);
-    botLine = parts.slice(1).join(' ').toUpperCase().slice(0, 8);
-  } else if (clean.length <= 4) {
-    topLine = clean.toUpperCase();
-    botLine = '';
-  } else {
-    const mid = Math.ceil(clean.length / 2);
-    topLine = clean.slice(0, mid).toUpperCase();
-    botLine = clean.slice(mid).toUpperCase();
-  }
-
-  const cinnabar = '#B5221C';
-  const ivory = '#F7F1E5';
-  const hs = size * 0.5;
-  const rad = size * 0.095;
-
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(-0.024); // subtle hand-stamped angle (~-1.4 deg)
-
-  if (isDarkBg) {
-    // Baiwen (白文印): solid cinnabar-vermilion stone chop with ivory carved border & lettering
-    roundedSquarePath(ctx, hs, rad);
-    ctx.fillStyle = cinnabar;
-    ctx.fill();
-
-    // Inner carved ivory hairline frame
-    roundedSquarePath(ctx, hs * 0.84, rad * 0.65);
-    ctx.strokeStyle = ivory;
-    ctx.lineWidth = Math.max(1, size * 0.024);
-    ctx.stroke();
-
-    ctx.fillStyle = ivory;
-    ctx.strokeStyle = ivory;
-  } else {
-    // Zhuwen (朱文印): classic red-border relief seal stamped directly onto paper/bamboo
-    roundedSquarePath(ctx, hs, rad);
-    ctx.fillStyle = 'rgba(181, 34, 28, 0.045)';
-    ctx.fill();
-
-    ctx.strokeStyle = cinnabar;
-    ctx.lineWidth = Math.max(2, size * 0.068);
-    ctx.stroke();
-
-    // Fine inner carved frame
-    roundedSquarePath(ctx, hs * 0.79, rad * 0.5);
-    ctx.lineWidth = Math.max(0.8, size * 0.018);
-    ctx.stroke();
-
-    ctx.fillStyle = cinnabar;
-    ctx.strokeStyle = cinnabar;
-  }
-
-  // Seal-carved typography (stacked balanced grid)
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const fontStack = '"Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif';
-
-  if (botLine) {
-    // Top initials: e.g. "H T"
-    const topPx = Math.round(size * (topLine.length <= 3 ? 0.275 : 0.22));
-    ctx.font = `900 ${topPx}px ${fontStack}`;
-    ctx.fillText(topLine, 0, -size * 0.165, size * 0.68);
-
-    // Traditional carved seal divider bar
-    ctx.beginPath();
-    ctx.lineWidth = Math.max(0.9, size * 0.022);
-    ctx.moveTo(-size * 0.28, size * 0.015);
-    ctx.lineTo(size * 0.28, size * 0.015);
-    ctx.stroke();
-
-    // Bottom surname: e.g. "ABBAS"
-    const botPx = Math.round(size * (botLine.length <= 5 ? 0.195 : 0.16));
-    ctx.font = `900 ${botPx}px ${fontStack}`;
-    ctx.fillText(botLine, 0, size * 0.195, size * 0.70);
-  } else {
-    const singlePx = Math.round(size * 0.30);
-    ctx.font = `900 ${singlePx}px ${fontStack}`;
-    ctx.fillText(topLine, 0, 0, size * 0.72);
-  }
-
-  // Subtle deterministic cinnabar seal-paste (印泥) stone-grain specks along outer border
-  ctx.fillStyle = isDarkBg ? 'rgba(20, 14, 14, 0.22)' : 'rgba(247, 243, 236, 0.52)';
-  for (let i = 0; i < 16; i++) {
-    const side = i & 3;
-    const t = (hash(i, 19, 77) - 0.5) * size * 0.88;
-    const jitter = (hash(i, 31, 77) - 0.5) * size * 0.06;
-    const sx = side === 0 ? t : (side === 1 ? hs + jitter : (side === 2 ? t : -hs + jitter));
-    const sy = side === 0 ? -hs + jitter : (side === 1 ? t : (side === 2 ? hs + jitter : t));
-    const sw = Math.max(0.8, size * (0.018 + 0.02 * hash(i, 43, 77)));
-    ctx.fillRect(sx - sw * 0.5, sy - sw * 0.5, sw, sw);
-  }
-
-  ctx.restore();
+function drawChineseSealStamp(ctx, cx, cy, size, _name, isDarkBg = false) {
+  return drawSeal(ctx, cx, cy, size * 1.5, isDarkBg);
 }
 
 /**
@@ -917,7 +818,9 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const rightMargin = showRods ? 26 : 10;
   const pad = 12;
   const availW = Math.max(10, width - pad - rightMargin);
-  const availH = Math.max(10, height - pad * 2);
+  // Exported charts carry the maker's seal 哈桑 in a strip below the chart
+  const sealH = opts.seal ? Math.round(Math.min(width, height) * 0.085) : 0;
+  const availH = Math.max(10, height - pad * 2 - (sealH ? sealH + 6 : 0));
 
   const yFactor = isStaggered ? 0.66 : 1.0;
   const cellW = Math.min(availW / nc, availH / (nr * yFactor));
@@ -1031,6 +934,7 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
   ctx.restore();
+  if (sealH) drawSeal(ctx, width - rightMargin - sealH * SEAL_ASPECT / 2, height - pad - sealH / 2, sealH, false);
 }
 
 /**
@@ -1054,13 +958,16 @@ function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth
   ctx.font = `${Math.round(width * 0.028)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText('织锦小工坊 · 海南黎锦品字斜格', width / 2, height - Math.round(height * 0.048));
+  // Maker's seal 哈桑 (attribution)
+  const sealH = Math.round(width * 0.1);
+  drawSeal(ctx, width - Math.round(width * 0.075) - sealH * SEAL_ASPECT / 2, height - Math.round(height * 0.048) - sealH * 0.3, sealH, theme.isDark);
   ctx.restore();
 }
 
 /**
  * Render HD Gift Postcard with custom user text, custom subtitle, and selectable export background.
  */
-function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgStyle = 'paper', clothGroundHex = '#164A6C', stampName = 'HT Abbas') {
+function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgStyle = 'paper', clothGroundHex = '#164A6C') {
   ctx.save();
   const theme = drawExportBackdrop(ctx, width, height, bgStyle || 'paper', clothGroundHex);
   const m = Math.round(width * 0.04);
@@ -1103,11 +1010,11 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
     }
   }
 
-  // Authentic Chinese cinnabar-red artist signature chop ("HT Abbas")
-  const sealSize = Math.round(width * 0.092);
+  // Maker's seal 哈桑 in squared seal script (attribution; engine/seal.js)
+  const sealH = Math.round(width * 0.135);
   const sealCx = width - m * 2.35;
-  const sealCy = Math.round(height * (hasFooter ? 0.835 : 0.895));
-  drawChineseSealStamp(ctx, sealCx, sealCy, sealSize, stampName || 'HT Abbas', theme.isDark);
+  const sealCy = Math.round(height * (hasFooter ? 0.84 : 0.885));
+  drawSeal(ctx, sealCx, sealCy, sealH, theme.isDark);
   ctx.restore();
 }
 

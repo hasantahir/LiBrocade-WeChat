@@ -13,6 +13,7 @@ const {
   PALETTES, mod, hash, makeRng, hexToRgb, rgbToHex, mixScalar, scaleRgb, selectFigureThreads
 } = require('./palettes');
 const { getFigure } = require('./motifs');
+const { ATTRIBUTION_EN, SEAL_NAME, SEAL_ASPECT, sealSvg } = require('./seal');
 
 /**
  * Row horizontal offset in stitch units: 0 on square grid, +0.5 on odd rows of Pinzi.
@@ -23,20 +24,18 @@ function rowOffset(lattice, r) {
 
 /**
  * Place a square blueprint motif onto a panel grid at centre (cx, cy).
- * Under `lattice === 'pinzi'`, centres align to an even-row brick centre (which is an
- * odd-row brick seam), so vertical 1-cell stems naturally expand to 1-2-1 (品) bricks
- * and stand dead straight instead of leaning.
+ * Under `lattice === 'pinzi'` the drawing sits on the even-row bricks and each brick of
+ * the offset rows takes the colour of any cell beneath it (the 1-2-1 rule of librocade
+ * v2.9), so stems become 1-2-1 (品) bricks and every shape stays centred instead of
+ * leaning half a brick on alternate rows.
  */
 function stampMotif(grid, nc, nr, motif, cx, cy, slotMap, opts = {}) {
   const { w, h, rows } = motif;
   const lattice = opts.lattice || 'pinzi';
   const flipX = !!opts.flipX;
   const skewTest = !!opts.skewTest; // if true, demonstrates naive unaligned shift
-  const halfW = (w - 1) / 2;
   const halfH = Math.floor(h / 2);
 
-  // Align horizontal symmetry axis to an even-row brick centre: cxInt + 0.5
-  const axisX = Math.floor(cx) + 0.5;
   // For nativePinzi motifs, snap rBase to an even row so motif parity matches cloth parity 1:1
   let rBase = Math.floor(cy) - halfH;
   if (motif.nativePinzi && (rBase & 1) === 1) rBase -= 1;
@@ -72,39 +71,31 @@ function stampMotif(grid, nc, nr, motif, cx, cy, slotMap, opts = {}) {
         }
       }
     } else {
-      // True Pinzi alignment: resample square blueprint onto staggered brick centres
-      // Odd row bricks sit at c + 1.0, so a blueprint pixel at axisX (half-integer)
-      // straddles two adjacent odd-row bricks (forming the 1-2-1 品 upright column).
-      for (let mc = 0; mc < w; mc++) {
-        const s = srcRow[flipX ? (w - 1 - mc) : mc];
-        if (s === 0) continue;
-        const ci = slotMap[(s - 1) % slotMap.length];
-        const worldX = axisX + (mc - halfW); // continuous x in stitch units
-        if ((r & 1) === 0) {
-          // Even row brick centres at c + 0.5
-          const c = Math.floor(worldX);
-          if (c >= 0 && c < nc) grid[c * nr + r] = ci;
-        } else {
-          // Odd row brick centres at c + 1.0
-          // A stroke on the vertical centreline (or 1-cell isolated vertical stem)
-          // bridges both left & right paired bricks to preserve upright Pinzi symmetry.
-          const isStem = (mc === 0 || srcRow[flipX ? (w - mc) : (mc - 1)] === 0)
-                      && (mc === w - 1 || srcRow[flipX ? (w - 2 - mc) : (mc + 1)] === 0);
-          const u = worldX - 0.5; // brick coordinate where centres are integers + 0.5
-          const cLeft = Math.floor(u);
-          const frac = u - cLeft;
-          if (isStem && Math.abs(frac - 0.0) < 0.15) {
-            // Exactly on seam between cLeft-1 and cLeft -> fill both bricks (品 base)
-            if (cLeft - 1 >= 0 && cLeft - 1 < nc) grid[(cLeft - 1) * nr + r] = ci;
-            if (cLeft >= 0 && cLeft < nc) grid[cLeft * nr + r] = ci;
-          } else if (isStem && Math.abs(frac - 1.0) < 0.15) {
-            if (cLeft >= 0 && cLeft < nc) grid[cLeft * nr + r] = ci;
-            if (cLeft + 1 >= 0 && cLeft + 1 < nc) grid[(cLeft + 1) * nr + r] = ci;
-          } else {
-            const c = Math.round(worldX - 1.0);
-            if (c >= 0 && c < nc) grid[c * nr + r] = ci;
-          }
+      // Pinzi (品字斜格): carry the square blueprint onto this row's bricks by the
+      // 1-2-1 rule of librocade v2.9. Brick c of row r spans [c + off, c + off + 1),
+      // off = 0 on even rows and 0.5 on odd rows. A brick takes the pattern colour if
+      // any blueprint cell under it has one, so on the offset rows a run of n cells
+      // becomes n + 1 bricks, widened by half a brick on each side: a 1-cell stem
+      // becomes 1, 2, 1, 2 bricks and bars and filled shapes stay centred (不歪).
+      // Where two pattern colours share a brick the lower motif slot wins, which is
+      // independent of drawing order and keeps mirrored motifs mirrored.
+      // Blueprint cells sit exactly on the even-row bricks (for odd and even motif
+      // widths alike), so even rows copy the draft as drawn and only the offset rows
+      // are widened.
+      const off = (r & 1) === 1 ? 0.5 : 0;
+      const x0 = Math.floor(cx) - Math.floor(w / 2); // left edge of blueprint cell 0
+      const cA = Math.floor(x0 - off);
+      const cB = Math.ceil(x0 + w - off) - 1;
+      for (let c = Math.max(0, cA); c <= Math.min(nc - 1, cB); c++) {
+        const bl = c + off;                       // left edge of this brick
+        const m0 = Math.max(0, Math.floor(bl - x0 + 1e-9));
+        const m1 = Math.min(w - 1, Math.ceil(bl + 1 - x0 - 1e-9) - 1);
+        let s = 0;
+        for (let m = m0; m <= m1; m++) {
+          const v = srcRow[flipX ? (w - 1 - m) : m];
+          if (v > 0 && (s === 0 || v < s)) s = v;
         }
+        if (s > 0) grid[c * nr + r] = slotMap[(s - 1) % slotMap.length];
       }
     }
   }
@@ -1491,6 +1482,7 @@ function generateWif(woven, title = 'librocade pinzi cloth') {
     '',
     '[TEXT]',
     `Title=${title}`,
+    'Author=Li Brocade Studio, (c) 2026 Hasan T Abbas and Guiying (Sarah) Fu',
     '',
     '[NOTES]',
     `1=Generated by Li Brocade Studio (librocade v2.9), ${nc}x${nr} stitches.`,
@@ -1573,7 +1565,7 @@ function generateLatex(state, customMotif) {
   }
   parts.push('fit-width=\\linewidth');
 
-  let code = '';
+  let code = `% ${ATTRIBUTION_EN}\n`;
   if (state.figure === 'custom' && customMotif) {
     // Emit a compact TikZ \DeclareLiFigure for the user's custom motif
     const lines = ['\\DeclareLiFigure{custom}{%'];
@@ -1616,13 +1608,15 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
   const W = nc * Px;
   const H = nr * Py;
   const pad = 8;
+  const sealH = Math.max(36, Math.round(Math.min(W, H) * 0.09));
   const svgW = Math.round(W + pad * 2);
-  const svgH = Math.round(H + pad * 2);
+  const svgH = Math.round(H + pad * 2 + sealH + 6);
 
   const out = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">`,
     `  <title>${String(title).replace(/[<>&"]/g, '')}</title>`,
+    `  <desc>${ATTRIBUTION_EN.replace(/[<>&"]/g, '')}</desc>`,
     `  <defs><clipPath id="c"><rect x="0" y="0" width="${W.toFixed(1)}" height="${H.toFixed(1)}"/></clipPath></defs>`,
     `  <g transform="translate(${pad},${(pad + H).toFixed(1)}) scale(1,-1)">`,
     `    <rect x="0" y="0" width="${W.toFixed(1)}" height="${H.toFixed(1)}" fill="${rgbToHex(colours[1])}"/>`
@@ -1678,7 +1672,10 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
       out.push(`      <line x1="${xc.toFixed(1)}" y1="${(yc - 0.36 * hh).toFixed(1)}" x2="${xc.toFixed(1)}" y2="${(yc + 0.36 * hh).toFixed(1)}" stroke="${rgbToHex(bc)}" stroke-width="${(0.86 * Tx).toFixed(1)}" stroke-linecap="round"/>`);
     }
   }
-  out.push('    </g>', '  </g>', '</svg>');
+  out.push('    </g>', '  </g>');
+  // Maker's seal 哈桑 (attribution) below the cloth, right-aligned
+  out.push('  ' + sealSvg(svgW - pad - sealH * SEAL_ASPECT, pad + H + 6, sealH, false));
+  out.push('</svg>');
   return out.join('\n') + '\n';
 }
 
@@ -1700,6 +1697,7 @@ function generateChart(woven, format = 'txt') {
   const lines = [];
   if (format === 'csv') {
     lines.push(`# librocade 3.0,${nc}x${nr},lattice=${lattice}`);
+    lines.push(`# ${ATTRIBUTION_EN}`);
     for (let r = nr - 1; r >= 0; r--) {
       const row = [];
       for (let c = 0; c < nc; c++) {
@@ -1710,6 +1708,7 @@ function generateChart(woven, format = 'txt') {
     }
   } else {
     lines.push(`# librocade 3.0 counted stitch chart (${nc} cols x ${nr} rows, lattice=${lattice})`);
+    lines.push(`# ${ATTRIBUTION_EN}`);
     lines.push(`# . = ground (${rgbToHex(colours[1])})`);
     yarnHex.forEach((h, i) => lines.push(`# ${syms[i] || '*'} = yarn ${i + 1} (${h})`));
     if (lattice === 'pinzi') lines.push('# Pinzi lattice: odd rows (from bottom row 0) shift right by 0.5 stitch.');
@@ -1765,6 +1764,8 @@ function generateJson(woven, title = 'Li Brocade Pinzi Cloth') {
   return JSON.stringify({
     generator: 'librocade-mp',
     version: '3.0',
+    attribution: ATTRIBUTION_EN,
+    seal: SEAL_NAME,
     title,
     w: nc,
     h: nr,

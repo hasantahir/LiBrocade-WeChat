@@ -5,17 +5,17 @@
 
 const DATA = require('./motifs-data');
 
+// Provenance: "heritage" holds only the figures that librocade's provenance appendix
+// traces to documented Li brocade references (21). "newstyle" holds new compositions
+// in Li style: the coconut palm (drawn for this project after the artisans' guidance
+// on 椰树纹样) and the six the appendix lists as new (pine, spiral frog, twin diamond,
+// sun, moon, roads).
 const FIGURE_CATEGORIES = [
   {
     "id": "heritage",
     "nameZh": "传统黎锦",
     "nameEn": "Li Heritage",
     "figures": [
-      {
-        "id": "coconut",
-        "nameZh": "海南椰树",
-        "nameEn": "Coconut"
-      },
       {
         "id": "deer",
         "nameZh": "回首坡鹿",
@@ -120,6 +120,18 @@ const FIGURE_CATEGORIES = [
         "id": "butterfly",
         "nameZh": "蝴蝶纹",
         "nameEn": "Butterfly"
+      }
+    ]
+  },
+  {
+    "id": "newstyle",
+    "nameZh": "新创纹样",
+    "nameEn": "New Designs",
+    "figures": [
+      {
+        "id": "coconut",
+        "nameZh": "海南椰树",
+        "nameEn": "Coconut"
       },
       {
         "id": "pine",
@@ -636,8 +648,10 @@ const STORIES = [
     titleEn: 'Indigo Bird & Deer Cloth',
     subZh: '多层花带、对鸟衔鹿、五指叠山与回纹织面',
     subEn: 'Stacked registers: confronting birds, framed deer, stepped mountains & key fret',
-    badgeZh: '传世实物',
-    badgeEn: 'Heritage',
+    badgeZh: '多层锦',
+    badgeEn: 'Registers',
+    sourceZh: '依据实物照片重新构图，非原件复制',
+    sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
     config: { palette: 'hainan_indigo', format: 'heritage_indigo', centreMode: 'figures', figure: 'deer', figureSequence: ['bird', 'deer', 'bird'], band: 'zigzag', seed: 15, symmetryLR: true, symmetryTB: false, lattice: 'pinzi', ikat: false, threadSize: 0.08 }
   },
   {
@@ -648,6 +662,8 @@ const STORIES = [
     subEn: 'Edge-to-edge stepped meander diamonds with red-gold star side borders',
     badgeZh: '满地锦',
     badgeEn: 'All-Over',
+    sourceZh: '依据实物照片重新构图，非原件复制',
+    sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
     config: { palette: 'hainan_ochre', format: 'heritage_diamond', centreMode: 'diamonds', figure: 'star', figureSequence: ['star', 'star', 'star'], band: 'diamondchain', seed: 16, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: false, threadSize: 0.07 }
   },
   {
@@ -658,6 +674,8 @@ const STORIES = [
     subEn: 'Backstrap loom forest green with twined cord, coral trees, amber birds & deer',
     badgeZh: '织机经典',
     badgeEn: 'Backstrap',
+    sourceZh: '依据实物照片重新构图，非原件复制',
+    sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
     config: { palette: 'hainan_forest', format: 'heritage_loom', centreMode: 'figures', figure: 'deer', figureSequence: ['deer', 'deer', 'deer'], band: 'lattice', seed: 17, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: false, threadSize: 0.08 }
   },
   {
@@ -668,6 +686,8 @@ const STORIES = [
     subEn: 'Vivid warp pin-stripes framing peacocks, houses, dancers & frog-figure bands',
     badgeZh: '彩条筒裙',
     badgeEn: 'Festival',
+    sourceZh: '依据实物照片重新构图，非原件复制',
+    sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
     config: { palette: 'hainan_festival', format: 'heritage_skirt', centreMode: 'figures', figure: 'peacock', figureSequence: ['peacock', 'ancestors', 'peacock', 'banyan'], band: 'crosses', seed: 18, symmetryLR: false, symmetryTB: false, lattice: 'pinzi', ikat: false, threadSize: 0.07 }
   },
   {

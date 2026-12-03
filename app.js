@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 // app.js — Global state, heritage cloth formats, thread/fringe specs, and portrait/landscape layout metrics.
 const { composePanel, weavePanel } = require('./engine/pinzi');
+const { PALETTES } = require('./engine/palettes');
 
 const FORMAT_BASE = {
   heritage_indigo:  { nc: 156, nr: 132, cells: 3, defaultFringe: 'vertical',   nameZh: '鸟鹿多层锦', nameEn: 'Indigo Narrative' },
@@ -150,14 +151,21 @@ App({
     this.ensureFigureSequence(d);
   },
 
-  getThreadSpec(threadSize, format) {
+  getThreadSpec(threadSize, format, lattice) {
     const fmt = FORMAT_BASE[format] ? format : 'panel';
     const base = FORMAT_BASE[fmt];
     const ts = Math.max(0.06, Math.min(0.16, Number(threadSize) || 0.08));
     const ratio = 0.08 / ts;
+    const lat = lattice || (this.globalData && this.globalData.design && this.globalData.design.lattice) || 'pinzi';
+    const pinzi = lat !== 'square';
     const nc = Math.max(72, Math.min(220, Math.round((base.nc * ratio) / 2) * 2));
-    const nr = Math.max(36, Math.min(216, Math.round((base.nr * ratio) / 2) * 2));
-    const stitch = ts >= 0.145 ? 1 : (ts <= 0.07 ? 3 : 2);
+    // Odd number of rows, as librocade expects: rows r and nr - 1 - r then lie on the
+    // same offset, so top-bottom mirrored registers (上下对称) match brick for brick.
+    const nr = Math.max(37, Math.min(215, Math.round((base.nr * ratio - 1) / 2) * 2 + 1));
+    // Pinzi: one brick is two warp ends, so the half-brick shift of alternate rows is
+    // exactly one warp end and can be woven. Thread size then changes only the number
+    // of bricks. The square lattice keeps 1 to 3 ends per stitch.
+    const stitch = pinzi ? 2 : (ts >= 0.145 ? 1 : (ts <= 0.07 ? 3 : 2));
     const maxFloat = ts >= 0.13 ? 2 : (ts >= 0.08 ? 3 : 4);
     return {
       format: fmt,
@@ -184,16 +192,26 @@ App({
   buildCurrentWoven(extraOpts = {}) {
     const d = { ...this.globalData.design, ...extraOpts };
     this.ensureFigureSequence(d);
-    const spec = this.getThreadSpec(d.threadSize, d.format);
+    const spec = this.getThreadSpec(d.threadSize, d.format, d.lattice);
     const effectiveFringeDir = this.resolveFringeDir(d.fringeDir, d.format);
+    // Composing and weaving a cloth takes tens of milliseconds; pan, pinch and the
+    // shuttle animation redraw many times per second without changing the design,
+    // so the woven cloth is kept until the design, the custom motif or the palette
+    // (the photo palette can be replaced under the same id) changes.
+    const key = JSON.stringify(d);
+    const motif = this.globalData.customMotif;
+    const pal = PALETTES[d.palette];
+    const c = this._wovenCache;
+    if (c && c.key === key && c.motif === motif && c.pal === pal) return c.woven;
+    const nr = d.nr || spec.nr;
     const panel = composePanel({
       ...d,
       nc: d.nc || spec.nc,
-      nr: d.nr || spec.nr,
+      nr: d.lattice === 'square' ? nr : (nr | 1),
       motifScale: spec.ratio,
       fringeDir: effectiveFringeDir
-    }, this.globalData.customMotif);
-    return weavePanel(panel, {
+    }, motif);
+    const woven = weavePanel(panel, {
       stitch: spec.stitch,
       maxFloat: spec.maxFloat,
       tiePattern: 'twill',
@@ -201,6 +219,38 @@ App({
       threadSize: spec.threadSize,
       fringeDir: effectiveFringeDir
     });
+    this._wovenCache = { key, motif, pal, woven };
+    return woven;
+  },
+
+  /**
+   * Explain a failed privacy-protected call (photo, file, album, clipboard) instead of
+   * failing silently. "privacy" errors mean the user has not agreed to the privacy guide
+   * (用户隐私保护指引); "auth deny" means a permission was refused. Returns true if the
+   * failure was one of these and has been explained.
+   */
+  explainPermissionFailure(err, zh) {
+    const msg = String((err && err.errMsg) || '');
+    if (msg.indexOf('privacy') >= 0) {
+      wx.showModal({
+        title: zh ? '需要同意隐私保护指引' : 'Privacy consent needed',
+        content: zh
+          ? '使用此功能前，请先同意《用户隐私保护指引》。照片、文件和导出的图片只在本机处理，不会上传。'
+          : 'Please agree to the privacy guide first. Photos, files and exported images are processed on this phone only and are never uploaded.',
+        showCancel: false
+      });
+      return true;
+    }
+    if (msg.indexOf('auth deny') >= 0 || msg.indexOf('auth denied') >= 0 || msg.indexOf('authorize') >= 0) {
+      wx.showModal({
+        title: zh ? '需要授权' : 'Permission needed',
+        content: zh ? '请在设置中允许此项权限后再试。' : 'Please allow this permission in Settings and try again.',
+        confirmText: zh ? '去设置' : 'Settings',
+        success: (m) => { if (m.confirm) wx.openSetting(); }
+      });
+      return true;
+    }
+    return false;
   },
 
   toggleLang() {

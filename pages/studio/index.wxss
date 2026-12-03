@@ -320,6 +320,14 @@
   margin-top: 4rpx;
 }
 
+/* Provenance note on style cards recomposed from photographs */
+.style-src {
+  font-size: 18rpx;
+  color: #8A6A3A;
+  margin-top: 4rpx;
+  font-style: italic;
+}
+
 /* Motif Sheet */
 .import-banner {
   display: flex;
@@ -708,11 +716,6 @@
 }
 
 
-.stamp-input {
-  color: #B5221C;
-  font-weight: 700;
-}
-
 /* ==================== LANDSCAPE RESPONSIVE ADAPTATIONS ====================
  * CRITICAL WeChat Mini Program rule: 1rpx = windowWidth / 750.
  * When rotated to landscape (~844-932px wide), rpx values more than double!
@@ -919,6 +922,10 @@
 
 .is-landscape .style-sub {
   font-size: 10px;
+}
+
+.is-landscape .style-src {
+  font-size: 9px;
 }
 
 .is-landscape .import-banner {

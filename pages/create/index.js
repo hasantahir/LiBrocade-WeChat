@@ -181,6 +181,7 @@ Page({
         },
         fail: (err) => {
           if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+          if (app.explainPermissionFailure(err, this.data.zh)) return;
           // Fallback to wx.chooseImage on older devices
           this.fallbackChooseImage(srcArr, handleTempPath);
         }
@@ -198,6 +199,7 @@ Page({
       success: (res) => cb(res.tempFilePaths && res.tempFilePaths[0]),
       fail: (err) => {
         if (err && err.errMsg && err.errMsg.indexOf('cancel') < 0) {
+          if (app.explainPermissionFailure(err, this.data.zh)) return;
           wx.showToast({ title: this.data.zh ? '未获得相机或相册权限' : 'Camera/Album permission denied', icon: 'none' });
         }
       }
@@ -397,6 +399,10 @@ Page({
       count: 1,
       type: 'file',
       extension: ['txt', 'csv', 'wif', 'json'],
+      fail: (err) => {
+        if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+        app.explainPermissionFailure(err, this.data.zh);
+      },
       success: (res) => {
         const file = res.tempFiles && res.tempFiles[0];
         if (!file) return;
