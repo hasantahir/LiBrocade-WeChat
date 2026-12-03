@@ -4,8 +4,9 @@ Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D por
 
 ## Open in WeChat Developer Tools (微信开发者工具)
 
-1. Unzip `librocade-wechat-mp-v3.2.zip`.
-2. Open **WeChat Developer Tools** → **Import Project (`导入项目`)** and select `librocade-mp/`.
+1. Clone this repository (or download it as a ZIP from GitHub).
+2. Open **WeChat Developer Tools** → **Import Project (`导入项目`)** and select the repository folder.
+   Your own AppID and local settings go into `project.private.config.json`, which DevTools creates and git ignores.
 3. Use a Test Account (`touristappid`) for local preview, or bind your `wx...` AppID under **Details (`详情`) → Basic Information (`基本信息`)** to upload an Experience Version (`体验版`).
 4. Zero `npm install`, zero build step, and **¥0/month** server cost.
 
@@ -19,6 +20,10 @@ Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D por
 
 ## License
 
-Dual-licensed under **GNU AGPLv3 (`AGPL-3.0-or-later`)** and a **Commercial License** (see `LICENSE` and `COMMERCIAL-LICENSE.md`). 100% free for personal use, education, open-source projects, and independent artisans weaving and selling handmade physical textiles.
+Dual-licensed under **GNU AGPLv3 (`AGPL-3.0-or-later`)** and a **Commercial License** (see `NOTICE`, `LICENSE` and `COMMERCIAL-LICENSE.md`). 100% free for personal use, education, open-source projects, and independent artisans weaving and selling handmade physical textiles.
 
-See `CHANGELOG.md` for full version history from v2.0 through v3.2.
+See `CHANGELOG.md` for full version history from v2.0 through v3.2.1.
+
+## Related
+
+- LaTeX package `librocade`, which this engine ports: https://github.com/hasantahir/LiBrocade

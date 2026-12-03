@@ -5,6 +5,22 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [Unreleased]
+
+### Repository
+- Published as a git repository. `LICENSE` now holds the verbatim GNU AGPL v3 text, as the previous placeholder asked before publication; the copyright and dual-licence statement moved to `NOTICE`.
+- Added `.gitignore` (keeps `project.private.config.json`, where DevTools stores each developer's own AppID, out of the repository).
+- README: instructions for opening a cloned repository, and a link to the LaTeX package.
+
+---
+
+## [3.2.1] (2026-12-02)
+
+### Added
+- `CHANGELOG.md`.
+
+---
+
 ## [3.2.0] — 2026-12-02
 
 ### Added

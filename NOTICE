@@ -1,0 +1,15 @@
+织锦小工坊 · Li Brocade Studio (WeChat Mini Program)
+Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
+
+This software is dual-licensed:
+
+1. Open source licence: GNU Affero General Public License, version 3 or
+   (at your option) any later version (SPDX: AGPL-3.0-or-later). The full
+   text is in LICENSE.
+2. Commercial licence: available separately for proprietary or
+   closed-source commercial integration; see COMMERCIAL-LICENSE.md.
+
+SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+
+The weaving engine is a JavaScript port of the librocade LuaLaTeX package
+by the same authors: https://github.com/hasantahir/LiBrocade

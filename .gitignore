@@ -1,0 +1,17 @@
+# WeChat DevTools: per-developer settings (your own AppID, local paths)
+project.private.config.json
+
+# npm builds, should the project ever use them
+node_modules/
+miniprogram_npm/
+
+# Exports and scratch files
+*.log
+*.zip
+dist/
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
