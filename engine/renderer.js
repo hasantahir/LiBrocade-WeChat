@@ -103,12 +103,12 @@ function roundedSquarePath(ctx, hs, r) {
 }
 
 /**
- * The maker's seal 哈桑 (see engine/seal.js), the attribution mark of this program.
- * `size` is the footprint of the former square chop; the name seal is a vertical
- * rectangle 1.5 times that tall. The name argument is kept for compatibility only.
+ * The maker's seal 哈桑 (see engine/seal.js), the attribution mark of this program:
+ * a square 白文 impression `size` units across. The name and backdrop arguments are
+ * kept for compatibility only; the carved characters show whatever lies beneath.
  */
-function drawChineseSealStamp(ctx, cx, cy, size, _name, isDarkBg = false) {
-  return drawSeal(ctx, cx, cy, size * 1.5, isDarkBg);
+function drawChineseSealStamp(ctx, cx, cy, size, _name, _isDarkBg) {
+  return drawSeal(ctx, cx, cy, size);
 }
 
 /**
@@ -934,7 +934,7 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
   ctx.restore();
-  if (sealH) drawSeal(ctx, width - rightMargin - sealH * SEAL_ASPECT / 2, height - pad - sealH / 2, sealH, false);
+  if (sealH) drawSeal(ctx, width - rightMargin - sealH * SEAL_ASPECT / 2, height - pad - sealH / 2, sealH);
 }
 
 /**
@@ -958,9 +958,9 @@ function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth
   ctx.font = `${Math.round(width * 0.028)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText('织锦小工坊 · 海南黎锦品字斜格', width / 2, height - Math.round(height * 0.048));
-  // Maker's seal 哈桑 (attribution)
-  const sealH = Math.round(width * 0.1);
-  drawSeal(ctx, width - Math.round(width * 0.075) - sealH * SEAL_ASPECT / 2, height - Math.round(height * 0.048) - sealH * 0.3, sealH, theme.isDark);
+  // Maker's seal 哈桑 (attribution), level with the caption at the right
+  const sealH = Math.round(width * 0.085);
+  drawSeal(ctx, width - Math.round(width * 0.075) - sealH * SEAL_ASPECT / 2, height - Math.round(height * 0.048) - sealH * 0.3, sealH);
   ctx.restore();
 }
 
@@ -1010,11 +1010,12 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
     }
   }
 
-  // Maker's seal 哈桑 in squared seal script (attribution; engine/seal.js)
-  const sealH = Math.round(width * 0.135);
-  const sealCx = width - m * 2.35;
-  const sealCy = Math.round(height * (hasFooter ? 0.84 : 0.885));
-  drawSeal(ctx, sealCx, sealCy, sealH, theme.isDark);
+  // Maker's seal 哈桑 (attribution; engine/seal.js), pressed in the lower right corner
+  // inside the frame, where a corner seal (压角印) sits on a painting
+  const sealH = Math.round(width * 0.085);
+  const sealCx = width - m * 1.65 - sealH * SEAL_ASPECT / 2;
+  const sealCy = height - m * 1.65 - sealH / 2;
+  drawSeal(ctx, sealCx, sealCy, sealH);
   ctx.restore();
 }
 

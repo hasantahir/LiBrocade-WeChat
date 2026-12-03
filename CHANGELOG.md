@@ -5,6 +5,20 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.2.3] (2026-12-03)
+
+### Changed
+- **Maker's seal 哈桑, recut as a seal impression:** the seal is now a square two-character name seal (姓名印) in relief-negative style (白文), read right to left. The characters are the small seal script (小篆) forms of Chongxi Seal Script (崇羲篆體, © Academia Sinica), fitted to the stone as a carver would (印化): each fills its column, the 口 of 哈 stands the height of 合, and every stroke is widened by the knife with a slightly uneven edge. The impression has worn edges, a few chips, paper grain where the paste did not take, flecks of paste in the strokes and uneven paste density, and is pressed at a slight angle.
+- The characters are cut out of the impression rather than painted, so they show whatever lies beneath (paper, bamboo mat, cloth colour or charcoal), as a real seal does. `drawSeal(ctx, cx, cy, size)` no longer takes a backdrop argument; older calls with one still work.
+- The carved outlines are stored in `engine/seal.js`, so the seal looks the same on every phone; it is drawn with `moveTo`, `lineTo` and one nonzero fill, which WeChat's Canvas 2D supports everywhere.
+- Placement: the postcard seal sits in the lower right corner inside the frame, as a corner seal (压角印) on a painting; wallpaper, chart and SVG seals keep their places at the new square size.
+
+### Added
+- `NOTICE` credits Chongxi Seal Script for the two seal characters.
+- `tests/run.js`: a check that the seal is cut in 白文 (27 checks in all).
+
+---
+
 ## [3.2.2] (2026-12-03)
 
 ### Fixed

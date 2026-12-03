@@ -13,3 +13,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 The weaving engine is a JavaScript port of the librocade LuaLaTeX package
 by the same authors: https://github.com/hasantahir/LiBrocade
+
+The two characters of the maker's seal 哈桑 (engine/seal.js) are drawn after
+their small seal script forms in Chongxi Seal Script (崇羲篆體), typeface
+(C) Academia Sinica, 2022, released by Academia Sinica for free public use:
+https://xiaoxue.iis.sinica.edu.tw/chongxi/
+Only these two characters are used, fitted to the stone and carved as a seal;
+the typeface itself is neither included nor distributed.

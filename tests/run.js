@@ -198,6 +198,19 @@ function recordingCtx() {
 }
 {
   check('the seal reads 哈桑', seal.SEAL_NAME === '哈桑');
+  {
+    // 白文: the stone's face winds one way and the carved strokes the other, so a nonzero
+    // fill leaves the characters as paper; the cut should take a fair share of the face
+    const area = (ring) => ring.reduce((s, p, i) => {
+      const q = ring[(i + 1) % ring.length];
+      return s + (p[0] * q[1] - q[0] * p[1]) / 2;
+    }, 0);
+    const rings = seal.sealOutline();
+    const face = area(rings[0]);
+    const cut = -rings.slice(1).reduce((s, r) => s + area(r), 0);
+    check('the seal is cut in 白文 (characters show the paper)', face > 9000 && cut / face > 0.15 && cut / face < 0.6,
+      `face ${face.toFixed(0)}, cut ${(100 * cut / face).toFixed(1)}%`);
+  }
   setDesign({ format: 'panel', threadSize: 0.08 });
   const w = app.buildCurrentWoven();
   const errs = [];

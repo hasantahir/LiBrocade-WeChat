@@ -1,4 +1,4 @@
-# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.2.2)
+# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.2.3)
 
 Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D port of `librocade` v3.0 featuring the **Pinzi (`品字斜格`) backstrap loom skeleton**, **2026 Liquid Glass UI** (cross-platform iOS & Android), **Thread Size & Resolution control**, **Multi-Format Cloths (Panel, Wide Scarf, All-Over Diamonds, Belt)**, **On-Device Photo/File Motif Import**, and **6-Format Serverless Export**.
 
@@ -22,13 +22,13 @@ Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D por
 
 Dual-licensed under **GNU AGPLv3 (`AGPL-3.0-or-later`)** and a **Commercial License** (see `NOTICE`, `LICENSE` and `COMMERCIAL-LICENSE.md`). 100% free for personal use, education, open-source projects, and independent artisans weaving and selling handmade physical textiles.
 
-See `CHANGELOG.md` for full version history from v2.0 through v3.2.2.
+See `CHANGELOG.md` for full version history from v2.0 through v3.2.3.
 
 ## Checks, privacy and attribution
 
 - `node tests/run.js` runs the engine checks with plain Node (no packages needed).
 - `PRIVACY.md` lists what to declare in the privacy guide (用户隐私保护指引) before release.
-- Exports carry the maker's seal 哈桑 (`engine/seal.js`) as the program's attribution mark.
+- Exports carry the maker's seal 哈桑 (`engine/seal.js`), a square 白文 seal in small seal script, as the program's attribution mark. Its two characters follow Chongxi Seal Script (崇羲篆體, © Academia Sinica); see `NOTICE`.
 
 ## Related
 
