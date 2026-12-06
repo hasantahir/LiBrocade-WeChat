@@ -406,6 +406,9 @@ Page({
       ? (zh ? quality.issuesZh[0] : quality.issuesEn[0])
       : '';
 
+    const detectedCount = Array.isArray(scheme.detectedThreadRgbs) ? scheme.detectedThreadRgbs.length : 1;
+    const autoNumColors = Math.max(1, Math.min(3, detectedCount));
+
     // Default to 'motif' + autoTrim + mirrorX=false so uploaded motif sketches & photos
     // preserve both sides accurately and automatically zoom tightly onto the foreground motif!
     this.setData({
@@ -423,6 +426,7 @@ Page({
       mirrorX: false,
       despeckle: false,
       cutoffPct: 32,
+      numColors: autoNumColors,
       gridSize: 29,
       weaveLayout: 'hero'
     }, () => {
@@ -571,7 +575,8 @@ Page({
         despeckle: this.data.despeckle,
         mirrorX: this.data.mirrorX,
         palette: palId,
-        knownGroundRgb: this.data.extractedScheme ? this.data.extractedScheme.groundRgb : null
+        knownGroundRgb: this.data.extractedScheme ? this.data.extractedScheme.groundRgb : null,
+        knownThreadRgbs: this.data.extractedScheme ? this.data.extractedScheme.detectedThreadRgbs : null
       });
     } else if (this.currentFileGrid) {
       let g = {

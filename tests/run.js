@@ -563,6 +563,79 @@ function recordingCtx() {
   const rendererSrc = fs.readFileSync(path.join(ROOT, 'engine/renderer.js'), 'utf8');
   check('live canvas renderer avoids slow shadowBlur stalls', rendererSrc.indexOf('ctx.shadowBlur') < 0);
 
+  // 8e. Two-color vivid magenta + emerald green motif on dark navy-indigo cloth
+  {
+    const CW = 180, CH = 124;
+    const clothRgba = new Uint8ClampedArray(CW * CH * 4);
+    for (let y = 0; y < CH; y++) {
+      for (let x = 0; x < CW; x++) {
+        const p = (y * CW + x) * 4;
+        // Dark indigo-navy woven ground with subtle warp-rib texture
+        const rib = (x & 1) ? 8 : -4;
+        clothRgba[p] = 36 + rib;
+        clothRgba[p + 1] = 26 + rib;
+        clothRgba[p + 2] = 52 + rib;
+        clothRgba[p + 3] = 255;
+      }
+    }
+    const paintRect = (x0, y0, x1, y1, r, g, b) => {
+      for (let y = Math.max(0, y0); y < Math.min(CH, y1); y++) {
+        for (let x = Math.max(0, x0); x < Math.min(CW, x1); x++) {
+          const p = (y * CW + x) * 4;
+          const shade = ((x + y) & 1) ? 6 : -6;
+          clothRgba[p] = Math.max(0, Math.min(255, r + shade));
+          clothRgba[p + 1] = Math.max(0, Math.min(255, g + shade));
+          clothRgba[p + 2] = Math.max(0, Math.min(255, b + shade));
+        }
+      }
+    };
+    // Left & right confronting vivid magenta birds (#B81E7C) + top magenta diamond
+    paintRect(14, 18, 66, 94, 184, 30, 124);
+    paintRect(114, 18, 166, 94, 184, 30, 124);
+    paintRect(76, 8, 104, 34, 198, 34, 134);
+    // Central emerald green tree (#449062)
+    paintRect(84, 42, 96, 114, 68, 144, 98);
+    paintRect(70, 56, 110, 64, 68, 144, 98);
+    paintRect(72, 76, 108, 84, 68, 144, 98);
+    paintRect(68, 98, 112, 116, 68, 144, 98);
+
+    const scheme = importer.extractColorScheme(clothRgba, CW, CH);
+    const figThreads = palettes.selectFigureThreads(
+      palettes.hexToRgb(scheme.paneGround),
+      scheme.threads.map((h) => palettes.hexToRgb(h))
+    );
+    const motif = importer.rgbaToMotif(clothRgba, CW, CH, {
+      gridSize: 29,
+      lattice: 'pinzi',
+      numColors: scheme.detectedThreadRgbs.length,
+      cutoff: 0.34,
+      autoTrim: true,
+      preserveAspect: true,
+      mirrorX: false,
+      despeckle: false,
+      knownGroundRgb: scheme.groundRgb,
+      knownThreadRgbs: scheme.detectedThreadRgbs
+    });
+    let y1 = 0, y2 = 0, y3 = 0;
+    for (let r = 0; r < motif.h; r++) {
+      for (let c = 0; c < motif.w; c++) {
+        const v = motif.rows[r][c];
+        if (v === 1) y1++;
+        else if (v === 2) y2++;
+        else if (v === 3) y3++;
+      }
+    }
+    const stats = motif.stats;
+    const magRgb = palettes.hexToRgb(scheme.threads[0]);
+    const magKept = figThreads.length >= 2 &&
+      Math.abs(figThreads[0][0] - magRgb[0]) < 1e-4 &&
+      Math.abs(figThreads[0][1] - magRgb[1]) < 1e-4 &&
+      Math.abs(figThreads[0][2] - magRgb[2]) < 1e-4;
+    check('2-color magenta & green motif on dark cloth extracts both yarns cleanly without vanishing',
+      scheme.detectedThreadRgbs.length === 2 && magKept && y1 >= 100 && y2 >= 25 && y3 === 0 && stats.level === 'good',
+      `yarns=${scheme.detectedThreadRgbs.length}, y1=${y1}, y2=${y2}, y3=${y3}, level=${stats.level}`);
+  }
+
   setDesign({});
 }
 

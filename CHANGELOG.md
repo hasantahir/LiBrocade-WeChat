@@ -5,6 +5,21 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.3.3] (2026-12-06)
+
+### Fixed — Vivid Two-Color Motif Recognition on Dark Cloth (e.g. Magenta & Green on Indigo/Black)
+- **Perceptual color distance & direct yarn-prototype classification (`engine/importer.js`):**
+  - Replaced luminance-weighted RGB distance (`0.30 / 0.59 / 0.11`), which heavily penalized magenta, crimson, and deep blue yarns against dark cloth and let 1D Otsu wipe out entire magenta figures, with perceptual redmean RGB distance (`((2+r̄)ΔR² + 4ΔG² + (3-r̄)ΔB²)/9`).
+  - Added same-hue yarn shade merging (`isSameYarnShade`) and a tighter ground-separation floor in `extractColorScheme()`, returning `detectedThreadRgbs` so dark cloth texture does not steal a 3rd yarn slot.
+  - Upgraded `rgbaToMotif()` to classify pixels directly against the extracted ground + yarn color prototypes (with slider-adjustable `cutoff` sensitivity) and assign each Pinzi brick cell by dominant yarn vote.
+- **Preserved saturated low-luma-contrast yarns in woven previews (`engine/palettes.js`):**
+  - Updated `selectFigureThreads()` to accept threads with either luminance contrast (`> 0.20`) or chromatic RGB contrast (`> 0.24`), preventing vivid magenta/crimson yarns on dark indigo cloth from being dropped in `Pinzi Woven` and Studio previews.
+- **Auto-matched detected yarn count (`pages/create/index.js`):**
+  - Automatically sets `numColors` (`1..3`) from `extractedScheme.detectedThreadRgbs.length` on photo ingest and passes `knownThreadRgbs` directly to `rgbaToMotif()`.
+- **Tests (`tests/run.js`):** Expanded to 50 automated checks including a regression test for a 2-color magenta & emerald green motif on dark indigo-navy cloth.
+
+---
+
 ## [3.3.2] (2026-12-06)
 
 ### Fixed — Real-Device Artisan Feedback (Touch Speed, Photo Recognition, Large Doodle Pad & Zero Dead Controls)

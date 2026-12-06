@@ -24,15 +24,50 @@ const BAND_NAMES = {
   flowers:      { zh: '小花带', en: 'Flowers' }
 };
 
+/**
+ * Perceptual redmean RGB distance squared (normalized to [0..1]).
+ * Unlike luma-weighted distance (0.30/0.59/0.11), this gives crimson, magenta,
+ * indigo, blue, ochre, and emerald yarns balanced perceptual separation.
+ */
 function rgbDistSq(a, b) {
+  const rMean = 0.5 * (a[0] + b[0]);
   const dr = a[0] - b[0];
   const dg = a[1] - b[1];
   const db = a[2] - b[2];
-  return 0.30 * dr * dr + 0.59 * dg * dg + 0.11 * db * db;
+  return ((2 + rMean) * dr * dr + 4 * dg * dg + (3 - rMean) * db * db) / 9;
 }
 
 function rgbSat(c) {
   return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
+}
+
+function rgbHueDeg(c) {
+  const r = c[0], g = c[1], b = c[2];
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const d = mx - mn;
+  if (d < 0.04) return -1;
+  let h = 0;
+  if (mx === r) h = ((g - b) / d) % 6;
+  else if (mx === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  h *= 60;
+  return h < 0 ? h + 360 : h;
+}
+
+function isSameYarnShade(a, b) {
+  const dist = Math.sqrt(rgbDistSq(a, b));
+  if (dist < 0.15) return true;
+  const sa = rgbSat(a), sb = rgbSat(b);
+  if (sa > 0.18 && sb > 0.18) {
+    const ha = rgbHueDeg(a), hb = rgbHueDeg(b);
+    if (ha >= 0 && hb >= 0) {
+      let dh = Math.abs(ha - hb);
+      if (dh > 180) dh = 360 - dh;
+      if (dh < 26 && Math.abs(lum(a) - lum(b)) < 0.32) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -172,13 +207,13 @@ function extractColorScheme(rgba, w, h) {
     };
   }
 
-  // Merge nearby bins into clean colour clusters
+  // Merge nearby bins into clean colour clusters (tight threshold avoids bleeding motif dye into dark ground)
   clusters.sort((a, b) => b.cnt - a.cnt);
   const merged = [];
   for (const cl of clusters) {
     let found = null;
     for (const m of merged) {
-      if (rgbDistSq(cl.rgb, m.rgb) < 0.018) { found = m; break; }
+      if (rgbDistSq(cl.rgb, m.rgb) < 0.011) { found = m; break; }
     }
     if (found) {
       const tot = found.cnt + cl.cnt;
@@ -190,32 +225,32 @@ function extractColorScheme(rgba, w, h) {
       found.cnt = tot;
       found.edgeScore += cl.edgeScore;
       found.sat = rgbSat(found.rgb);
-    } else if (merged.length < 24) {
+    } else if (merged.length < 28) {
       merged.push({ ...cl });
     }
   }
 
-  // Ground colour: highest area + edge-weighted cluster
-  merged.sort((a, b) => b.edgeScore - a.edgeScore);
+  // Ground colour: highest area + edge-weighted cluster, mildly favouring lower-saturation ground cloths
+  merged.sort((a, b) => (b.edgeScore * (1.28 - 0.55 * b.sat)) - (a.edgeScore * (1.28 - 0.55 * a.sat)));
   const groundCluster = merged[0];
   const groundRgb = groundCluster.rgb;
 
-  // Pattern threads: pick up to 3 distinct colours with strong contrast against ground
+  // Pattern threads: pick up to 3 distinct colours with clear perceptual contrast against ground
   const threadRgbs = [];
   const candidates = merged.slice(1).map((m) => {
     const distFromGround = Math.sqrt(rgbDistSq(m.rgb, groundRgb));
-    // Boost vivid yarns (reds, golds, teals) even if they occupy smaller area than ground
-    const prominence = Math.sqrt(m.cnt) * (0.65 + m.sat * 1.8) * distFromGround;
+    const prominence = Math.sqrt(m.cnt) * (0.65 + m.sat * 1.9) * distFromGround;
     return { ...m, distFromGround, prominence };
-  }).filter((m) => m.distFromGround > 0.16);
+  }).filter((m) => m.distFromGround > 0.20 && (m.sat > 0.16 || m.distFromGround > 0.28));
 
   candidates.sort((a, b) => b.prominence - a.prominence);
 
   for (const cand of candidates) {
     if (threadRgbs.length >= 3) break;
-    const tooClose = threadRgbs.some((t) => Math.sqrt(rgbDistSq(t, cand.rgb)) < 0.16);
+    const tooClose = threadRgbs.some((t) => isSameYarnShade(t, cand.rgb));
     if (!tooClose) threadRgbs.push(cand.rgb);
   }
+  const detectedThreadRgbs = threadRgbs.slice();
 
   // Guarantee at least 3 usable high-contrast threads even on monochrome drawings
   const gLum = lum(groundRgb);
@@ -240,6 +275,7 @@ function extractColorScheme(rgba, w, h) {
     threads: threadHexes,
     groundRgb,
     threadRgbs,
+    detectedThreadRgbs,
     nearestPaletteId: nearest.id,
     nearestNameZh: nearest.nameZh,
     nearestNameEn: nearest.nameEn
@@ -628,10 +664,10 @@ function findForegroundBounds(fgMask, w, h) {
 
 /**
  * Convert an RGBA image into a clean Pinzi / Square brocade motif grid.
- * Uses perimeter background estimation, adaptive Otsu foreground separation,
- * automatic tight foreground framing (autoTrim), natural aspect ratio preservation,
- * and foreground-coverage cell sampling so fine dark-on-white sketches AND
- * woven cloth photographs never wash out into blank blobs.
+ * Uses perceptual redmean color distance + direct nearest-yarn prototype classification
+ * against the image's extracted ground and yarn colours (so vivid magenta/red/blue/green
+ * yarns on dark cloth AND dark-on-white sketches are both captured accurately),
+ * followed by tight foreground auto-trim and foreground-coverage brick sampling.
  */
 function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
   const maxDim = clamp(opts.gridSize || 25, 11, 45);
@@ -645,46 +681,65 @@ function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
   const invert = !!opts.invert;
   const despeckle = opts.despeckle !== false;
   const mirrorX = !!opts.mirrorX;
-  const paletteId = opts.palette || 'cobalt';
 
-  const pal = PALETTES[paletteId] || PALETTES.cobalt;
-  const paneRgb = hexToRgb(pal.paneGround || pal.ground);
-  const allThreads = pal.threads.map(hexToRgb);
-  const usable = selectFigureThreads(paneRgb, allThreads).slice(0, numColors);
-
+  // Always analyze the actual cropped region's colour clusters if prototypes weren't supplied
+  const localScheme = (!opts.knownGroundRgb || !opts.knownThreadRgbs)
+    ? extractColorScheme(rgba, imgW, imgH)
+    : null;
   const borderBg = estimateBorderBackground(rgba, imgW, imgH);
-  const bg = opts.knownGroundRgb || borderBg.rgb;
-  const hasBg = !!(opts.knownGroundRgb || borderBg.ok);
+  const bg = opts.knownGroundRgb || (localScheme && localScheme.groundRgb) || borderBg.rgb;
+  const rawProtos = opts.knownThreadRgbs || (localScheme && localScheme.detectedThreadRgbs) || [];
+  const fgProtos = rawProtos.slice(0, numColors);
+  const useProtos = autoBg && fgProtos.length > 0;
 
-  // 1. Per-pixel foreground distance map
+  // 1. Per-pixel foreground classification & yarn-slot assignment (1..numColors, 0=ground)
   const nPx = imgW * imgH;
-  const dists = new Float32Array(nPx);
-  for (let i = 0; i < nPx; i++) {
-    const p = i * 4;
-    if (rgba[p + 3] < 60) {
-      dists[i] = -1;
-      continue;
-    }
-    const r = rgba[p] / 255;
-    const g = rgba[p + 1] / 255;
-    const b = rgba[p + 2] / 255;
-    if (autoBg && hasBg) {
-      dists[i] = Math.sqrt(rgbDistSq([r, g, b], bg));
-    } else {
-      dists[i] = 1 - lum([r, g, b]);
-    }
-  }
-
-  // Combine Otsu adaptive threshold with user cutoff slider (0.32 = neutral Otsu)
-  const otsu = computeOtsuThreshold(dists);
-  const sliderBias = (cutoff - 0.32) * 0.70;
-  const pxThresh = clamp(otsu + sliderBias, 0.08, 0.68);
-
   const fgMask = new Uint8Array(nPx);
-  for (let i = 0; i < nPx; i++) {
-    let isFg = dists[i] >= 0 && dists[i] > pxThresh;
-    if (invert && dists[i] >= 0) isFg = !isFg;
-    fgMask[i] = isFg ? 1 : 0;
+  const pxSlot = new Uint8Array(nPx);
+
+  if (useProtos) {
+    // Slider 0.10..0.75 (0.32 neutral): higher cutoff requires closer match to yarn & further from ground
+    const bgFloor = clamp(0.10 + (cutoff - 0.32) * 0.34, 0.05, 0.34);
+    const fgBias = clamp(0.95 + (cutoff - 0.32) * 1.15, 0.55, 1.55);
+
+    for (let i = 0; i < nPx; i++) {
+      const p = i * 4;
+      if (rgba[p + 3] < 60) continue;
+      const rgb = [rgba[p] / 255, rgba[p + 1] / 255, rgba[p + 2] / 255];
+      const dBg = Math.sqrt(rgbDistSq(rgb, bg));
+      let bestK = 0;
+      let bestD = Infinity;
+      for (let k = 0; k < fgProtos.length; k++) {
+        const d = Math.sqrt(rgbDistSq(rgb, fgProtos[k]));
+        if (d < bestD) { bestD = d; bestK = k; }
+      }
+      let isFg = dBg >= bgFloor && (bestD * fgBias < dBg);
+      if (invert) isFg = !isFg;
+      if (isFg) {
+        fgMask[i] = 1;
+        pxSlot[i] = numColors === 1 ? 1 : (bestK + 1);
+      }
+    }
+  } else {
+    // Fallback for monochrome / manual-luminance mode
+    const dists = new Float32Array(nPx);
+    for (let i = 0; i < nPx; i++) {
+      const p = i * 4;
+      if (rgba[p + 3] < 60) { dists[i] = -1; continue; }
+      const rgb = [rgba[p] / 255, rgba[p + 1] / 255, rgba[p + 2] / 255];
+      dists[i] = autoBg ? Math.sqrt(rgbDistSq(rgb, bg)) : (1 - lum(rgb));
+    }
+    const otsu = computeOtsuThreshold(dists);
+    const pxThresh = clamp(otsu + (cutoff - 0.32) * 0.65, 0.08, 0.65);
+    for (let i = 0; i < nPx; i++) {
+      if (dists[i] < 0) continue;
+      let isFg = dists[i] > pxThresh;
+      if (invert) isFg = !isFg;
+      if (isFg) {
+        fgMask[i] = 1;
+        pxSlot[i] = 1;
+      }
+    }
   }
 
   // 2. Tight foreground auto-crop so blank paper/cloth margins don't crush the motif
@@ -708,79 +763,43 @@ function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
   if ((gridW & 1) === 0) gridW = Math.min(45, gridW + 1);
   if ((gridH & 1) === 0) gridH = Math.min(45, gridH + 1);
 
-  // Coverage threshold: lower = captures fine 1-2px line-art strokes crisply without washing out
-  const minCoverage = clamp(0.20 + (cutoff - 0.32) * 0.45, 0.10, 0.58);
-
-  const cellRgb = [];
-  const cellFg = [];
-  let minLum = 1, maxLum = 0;
+  // Coverage threshold per Pinzi brick cell
+  const minCoverage = clamp(0.24 + (cutoff - 0.32) * 0.45, 0.10, 0.60);
+  const rows = [];
 
   for (let r = 0; r < gridH; r++) {
     const off = pinzi ? 0.5 * (r & 1) : 0;
     const maxC = (pinzi && (r & 1) === 1) ? (gridW - 1) : gridW;
     const y0 = bounds.y0 + Math.floor(((gridH - 1 - r) / gridH) * bh);
     const y1 = Math.min(bounds.y1, Math.max(y0 + 1, bounds.y0 + Math.floor(((gridH - r) / gridH) * bh)));
+    const row = new Uint8Array(gridW);
 
-    for (let c = 0; c < gridW; c++) {
-      if (c >= maxC) {
-        cellRgb.push(bg);
-        cellFg.push(false);
-        continue;
-      }
+    for (let c = 0; c < maxC; c++) {
       const x0 = Math.max(bounds.x0, bounds.x0 + Math.floor(((c + off) / gridW) * bw));
       const x1 = Math.min(bounds.x1, Math.max(x0 + 1, bounds.x0 + Math.floor(((c + 1 + off) / gridW) * bw)));
 
-      let fgR = 0, fgG = 0, fgB = 0, fgCnt = 0, totCnt = 0;
+      let fgCnt = 0, totCnt = 0;
+      const slotVotes = [0, 0, 0, 0];
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
           const idx = y * imgW + x;
           totCnt++;
           if (fgMask[idx]) {
-            const p = idx * 4;
-            fgR += rgba[p] / 255;
-            fgG += rgba[p + 1] / 255;
-            fgB += rgba[p + 2] / 255;
             fgCnt++;
+            slotVotes[pxSlot[idx] || 1]++;
           }
         }
       }
 
-      const cov = totCnt > 0 ? fgCnt / totCnt : 0;
-      const isFg = cov >= minCoverage;
-      const rgb = fgCnt > 0 ? [fgR / fgCnt, fgG / fgCnt, fgB / fgCnt] : bg;
-      if (isFg) {
-        const l = lum(rgb);
-        if (l < minLum) minLum = l;
-        if (l > maxLum) maxLum = l;
-      }
-      cellRgb.push(rgb);
-      cellFg.push(isFg);
-    }
-  }
-
-  const lumSpan = Math.max(0.05, maxLum - minLum);
-  const rows = [];
-  for (let r = 0; r < gridH; r++) {
-    const row = new Uint8Array(gridW);
-    for (let c = 0; c < gridW; c++) {
-      const idx = r * gridW + c;
-      if (!cellFg[idx]) { row[c] = 0; continue; }
-      if (numColors === 1) {
-        row[c] = 1;
-      } else {
-        const rgb = cellRgb[idx];
-        const sat = rgbSat(rgb);
-        if (sat > 0.16) {
-          let best = 0;
-          let bd = Infinity;
-          for (let k = 0; k < usable.length; k++) {
-            const d = rgbDistSq(rgb, usable[k]);
-            if (d < bd) { bd = d; best = k; }
-          }
-          row[c] = best + 1;
+      if (totCnt > 0 && (fgCnt / totCnt) >= minCoverage) {
+        if (numColors === 1) {
+          row[c] = 1;
         } else {
-          const t = (lum(rgb) - minLum) / lumSpan;
-          row[c] = Math.min(numColors, Math.floor(t * numColors) + 1);
+          let bestS = 1, bestV = -1;
+          for (let s = 1; s <= numColors; s++) {
+            if (slotVotes[s] > bestV) { bestV = slotVotes[s]; bestS = s; }
+          }
+          row[c] = bestS;
         }
       }
     }
@@ -815,7 +834,8 @@ function analyzeTextilePhoto(rgba, w, h, opts = {}) {
   const motif = rgbaToMotif(cropped.data, cropped.width, cropped.height, {
     ...opts,
     palette: activePalId,
-    knownGroundRgb: colorScheme.groundRgb
+    knownGroundRgb: colorScheme.groundRgb,
+    knownThreadRgbs: colorScheme.detectedThreadRgbs
   });
 
   return {
