@@ -38,26 +38,28 @@ function safeSet(key, value) {
 
 function serializeMotif(motif) {
   if (!motif || !Array.isArray(motif.rows) || !motif.w || !motif.h) return null;
-  if (motif.w > 32 || motif.h > 32) return null;
+  if (motif.w > 64 || motif.h > 64) return null;
   return {
     w: motif.w,
     h: motif.h,
     nativePinzi: !!motif.nativePinzi,
     nameZh: motif.nameZh || '我的纹样',
     nameEn: motif.nameEn || 'My Motif',
-    rows: motif.rows.map((r) => Array.from(r))
+    rows: motif.rows.map((r) => Array.from(r).join(''))
   };
 }
 
 function deserializeMotif(raw) {
   if (!raw || !Array.isArray(raw.rows) || !raw.w || !raw.h) return null;
-  const w = Math.max(1, Math.min(32, parseInt(raw.w, 10) || 0));
-  const h = Math.max(1, Math.min(32, parseInt(raw.h, 10) || 0));
+  const w = Math.max(1, Math.min(64, parseInt(raw.w, 10) || 0));
+  const h = Math.max(1, Math.min(64, parseInt(raw.h, 10) || 0));
   if (raw.rows.length !== h) return null;
   const rows = raw.rows.map((r) => {
     const arr = new Uint8Array(w);
+    const isStr = typeof r === 'string';
     for (let c = 0; c < w && c < r.length; c++) {
-      arr[c] = Math.max(0, Math.min(3, Number(r[c]) || 0));
+      const v = isStr ? (r.charCodeAt(c) - 48) : Number(r[c]);
+      arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
     }
     return arr;
   });
@@ -227,18 +229,22 @@ function saveDoodleDraft(draft) {
     mirror: draft.mirror !== false,
     brush: Number(draft.brush) || 1,
     activeTab: draft.activeTab === 'doodle' ? 'doodle' : 'upload',
-    rows: draft.rows.map((r) => Array.from(r))
+    rows: draft.rows.map((r) => Array.from(r).join(''))
   });
 }
 
 function loadDoodleDraft() {
   const raw = safeGet(KEY_DOODLE);
   if (!raw || raw.v !== 1 || !Array.isArray(raw.rows) || raw.rows.length < 5) return null;
-  const size = Math.max(5, Math.min(21, parseInt(raw.size, 10) || raw.rows.length));
+  const size = Math.max(5, Math.min(64, parseInt(raw.size, 10) || raw.rows.length));
   if (raw.rows.length !== size) return null;
   const rows = raw.rows.map((r) => {
     const arr = new Uint8Array(size);
-    for (let c = 0; c < size && c < r.length; c++) arr[c] = Math.max(0, Math.min(3, Number(r[c]) || 0));
+    const isStr = typeof r === 'string';
+    for (let c = 0; c < size && c < r.length; c++) {
+      const v = isStr ? (r.charCodeAt(c) - 48) : Number(r[c]);
+      arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
+    }
     return arr;
   });
   return {

@@ -480,13 +480,168 @@ function mirrorGridX(grid) {
   return { w, h, rows: out, nativePinzi: pinzi };
 }
 
+/**
+ * Strip empty outer rows/columns from a motif or doodle grid so weaving into
+ * fabric never leaves excessive blank margins, while preserving Pinzi row parity.
+ */
+function trimMotifGrid(grid, pad = 0) {
+  if (!grid || !Array.isArray(grid.rows) || !grid.w || !grid.h) return grid;
+  const { w, h, rows } = grid;
+  const pinzi = !!grid.nativePinzi;
+  let rLo = h, rHi = -1, cLo = w, cHi = -1;
+
+  for (let r = 0; r < h; r++) {
+    const row = rows[r];
+    const maxC = (pinzi && (r & 1) === 1) ? (w - 1) : w;
+    for (let c = 0; c < maxC; c++) {
+      if (row[c] > 0) {
+        if (r < rLo) rLo = r;
+        if (r > rHi) rHi = r;
+        if (c < cLo) cLo = c;
+        if (c > cHi) cHi = c;
+      }
+    }
+  }
+  if (rHi < rLo || cHi < cLo) return grid; // completely blank
+
+  rLo = Math.max(0, rLo - pad);
+  rHi = Math.min(h - 1, rHi + pad);
+  cLo = Math.max(0, cLo - pad);
+  cHi = Math.min(w - 1, cHi + pad);
+  // Keep even starting row so Pinzi odd/even brick offsets remain identical
+  if (pinzi && (rLo & 1) === 1 && rLo > 0) rLo -= 1;
+
+  const newH = rHi - rLo + 1;
+  let newW = cHi - cLo + 1;
+  if (pinzi && newW < w) newW = Math.min(w - cLo, newW + 1); // room for offset brick overhang
+
+  const outRows = [];
+  for (let r = 0; r < newH; r++) {
+    const src = rows[rLo + r];
+    const dst = new Uint8Array(newW);
+    for (let c = 0; c < newW && cLo + c < w; c++) {
+      dst[c] = src[cLo + c];
+    }
+    outRows.push(dst);
+  }
+  return { w: newW, h: newH, rows: outRows, nativePinzi: pinzi };
+}
+
+/**
+ * Robust perimeter background estimator (takes median RGB across border pixels).
+ */
+function estimateBorderBackground(rgba, w, h) {
+  const rs = [], gs = [], bs = [];
+  const stepX = Math.max(1, Math.floor(w / 24));
+  const stepY = Math.max(1, Math.floor(h / 24));
+  const pushPx = (x, y) => {
+    const i = (y * w + x) * 4;
+    if (rgba[i + 3] > 60) {
+      rs.push(rgba[i] / 255);
+      gs.push(rgba[i + 1] / 255);
+      bs.push(rgba[i + 2] / 255);
+    }
+  };
+  for (let x = 0; x < w; x += stepX) { pushPx(x, 0); pushPx(x, h - 1); }
+  for (let y = 0; y < h; y += stepY) { pushPx(0, y); pushPx(w - 1, y); }
+  if (rs.length === 0) return { rgb: [1, 1, 1], ok: false };
+  rs.sort((a, b) => a - b);
+  gs.sort((a, b) => a - b);
+  bs.sort((a, b) => a - b);
+  const mid = Math.floor(rs.length / 2);
+  return { rgb: [rs[mid], gs[mid], bs[mid]], ok: true };
+}
+
+/**
+ * 1D Otsu threshold on normalized [0..1] foreground distance values.
+ */
+function computeOtsuThreshold(dists) {
+  const hist = new Uint32Array(64);
+  let total = 0;
+  for (let i = 0; i < dists.length; i++) {
+    const v = dists[i];
+    if (v >= 0) {
+      hist[Math.min(63, Math.floor(v * 63))]++;
+      total++;
+    }
+  }
+  if (total < 16) return 0.22;
+  let sumAll = 0;
+  for (let i = 0; i < 64; i++) sumAll += i * hist[i];
+  let sumB = 0, wB = 0, bestVar = -1, bestT = 14;
+  for (let t = 4; t < 56; t++) {
+    wB += hist[t];
+    if (wB === 0) continue;
+    const wF = total - wB;
+    if (wF === 0) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB;
+    const mF = (sumAll - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > bestVar) {
+      bestVar = between;
+      bestT = t;
+    }
+  }
+  return clamp((bestT + 0.5) / 63, 0.12, 0.55);
+}
+
+/**
+ * Locate tight foreground bounding box inside a binary foreground mask, ignoring sparse edge dust.
+ */
+function findForegroundBounds(fgMask, w, h) {
+  const rowCnt = new Uint32Array(h);
+  const colCnt = new Uint32Array(w);
+  let totalFg = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (fgMask[y * w + x]) {
+        rowCnt[y]++;
+        colCnt[x]++;
+        totalFg++;
+      }
+    }
+  }
+  if (totalFg < 6) return { x0: 0, y0: 0, x1: w, y1: h };
+
+  const minRowPx = Math.max(1, Math.floor(w * 0.008));
+  const minColPx = Math.max(1, Math.floor(h * 0.008));
+  let y0 = 0, y1 = h - 1, x0 = 0, x1 = w - 1;
+  while (y0 < h - 1 && rowCnt[y0] < minRowPx) y0++;
+  while (y1 > y0 && rowCnt[y1] < minRowPx) y1--;
+  while (x0 < w - 1 && colCnt[x0] < minColPx) x0++;
+  while (x1 > x0 && colCnt[x1] < minColPx) x1--;
+
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  if (bw < 4 || bh < 4) return { x0: 0, y0: 0, x1: w, y1: h };
+
+  const padX = Math.max(1, Math.round(bw * 0.04));
+  const padY = Math.max(1, Math.round(bh * 0.04));
+  return {
+    x0: Math.max(0, x0 - padX),
+    y0: Math.max(0, y0 - padY),
+    x1: Math.min(w, x1 + 1 + padX),
+    y1: Math.min(h, y1 + 1 + padY)
+  };
+}
+
+/**
+ * Convert an RGBA image into a clean Pinzi / Square brocade motif grid.
+ * Uses perimeter background estimation, adaptive Otsu foreground separation,
+ * automatic tight foreground framing (autoTrim), natural aspect ratio preservation,
+ * and foreground-coverage cell sampling so fine dark-on-white sketches AND
+ * woven cloth photographs never wash out into blank blobs.
+ */
 function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
-  const gridSize = opts.gridSize || 17;
+  const maxDim = clamp(opts.gridSize || 25, 11, 45);
   const lattice = opts.lattice || 'pinzi';
   const pinzi = lattice === 'pinzi';
   const numColors = clamp(opts.numColors || 2, 1, 3);
-  const cutoff = opts.cutoff !== undefined ? opts.cutoff : 0.34;
+  const cutoff = opts.cutoff !== undefined ? opts.cutoff : 0.32;
   const autoBg = opts.autoBg !== false;
+  const autoTrim = opts.autoTrim !== false;
+  const preserveAspect = opts.preserveAspect !== false;
   const invert = !!opts.invert;
   const despeckle = opts.despeckle !== false;
   const mirrorX = !!opts.mirrorX;
@@ -497,73 +652,104 @@ function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
   const allThreads = pal.threads.map(hexToRgb);
   const usable = selectFigureThreads(paneRgb, allThreads).slice(0, numColors);
 
-  let bg = opts.knownGroundRgb || null;
-  let hasCornerBg = !!bg;
-  if (!bg) {
-    const corners = [
-      [0, 0], [imgW - 1, 0], [0, imgH - 1], [imgW - 1, imgH - 1],
-      [Math.floor(imgW / 2), 0], [Math.floor(imgW / 2), imgH - 1]
-    ];
-    let bgR = 0, bgG = 0, bgB = 0, bgCount = 0;
-    for (const [cx, cy] of corners) {
-      const idx = (cy * imgW + cx) * 4;
-      if (rgba[idx + 3] > 30) {
-        bgR += rgba[idx] / 255;
-        bgG += rgba[idx + 1] / 255;
-        bgB += rgba[idx + 2] / 255;
-        bgCount++;
-      }
+  const borderBg = estimateBorderBackground(rgba, imgW, imgH);
+  const bg = opts.knownGroundRgb || borderBg.rgb;
+  const hasBg = !!(opts.knownGroundRgb || borderBg.ok);
+
+  // 1. Per-pixel foreground distance map
+  const nPx = imgW * imgH;
+  const dists = new Float32Array(nPx);
+  for (let i = 0; i < nPx; i++) {
+    const p = i * 4;
+    if (rgba[p + 3] < 60) {
+      dists[i] = -1;
+      continue;
     }
-    hasCornerBg = bgCount > 0;
-    bg = hasCornerBg ? [bgR / bgCount, bgG / bgCount, bgB / bgCount] : [1, 1, 1];
+    const r = rgba[p] / 255;
+    const g = rgba[p + 1] / 255;
+    const b = rgba[p + 2] / 255;
+    if (autoBg && hasBg) {
+      dists[i] = Math.sqrt(rgbDistSq([r, g, b], bg));
+    } else {
+      dists[i] = 1 - lum([r, g, b]);
+    }
   }
+
+  // Combine Otsu adaptive threshold with user cutoff slider (0.32 = neutral Otsu)
+  const otsu = computeOtsuThreshold(dists);
+  const sliderBias = (cutoff - 0.32) * 0.70;
+  const pxThresh = clamp(otsu + sliderBias, 0.08, 0.68);
+
+  const fgMask = new Uint8Array(nPx);
+  for (let i = 0; i < nPx; i++) {
+    let isFg = dists[i] >= 0 && dists[i] > pxThresh;
+    if (invert && dists[i] >= 0) isFg = !isFg;
+    fgMask[i] = isFg ? 1 : 0;
+  }
+
+  // 2. Tight foreground auto-crop so blank paper/cloth margins don't crush the motif
+  const bounds = autoTrim ? findForegroundBounds(fgMask, imgW, imgH) : { x0: 0, y0: 0, x1: imgW, y1: imgH };
+  const bw = Math.max(4, bounds.x1 - bounds.x0);
+  const bh = Math.max(4, bounds.y1 - bounds.y0);
+
+  // 3. Aspect-aware output stitch grid (odd width for clean Pinzi symmetry)
+  let gridW = maxDim;
+  let gridH = maxDim;
+  if (preserveAspect) {
+    const aspect = bw / bh;
+    if (aspect > 1.12) {
+      gridW = maxDim;
+      gridH = Math.max(9, Math.round(maxDim / Math.min(aspect, 2.8)));
+    } else if (aspect < 0.89) {
+      gridH = maxDim;
+      gridW = Math.max(9, Math.round(maxDim * Math.max(aspect, 0.38)));
+    }
+  }
+  if ((gridW & 1) === 0) gridW = Math.min(45, gridW + 1);
+  if ((gridH & 1) === 0) gridH = Math.min(45, gridH + 1);
+
+  // Coverage threshold: lower = captures fine 1-2px line-art strokes crisply without washing out
+  const minCoverage = clamp(0.20 + (cutoff - 0.32) * 0.45, 0.10, 0.58);
 
   const cellRgb = [];
   const cellFg = [];
   let minLum = 1, maxLum = 0;
 
-  for (let r = 0; r < gridSize; r++) {
+  for (let r = 0; r < gridH; r++) {
     const off = pinzi ? 0.5 * (r & 1) : 0;
-    const maxC = (pinzi && (r & 1) === 1) ? (gridSize - 1) : gridSize;
-    const y0 = Math.floor(((gridSize - 1 - r) / gridSize) * imgH);
-    const y1 = Math.max(y0 + 1, Math.floor(((gridSize - r) / gridSize) * imgH));
+    const maxC = (pinzi && (r & 1) === 1) ? (gridW - 1) : gridW;
+    const y0 = bounds.y0 + Math.floor(((gridH - 1 - r) / gridH) * bh);
+    const y1 = Math.min(bounds.y1, Math.max(y0 + 1, bounds.y0 + Math.floor(((gridH - r) / gridH) * bh)));
 
-    for (let c = 0; c < gridSize; c++) {
+    for (let c = 0; c < gridW; c++) {
       if (c >= maxC) {
         cellRgb.push(bg);
         cellFg.push(false);
         continue;
       }
-      const x0 = Math.max(0, Math.floor(((c + off) / gridSize) * imgW));
-      const x1 = Math.min(imgW, Math.max(x0 + 1, Math.floor(((c + 1 + off) / gridSize) * imgW)));
-      let sr = 0, sg = 0, sb = 0, sa = 0, cnt = 0;
+      const x0 = Math.max(bounds.x0, bounds.x0 + Math.floor(((c + off) / gridW) * bw));
+      const x1 = Math.min(bounds.x1, Math.max(x0 + 1, bounds.x0 + Math.floor(((c + 1 + off) / gridW) * bw)));
+
+      let fgR = 0, fgG = 0, fgB = 0, fgCnt = 0, totCnt = 0;
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
-          const p = (y * imgW + x) * 4;
-          const a = rgba[p + 3] / 255;
-          sr += (rgba[p] / 255) * a;
-          sg += (rgba[p + 1] / 255) * a;
-          sb += (rgba[p + 2] / 255) * a;
-          sa += a;
-          cnt++;
+          const idx = y * imgW + x;
+          totCnt++;
+          if (fgMask[idx]) {
+            const p = idx * 4;
+            fgR += rgba[p] / 255;
+            fgG += rgba[p + 1] / 255;
+            fgB += rgba[p + 2] / 255;
+            fgCnt++;
+          }
         }
       }
-      const alpha = cnt > 0 ? sa / cnt : 0;
-      const rgb = sa > 0.01 ? [sr / sa, sg / sa, sb / sa] : bg;
-      const l = lum(rgb);
 
-      let isFg = false;
-      if (alpha < 0.25) {
-        isFg = false;
-      } else if (autoBg && hasCornerBg) {
-        const dist = Math.sqrt(rgbDistSq(rgb, bg));
-        isFg = dist > cutoff * 0.72;
-      } else {
-        isFg = l < (1 - cutoff * 0.85);
-      }
-      if (invert) isFg = !isFg;
-
+      const cov = totCnt > 0 ? fgCnt / totCnt : 0;
+      const isFg = cov >= minCoverage;
+      const rgb = fgCnt > 0 ? [fgR / fgCnt, fgG / fgCnt, fgB / fgCnt] : bg;
       if (isFg) {
+        const l = lum(rgb);
         if (l < minLum) minLum = l;
         if (l > maxLum) maxLum = l;
       }
@@ -574,10 +760,10 @@ function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
 
   const lumSpan = Math.max(0.05, maxLum - minLum);
   const rows = [];
-  for (let r = 0; r < gridSize; r++) {
-    const row = new Uint8Array(gridSize);
-    for (let c = 0; c < gridSize; c++) {
-      const idx = r * gridSize + c;
+  for (let r = 0; r < gridH; r++) {
+    const row = new Uint8Array(gridW);
+    for (let c = 0; c < gridW; c++) {
+      const idx = r * gridW + c;
       if (!cellFg[idx]) { row[c] = 0; continue; }
       if (numColors === 1) {
         row[c] = 1;
@@ -601,12 +787,13 @@ function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
     rows.push(row);
   }
 
-  let grid = { w: gridSize, h: gridSize, rows, nativePinzi: pinzi };
+  let grid = { w: gridW, h: gridH, rows, nativePinzi: pinzi };
   if (mirrorX) grid = mirrorGridX(grid);
   if (despeckle) grid = despeckleGrid(grid);
 
   return {
     ...grid,
+    trimRect: bounds,
     stats: evaluateMotifWeavability(grid)
   };
 }
@@ -835,6 +1022,7 @@ module.exports = {
   cropRgbaRegion,
   analyzeTextilePhoto,
   rgbaToMotif,
+  trimMotifGrid,
   parseMotifFile,
   generateSampleBitmap,
   evaluateMotifWeavability,

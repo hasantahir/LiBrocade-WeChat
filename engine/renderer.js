@@ -538,16 +538,14 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     ctx.scale(-1, 1);
   }
 
-  // Soft cloth contact shadow on backdrop
+  // Fast layered cloth contact shadow (avoids slow Skia GPU shadowBlur stalls on Android)
   if (zoomLevel === 'full') {
-    ctx.save();
-    ctx.shadowColor = 'rgba(22, 18, 12, 0.32)';
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetX = 3;
-    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = 'rgba(22, 18, 12, 0.08)';
+    ctx.fillRect(6, -10, clothW, clothH);
+    ctx.fillStyle = 'rgba(22, 18, 12, 0.14)';
+    ctx.fillRect(3, -5, clothW, clothH);
     ctx.fillStyle = rgbCss(colours[1] || [0.1, 0.2, 0.25]);
     ctx.fillRect(0, 0, clothW, clothH);
-    ctx.restore();
   }
 
   const maxRow = Math.max(0, Math.min(nr, Math.ceil(nr * revealRatio)));
@@ -717,9 +715,13 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
     const gcol = colours[gground[run.a * nr + run.r] || 1];
     addBucket(yshadow, mixScalar(gcol, 0, 0.34), [x0, yc - 0.14 * hh, x1, yc - 0.14 * hh]);
-    addBucket(yrim, mixScalar(base, 0, isEmbroidery ? 0.14 : 0.19), [x0, yc - 0.04 * hh, x1, yc - 0.04 * hh]);
-    addBucket(ybody, base, [x0, yc + 0.05 * hh, x1, yc + 0.05 * hh]);
-    addBucket(ycrown, mixScalar(base, 1, isEmbroidery ? 0.18 : 0.09), [x0, yc + 0.17 * hh, x1, yc + 0.17 * hh]);
+    if (P >= 3.4) {
+      addBucket(yrim, mixScalar(base, 0, isEmbroidery ? 0.14 : 0.19), [x0, yc - 0.04 * hh, x1, yc - 0.04 * hh]);
+      addBucket(ybody, base, [x0, yc + 0.05 * hh, x1, yc + 0.05 * hh]);
+      addBucket(ycrown, mixScalar(base, 1, isEmbroidery ? 0.18 : 0.09), [x0, yc + 0.17 * hh, x1, yc + 0.17 * hh]);
+    } else {
+      addBucket(ybody, base, [x0, yc + 0.02 * hh, x1, yc + 0.02 * hh]);
+    }
 
     if (isEmbroidery) {
       // Counted double-face embroidery needle-entry splits every 3 stitches (embroidery stitch=3)
@@ -749,9 +751,9 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   flushRects(ctx, flatRects);
   if (yarns) {
     flushSegs(ctx, yshadow, hh * 0.96, 'butt');
-    flushSegs(ctx, yrim, hh * 0.92, 'butt');
-    flushSegs(ctx, ybody, hh * 0.72, 'butt');
-    flushSegs(ctx, ycrown, hh * 0.34, 'butt');
+    if (yrim.size > 0) flushSegs(ctx, yrim, hh * 0.92, 'butt');
+    flushSegs(ctx, ybody, yrim.size > 0 ? hh * 0.72 : hh * 0.88, 'butt');
+    if (ycrown.size > 0) flushSegs(ctx, ycrown, hh * 0.34, 'butt');
     if (ytwist.size > 0) {
       const k = isBack ? 0.52 : -0.52;
       ctx.save();

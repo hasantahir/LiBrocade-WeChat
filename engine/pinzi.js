@@ -737,16 +737,21 @@ function composePanel(state, customMotif) {
     const y3 = y2 + Math.round(usableH * 0.13);
     const y4 = y3 + Math.round(usableH * 0.29);
 
-    // 1. Lower serrated zigzag chevron band
+    // 1. Lower border band (defaults to Photo 15 serrated zigzag; honors user's band selection!)
     drawBeadRow(grid, nc, nr, rLo, cLo, cHi, cCream, 0, 2);
-    drawSerratedZigzagBand(grid, nc, nr, Math.floor((rLo + y1) / 2), Math.max(3, Math.floor((y1 - rLo) / 2) - 2), cLo, cHi, cCream, cRed, cOchre);
+    const yBandMid = Math.floor((rLo + y1) / 2);
+    if (state.band && state.band !== 'zigzag') {
+      drawBand(grid, nc, nr, state.band, yBandMid, cLo, cHi, [cCream, cRed, cOchre, cGreen], 0, !!state.symmetryLR);
+    } else {
+      drawSerratedZigzagBand(grid, nc, nr, yBandMid, Math.max(3, Math.floor((y1 - rLo) / 2) - 2), cLo, cHi, cCream, cRed, cOchre);
+    }
     drawBeadRow(grid, nc, nr, y1, cLo, cHi, cCream, 0, 2);
 
-    // 2. Confronting red birds flanking framed white deer in a stepped serrated frame
+    // 2. Confronting birds flanking framed deer (honors figureSequence slots!)
     const rBirdMid = Math.floor((y1 + y2) / 2);
     const hBirdReg = y2 - y1 - 4;
     const archW = Math.round(spanW * 0.30);
-    // Serrated cream/green arch frame around the central deer
+    // Serrated cream/green arch frame around the central motif
     for (let r = y1 + 2; r <= y2 - 2; r++) {
       const zig = (r & 1) === 0 ? 0 : 1;
       const xL = cMid - Math.floor(archW / 2) + zig;
@@ -759,10 +764,15 @@ function composePanel(state, customMotif) {
     for (let c = cMid - Math.floor(archW / 2) + 2; c <= cMid + Math.floor(archW / 2) - 2; c++) {
       grid[c * nr + (y2 - 2 - (c & 1))] = cCream;
     }
-    const deerId = (state.figure && state.figure !== 'coconut') ? state.figure : 'deer';
-    stampFitted(deerId, cMid, rBirdMid, archW - 8, hBirdReg - 4, [cCream, cRed, cOchre, cCream], false);
-    stampFitted('peacock', Math.round(cLo + spanW * 0.18), rBirdMid, spanW * 0.30, hBirdReg, [cRed, cCream, cGreen, cOchre], false);
-    stampFitted('peacock', Math.round(cLo + spanW * 0.82), rBirdMid, spanW * 0.30, hBirdReg, [cRed, cCream, cGreen, cOchre], true);
+    const seqH = Array.isArray(state.figureSequence) && state.figureSequence.length >= 3
+      ? state.figureSequence
+      : ['bird', state.figure || 'deer', 'bird'];
+    const leftFig = seqH[0] === 'bird' ? 'peacock' : (seqH[0] || 'peacock');
+    const midFig = seqH[1] || state.figure || 'deer';
+    const rightFig = seqH[2] === 'bird' ? 'peacock' : (seqH[2] || 'peacock');
+    stampFitted(midFig, cMid, rBirdMid, archW - 8, hBirdReg - 4, [cCream, cRed, cOchre, cCream], false);
+    stampFitted(leftFig, Math.round(cLo + spanW * 0.18), rBirdMid, spanW * 0.30, hBirdReg, [cRed, cCream, cGreen, cOchre], false);
+    stampFitted(rightFig, Math.round(cLo + spanW * 0.82), rBirdMid, spanW * 0.30, hBirdReg, [cRed, cCream, cGreen, cOchre], !!state.symmetryLR);
     figureCells.push(
       { slot: 0, c0: cLo, c1: cMid - Math.floor(archW / 2), r0: y1, r1: y2 },
       { slot: 1, c0: cMid - Math.floor(archW / 2), c1: cMid + Math.floor(archW / 2), r0: y1, r1: y2 },
@@ -1120,10 +1130,11 @@ function composePanel(state, customMotif) {
         }
       }
     } else {
-      const nCells = format === 'belt' ? 5 : (format === 'scarf' ? 4 : 3);
       const rawSeq = Array.isArray(state.figureSequence) && state.figureSequence.length > 0
         ? state.figureSequence
         : [state.figure || 'coconut'];
+      const isHeroCustom = state.customLayout === 'hero' && (rawSeq[0] === 'custom' || state.figure === 'custom') && customMotif;
+      const nCells = isHeroCustom ? 1 : (format === 'belt' ? 5 : (format === 'scarf' ? 4 : 3));
       const paneH = Math.max(16, paneHi - paneLo - 4);
       const slotSet = [fCol(0), fCol(1), fCol(2), fCol(3)];
       const slotSetAlt = [fCol(1), fCol(2), fCol(3), fCol(0)];
@@ -1135,9 +1146,11 @@ function composePanel(state, customMotif) {
       for (let k = 0; k < nCells; k++) {
         const figId = rawSeq[k % rawSeq.length] || 'coconut';
         const cx = Math.round(cLo + cellW * (k + 0.5));
-        const isRightHalf = k >= Math.floor((nCells + 1) / 2);
+        const isRightHalf = !isHeroCustom && k >= Math.floor((nCells + 1) / 2);
         const useAlt = (k & 1) === 1;
-        stampFitted(figId, cx, paneMidY, cellW * 0.88, paneH * 0.92, useAlt ? slotSetAlt : slotSet, !!(state.symmetryLR && isRightHalf));
+        const fillW = isHeroCustom ? cellW * 0.92 : cellW * 0.88;
+        const fillH = isHeroCustom ? paneH * 0.95 : paneH * 0.92;
+        stampFitted(figId, cx, paneMidY, fillW, fillH, useAlt ? slotSetAlt : slotSet, !!(state.symmetryLR && isRightHalf));
         figureCells.push({
           slot: k,
           c0: Math.round(cLo + cellW * k),

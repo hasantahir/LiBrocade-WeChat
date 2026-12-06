@@ -30,6 +30,7 @@ function makeDefaultDesign() {
     centreMode: 'figures',
     figure: 'deer',
     figureSequence: ['bird', 'deer', 'bird'],
+    customLayout: 'repeat', // 'hero' (single big centerpiece) | 'repeat' (multi-slot row)
     fieldDensity: 'medium',
     paneSeeds: false,
     separator: 'diamonds',

@@ -722,17 +722,7 @@ const STORIES = [
     subEn: 'Bundle-tied warp ikat with feathered dye transitions',
     badgeZh: '美孚扎染',
     badgeEn: 'Meifu Ikat',
-    config: { palette: 'indigo', format: 'panel', technique: 'ikat', centreMode: 'ikat', figure: 'frog', figureSequence: ['frog', 'frog', 'frog'], band: 'zigzag', seed: 5, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: true, threadSize: 0.09 }
-  },
-  {
-    id: 'run-embroidery',
-    titleZh: '白沙润黎双面绣',
-    titleEn: 'Baisha Run Embroidery',
-    subZh: '方格数纱双面同纹，正反两面皆呈完整彩绣',
-    subEn: 'Counted double-face embroidery — identical stitches on front and back',
-    badgeZh: '润黎双面绣',
-    badgeEn: 'Run Embroider',
-    config: { palette: 'madder', format: 'panel', technique: 'embroidery', centreMode: 'figures', figure: 'human', figureSequence: ['bird', 'human', 'bird'], paneSeeds: true, separator: 'diamonds', band: 'flowers', seed: 24, symmetryLR: true, symmetryTB: true, lattice: 'square', ikat: false, threadSize: 0.09 }
+    config: { palette: 'indigo', format: 'panel', centreMode: 'ikat', figure: 'frog', figureSequence: ['frog', 'frog', 'frog'], band: 'zigzag', seed: 5, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: true, threadSize: 0.09 }
   }
 ];
 
