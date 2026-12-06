@@ -601,6 +601,20 @@ const CENTRE_MODES = [
     descEn: 'Continuous interlocking Pinzi cmm diamond lattice field'
   },
   {
+    id: 'crosses',
+    nameZh: '菱格十字',
+    nameEn: 'Crosses',
+    descZh: '传世黑地红黄/蓝绿锦面：纵列套叠菱花与粗壮斜十字交错',
+    descEn: 'Heritage field: warp columns of nested lozenges with bold X-crosses'
+  },
+  {
+    id: 'stripes',
+    nameZh: '经条暗纹',
+    nameEn: 'Warp Stripes',
+    descZh: '传世彩经条纹锦面：36 根经纱一循环，夹织锯齿折线与小菱花',
+    descEn: 'Heritage 36-end warp-dyed stripes with picked-up zigzags & lozenges'
+  },
+  {
     id: 'key',
     nameZh: '吉祥回纹',
     nameEn: 'Running Key',
@@ -706,9 +720,19 @@ const STORIES = [
     titleEn: 'Meifu Warp Ikat',
     subZh: '经纱捆扎防染工艺，天然羽状晕染肌理',
     subEn: 'Bundle-tied warp ikat with feathered dye transitions',
-    badgeZh: '传统扎染',
-    badgeEn: 'Warp Ikat',
-    config: { palette: 'indigo', format: 'panel', centreMode: 'ikat', figure: 'frog', figureSequence: ['frog', 'frog', 'frog'], band: 'zigzag', seed: 5, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: true, threadSize: 0.09 }
+    badgeZh: '美孚扎染',
+    badgeEn: 'Meifu Ikat',
+    config: { palette: 'indigo', format: 'panel', technique: 'ikat', centreMode: 'ikat', figure: 'frog', figureSequence: ['frog', 'frog', 'frog'], band: 'zigzag', seed: 5, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: true, threadSize: 0.09 }
+  },
+  {
+    id: 'run-embroidery',
+    titleZh: '白沙润黎双面绣',
+    titleEn: 'Baisha Run Embroidery',
+    subZh: '方格数纱双面同纹，正反两面皆呈完整彩绣',
+    subEn: 'Counted double-face embroidery — identical stitches on front and back',
+    badgeZh: '润黎双面绣',
+    badgeEn: 'Run Embroider',
+    config: { palette: 'madder', format: 'panel', technique: 'embroidery', centreMode: 'figures', figure: 'human', figureSequence: ['bird', 'human', 'bird'], paneSeeds: true, separator: 'diamonds', band: 'flowers', seed: 24, symmetryLR: true, symmetryTB: true, lattice: 'square', ikat: false, threadSize: 0.09 }
   }
 ];
 
@@ -814,11 +838,83 @@ const SUBTITLE_PRESETS = [
   { id: 'none',      zh: '不显示',                      en: 'None', empty: true }
 ];
 
+const MOTIF_CULTURE = {
+  human:      { zh: '黎族最核心的祖先守护与生命繁衍图腾，多居裙片正中', en: 'Core Li ancestor & guardian motif, traditionally placed at panel centre' },
+  frog:       { zh: '青蛙纹象征多子多福、风调雨顺，为黎锦高频吉祥纹', en: 'Symbol of fertility, rain, and abundance across Li dialect groups' },
+  deer:       { zh: '海南坡鹿为岛屿珍稀灵兽，回首造型寓意吉祥安宁', en: 'Hainan Eld’s deer looking back — island emblem of grace and peace' },
+  bird:       { zh: '甘工鸟源自黎族民间传说，寄托自由与美好生活向往', en: 'Legendary Gangong bird of Li folklore, symbolizing freedom and hope' },
+  peacock:    { zh: '开屏孔雀常见于节日盛装筒裙与披肩，华丽喜庆', en: 'Fan-tailed peacock woven on festive skirts and ceremonial scarves' },
+  turtle:     { zh: '灵龟纹寓意长寿稳固，几何甲壳天然契合挑花织格', en: 'Longevity emblem whose geometric shell naturally suits counted weave' },
+  fish:       { zh: '双鱼戏水象征年年有余与和谐美满', en: 'Twin fish motif symbolizing abundance and harmony' },
+  crab:       { zh: '河蟹纹取材溪涧水生生灵，形态对称生动', en: 'River crab inspired by Hainan mountain streams' },
+  ox:         { zh: '水牛是黎乡农耕重要伙伴，牛头纹象征勤劳与富足', en: 'Water buffalo head symbolizing farming strength and prosperity' },
+  banyan:     { zh: '古榕枝繁叶茂，象征村寨根脉相守与家族庇荫', en: 'Banyan tree representing village roots, shelter, and continuity' },
+  ancestors:  { zh: '牵手人形列阵表现婚庆节庆共舞，寓意团结兴旺', en: 'Linked figures celebrating community dance, weddings, and unity' },
+  lizard:     { zh: '壁虎纹取材热带山林生灵，寓意护宅安康', en: 'Forest gecko motif associated with household protection' },
+  butterfly:  { zh: '蝴蝶纹寓意美好蜕变与双宿双飞', en: 'Butterfly motif celebrating beauty and joyful companionship' },
+  goat:       { zh: '长角山羊见于靛蓝筒裙，身饰菱格花点', en: 'Long-horned goat from indigo skirt panels with lozenge accents' },
+  elk:        { zh: '昂角鹿见于深蓝夜色锦片，枝角呈对称十字展开', en: 'Antlered deer from night-blue panels with crossed symmetrical antlers' },
+  duck:       { zh: '对鸭纹常见于翡翠织锦腰带，成双成对', en: 'Facing ducks traditionally paired along woven jade-green belts' },
+  kingfisher: { zh: '翠鸟花纹色彩明快，常点缀于小花之间', en: 'Small bright kingfisher woven among scattered flower lozenges' },
+  hill:       { zh: '叠山纹以层叠三角呼应五指山峦与船型屋顶', en: 'Stepped mountain recalling Wuzhishan peaks and boat-shaped roofs' },
+  star:       { zh: '八角星花常见于满地菱格锦心，寓意光明圆满', en: 'Eight-pointed star set inside lattice cloths for radiance' },
+  saltire:    { zh: '斜十字纹常见于黑地红黄锦面，与菱格相嵌', en: 'Stepped X-cross paired with lozenges on dark festival cloths' },
+  sapling:    { zh: '枝芽小树多陪衬于对鸟身侧，寓意生机盎然', en: 'Branching sapling flanking facing birds as a sign of vitality' },
+  coconut:    { zh: '依海南工艺师指点新创的品字直立椰树，树干按 1-2-1 居中不歪', en: 'New Hainan palm designed with artisan guidance — upright 1-2-1 Pinzi trunk' },
+  pine:       { zh: '当代新创黎锦风格山松纹，寓意常青挺拔', en: 'New composition in Li counted style depicting evergreen mountain pine' },
+  spiralfrog: { zh: '融合传统青蛙与螺壳回纹的新创纹样', en: 'New Li-style composition combining frog silhouette and spiral shell' },
+  twindiamond:{ zh: '双连套叠菱花新创构图，延续经典几何节奏', en: 'New double-linked diamond composition extending classic Li geometry' },
+  sun:        { zh: '放射太阳新创纹样，致敬热带海岛光辉', en: 'New radiant sun composition celebrating Hainan island light' },
+  moon:       { zh: '星月相伴新创纹样，对称舒朗', en: 'New crescent moon and stars composition on the counted grid' },
+  roads:      { zh: '村寨交路新创几何纹，呼应山间阡陌', en: 'New geometric lattice inspired by mountain village footpaths' }
+};
+
+function getMotifCulture(id) {
+  if (id === 'custom') {
+    return {
+      tier: 'custom',
+      badgeZh: '自创纹样',
+      badgeEn: 'Your Design',
+      noteZh: '由您在本机手绘或实拍提取的原创品字纹样',
+      noteEn: 'Custom Pinzi motif drawn or captured locally on your phone'
+    };
+  }
+  const meta = FIGURE_META[id];
+  const cat = meta ? meta.category : '';
+  const specific = MOTIF_CULTURE[id];
+  if (cat === 'heritage') {
+    return {
+      tier: 'heritage',
+      badgeZh: '传世参考',
+      badgeEn: 'Heritage Ref',
+      noteZh: (specific && specific.zh) || '源自有文献记载的海南黎族传统织锦纹样',
+      noteEn: (specific && specific.en) || 'Documented traditional Hainan Li brocade figure'
+    };
+  }
+  if (cat === 'newstyle') {
+    return {
+      tier: 'newstyle',
+      badgeZh: '当代新创',
+      badgeEn: 'New in Li Style',
+      noteZh: (specific && specific.zh) || '循黎锦品字斜格法度新创的当代纹样',
+      noteEn: (specific && specific.en) || 'Contemporary composition crafted in Li counted-stitch idiom'
+    };
+  }
+  return {
+    tier: 'experimental',
+    badgeZh: '趣味实验',
+    badgeEn: 'Experimental',
+    noteZh: '作者趣味扩展纹样，不代表黎族传统图腾含义',
+    noteEn: 'Author experimental motif — carries no traditional Li ceremonial meaning'
+  };
+}
+
 module.exports = {
   FIGURE_CATEGORIES,
   FIGURE_META,
   FIGURE_LIST,
   getFigure,
+  getMotifCulture,
   CENTRE_MODES,
   BANDS,
   STORIES,

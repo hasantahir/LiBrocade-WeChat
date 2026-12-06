@@ -18,13 +18,15 @@ const FORMAT_BASE = {
   belt:             { nc: 164, nr: 52,  cells: 5, defaultFringe: 'horizontal', nameZh: '织锦腰带',   nameEn: 'Belt' }
 };
 
-const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'key', 'waves', 'stones', 'ikat'];
+const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'crosses', 'stripes', 'key', 'waves', 'stones', 'ikat'];
 const VALID_FRINGE_DIRS = ['auto', 'vertical', 'horizontal', 'none'];
-const DESIGN_QUERY_KEYS = ['palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts'];
+const VALID_TECHNIQUES = ['brocade', 'ikat', 'embroidery'];
+const DESIGN_QUERY_KEYS = ['palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech'];
 
 function makeDefaultDesign() {
   return {
     palette: 'hainan_indigo',
+    technique: 'brocade', // 'brocade' (哈/杞/赛) | 'ikat' (美孚) | 'embroidery' (白沙润)
     centreMode: 'figures',
     figure: 'deer',
     figureSequence: ['bird', 'deer', 'bird'],
@@ -47,6 +49,8 @@ function makeDefaultDesign() {
 App({
   globalData: {
     lang: 'zh',
+    careMode: false,
+    careModeSaved: null,
     navTop: 48,
     navHeight: 32,
     navRightPad: 100,
@@ -75,6 +79,15 @@ App({
     return 'zh';
   },
 
+  detectCareMode() {
+    try {
+      const info = wx.getAppBaseInfo ? wx.getAppBaseInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
+      const scale = info && (info.fontSizeScaleFactor || (info.fontSizeSetting ? info.fontSizeSetting / 16 : 1));
+      if (Number(scale) >= 1.15) return true;
+    } catch (e) {}
+    return false;
+  },
+
   hasDesignQuery(q) {
     if (!q || typeof q !== 'object') return false;
     for (let i = 0; i < DESIGN_QUERY_KEYS.length; i++) {
@@ -86,6 +99,7 @@ App({
   onLaunch(options) {
     this.computeNavMetrics();
     this.globalData.lang = this.detectSystemLang();
+    this.globalData.careMode = this.detectCareMode();
     const hadSaved = this.restorePersistedState();
 
     if (options && options.query && this.hasDesignQuery(options.query)) {
@@ -110,6 +124,10 @@ App({
     if (saved.lang === 'zh' || saved.lang === 'en') {
       this.globalData.lang = saved.lang;
     }
+    if (typeof saved.careMode === 'boolean') {
+      this.globalData.careMode = saved.careMode;
+      this.globalData.careModeSaved = saved.careMode;
+    }
     if (saved.photoPalette) {
       setPhotoPalette(saved.photoPalette);
     }
@@ -121,6 +139,7 @@ App({
     if (!PALETTES[merged.palette]) merged.palette = 'hainan_indigo';
     if (VALID_CENTRE_MODES.indexOf(merged.centreMode) < 0) merged.centreMode = 'figures';
     if (VALID_FRINGE_DIRS.indexOf(merged.fringeDir) < 0) merged.fringeDir = 'auto';
+    if (VALID_TECHNIQUES.indexOf(merged.technique) < 0) merged.technique = merged.centreMode === 'ikat' ? 'ikat' : 'brocade';
     merged.skewTest = false;
     this.ensureFigureSequence(merged);
     this.globalData.design = merged;
@@ -153,6 +172,7 @@ App({
 
     storage.saveStudioState({
       lang: this.globalData.lang,
+      careMode: this.globalData.careModeSaved,
       design: this.globalData.design,
       customMotif: this.globalData.customMotif,
       photoPalette: photoPal,
@@ -282,6 +302,11 @@ App({
     if (q.fdir && VALID_FRINGE_DIRS.indexOf(q.fdir) >= 0) d.fringeDir = q.fdir;
     if (q.seed) d.seed = parseInt(q.seed, 10) || 15;
     if (q.lattice === 'square' || q.lattice === 'pinzi') d.lattice = q.lattice;
+    if (q.tech && VALID_TECHNIQUES.indexOf(q.tech) >= 0) {
+      d.technique = q.tech;
+      if (q.tech === 'embroidery') d.lattice = 'square';
+      else if (q.tech === 'ikat') { d.centreMode = 'ikat'; d.ikat = true; }
+    }
     if (q.ikat !== undefined && !q.cm) {
       d.ikat = q.ikat === '1' || q.ikat === 'true';
       if (d.ikat) d.centreMode = 'ikat';
@@ -340,7 +365,8 @@ App({
     const seq = seqArr.map((f) => (f === 'custom' ? (keepCustom ? 'custom' : 'deer') : f)).join(',');
     const cm = d.centreMode || (d.ikat ? 'ikat' : 'figures');
     const palId = d.palette === 'photo' ? 'hainan_indigo' : d.palette;
-    let query = `palette=${palId}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
+    const tech = d.technique || (cm === 'ikat' ? 'ikat' : 'brocade');
+    let query = `palette=${palId}&tech=${tech}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
     if (keepCustom) query += `&cmotif=${encodedCustom}`;
     if (opts && opts.blessingId) query += `&blessing=${opts.blessingId}`;
     return query;
@@ -429,6 +455,7 @@ App({
       fringeDir: effectiveFringeDir
     }, motif);
     const woven = weavePanel(panel, {
+      technique: d.technique || 'brocade',
       stitch: spec.stitch,
       maxFloat: spec.maxFloat,
       tiePattern: 'twill',
@@ -474,5 +501,13 @@ App({
     this.globalData.lang = this.globalData.lang === 'zh' ? 'en' : 'zh';
     this.schedulePersist();
     return this.globalData.lang;
+  },
+
+  toggleCareMode() {
+    const next = !this.globalData.careMode;
+    this.globalData.careMode = next;
+    this.globalData.careModeSaved = next;
+    this.schedulePersist();
+    return next;
   }
 });

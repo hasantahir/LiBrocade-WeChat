@@ -453,7 +453,8 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
   const { panel, runs, backFloats, backPasses, colTone, rowTone, stitch, warpAspect } = woven;
   const { nc, nr, gground, warpDyed, warpCol, rowEdgeCol, colours, lattice, seed, twinedCord } = panel;
-  const pinzi = lattice === 'pinzi';
+  const isEmbroidery = (woven.technique || panel.technique) === 'embroidery';
+  const pinzi = !isEmbroidery && lattice === 'pinzi';
   const b = stitch || 2;
   const isBack = mode === 'back';
   const ts = woven.threadSize || 0.08;
@@ -656,8 +657,8 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   ctx.rect(0, 0, clothW, maxRow * Py);
   ctx.clip();
 
-  // 3. Discontinuous back-of-cloth weft turns
-  if (isBack) {
+  // 3. Discontinuous back-of-cloth weft turns (omitted on Run double-face embroidery)
+  if (isBack && !isEmbroidery) {
     ctx.lineCap = 'round';
     for (const p of backPasses) {
       if (p.r < visRowLo || p.r > visRowHi) continue;
@@ -682,10 +683,10 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     }
   }
 
-  // 4. Matte Spun-Cotton Pattern Floats
-  const activeRuns = isBack ? backFloats : runs;
-  const hh = 0.94 * Py;
-  const ge = 0.025 * Px;
+  // 4. Matte Spun-Cotton Pattern Floats (or Run Double-Face Counted Embroidery — identical front & back)
+  const activeRuns = (isBack && !isEmbroidery) ? backFloats : runs;
+  const hh = (isEmbroidery ? 0.88 : 0.94) * Py;
+  const ge = (isEmbroidery ? 0.05 : 0.025) * Px;
   const yshadow = new Map();
   const yrim = new Map();
   const ybody = new Map();
@@ -701,12 +702,12 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
     const slub = 0.96 + 0.08 * hash(run.a, run.r, seed + 17);
     const base = scaleRgb(colours[run.ci], rowTone[run.r] * slub);
-    const off = rowOffset(lattice, run.r);
+    const off = isEmbroidery ? 0 : rowOffset(lattice, run.r);
     const len = run.b - run.a + 1;
     const x0 = (run.a + off) * Px + ge;
     const x1 = (run.a + off + len) * Px - ge;
     const w = Math.max(0.6, x1 - x0);
-    const waver = (hash(run.a + run.b, run.r, seed + 7) - 0.5) * 0.06 * Py;
+    const waver = isEmbroidery ? 0 : (hash(run.a + run.b, run.r, seed + 7) - 0.5) * 0.06 * Py;
     const yc = (run.r + 0.5) * Py + waver;
 
     if (!yarns) {
@@ -716,24 +717,32 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
     const gcol = colours[gground[run.a * nr + run.r] || 1];
     addBucket(yshadow, mixScalar(gcol, 0, 0.34), [x0, yc - 0.14 * hh, x1, yc - 0.14 * hh]);
-    addBucket(yrim, mixScalar(base, 0, 0.19), [x0, yc - 0.04 * hh, x1, yc - 0.04 * hh]);
+    addBucket(yrim, mixScalar(base, 0, isEmbroidery ? 0.14 : 0.19), [x0, yc - 0.04 * hh, x1, yc - 0.04 * hh]);
     addBucket(ybody, base, [x0, yc + 0.05 * hh, x1, yc + 0.05 * hh]);
-    addBucket(ycrown, mixScalar(base, 1, 0.09), [x0, yc + 0.17 * hh, x1, yc + 0.17 * hh]);
+    addBucket(ycrown, mixScalar(base, 1, isEmbroidery ? 0.18 : 0.09), [x0, yc + 0.17 * hh, x1, yc + 0.17 * hh]);
 
-    if (detail >= 3 && w > 0.5 * hh) {
-      const k = isBack ? 0.52 : -0.52;
-      addBucket(ytwist, mixScalar(base, 0, 0.16), [x0 - k * yc, yc, x1 - k * yc, yc]);
-    }
+    if (isEmbroidery) {
+      // Counted double-face embroidery needle-entry splits every 3 stitches (embroidery stitch=3)
+      for (let st = run.a + 3; st <= run.b; st += 3) {
+        const xc = st * Px;
+        addBucket(bind, mixScalar(gcol, 0, 0.28), [xc, yc - hh * 0.45, xc, yc + hh * 0.45]);
+      }
+    } else {
+      if (detail >= 3 && w > 0.5 * hh) {
+        const k = isBack ? 0.52 : -0.52;
+        addBucket(ytwist, mixScalar(base, 0, 0.16), [x0 - k * yc, yc, x1 - k * yc, yc]);
+      }
 
-    for (let ti = 0; ti < run.ties.length; ti++) {
-      const t = run.ties[ti];
-      const shift = pinzi ? ((run.r & 1) * Math.floor(b / 2)) : 0;
-      const g0 = t * b + shift;
-      const q = run.r * b + Math.floor(b / 2);
-      const j = b === 1 ? 0 : ((q + g0 + (isBack ? 1 : 0)) & 1);
-      const xc = (Math.min(nc * b - 1, g0 + j) + 0.5) * Tx;
-      const bc = scaleRgb(colours[gground[t * nr + run.r] || 1], colTone[t]);
-      addBucket(bind, bc, [xc, yc - hh * 0.48, xc, yc + hh * 0.48]);
+      for (let ti = 0; ti < run.ties.length; ti++) {
+        const t = run.ties[ti];
+        const shift = pinzi ? ((run.r & 1) * Math.floor(b / 2)) : 0;
+        const g0 = t * b + shift;
+        const q = run.r * b + Math.floor(b / 2);
+        const j = b === 1 ? 0 : ((q + g0 + (isBack ? 1 : 0)) & 1);
+        const xc = (Math.min(nc * b - 1, g0 + j) + 0.5) * Tx;
+        const bc = scaleRgb(colours[gground[t * nr + run.r] || 1], colTone[t]);
+        addBucket(bind, bc, [xc, yc - hh * 0.48, xc, yc + hh * 0.48]);
+      }
     }
   }
 
@@ -794,8 +803,54 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     ctx.stroke();
   }
 
+  // 5b. Active Slot Highlight Overlay (for direct Tap-on-Cloth Slot Picking)
+  const cells = Array.isArray(panel.figureCells) ? panel.figureCells : [];
+  if (opts.highlightSlot !== undefined && opts.highlightSlot >= 0 && cells.length > 0 && !isBack) {
+    const target = cells.find((c) => c.slot === opts.highlightSlot);
+    if (target) {
+      const rx = target.c0 * Px;
+      const ry = target.r0 * Py;
+      const rw = (target.c1 - target.c0) * Px;
+      const rh = (target.r1 - target.r0) * Py;
+      ctx.save();
+      ctx.strokeStyle = '#FFD166';
+      ctx.lineWidth = Math.max(2, P * 0.7);
+      ctx.setLineDash([Math.max(4, P * 1.4), Math.max(3, P)]);
+      ctx.strokeRect(rx + 1, ry + 1, Math.max(4, rw - 2), Math.max(4, rh - 2));
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
   ctx.restore();
   ctx.restore();
+
+  // Compute screen-space bounding boxes of selectable figure cells for tap-on-cloth hit testing
+  const toScreen = (cx, cy) => {
+    let lx = isBack ? (clothW - cx) : cx;
+    let ly = cy;
+    // Transform order: translate(centerX, centerY) -> [rotate(PI/2)] -> scale(1, -1) -> translate(-clothW/2, -clothH/2)
+    const tx = lx - clothW / 2;
+    const ty = -(ly - clothH / 2);
+    if (rotate90) {
+      return { x: centerX - ty, y: centerY + tx };
+    }
+    return { x: centerX + tx, y: centerY + ty };
+  };
+  const cellRects = cells.map((cell) => {
+    const p1 = toScreen(cell.c0 * Px, cell.r0 * Py);
+    const p2 = toScreen(cell.c1 * Px, cell.r1 * Py);
+    const x = Math.min(p1.x, p2.x);
+    const y = Math.min(p1.y, p2.y);
+    return {
+      slot: cell.slot,
+      x,
+      y,
+      w: Math.abs(p2.x - p1.x),
+      h: Math.abs(p2.y - p1.y)
+    };
+  });
+  return { cellRects };
 }
 
 /**
@@ -916,18 +971,53 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     if (midC + 2 < nc) drawPin(midC + 2, '#E68A1E');
   }
 
+  // Optional vertical symmetry axis guide (used in Pinzi vs Skew educational comparison)
+  if (opts.centerAxis) {
+    const midX = (nc / 2) * cellW;
+    ctx.strokeStyle = 'rgba(183, 71, 58, 0.85)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(midX, 0);
+    ctx.lineTo(midX, chartH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Row-by-Row Weaver's Companion highlight (dims non-active rows so active weft pick stands out)
+  const activeRow = opts.activeRow !== undefined ? Number(opts.activeRow) : -1;
+  if (activeRow >= 0 && activeRow < nr) {
+    ctx.fillStyle = 'rgba(252, 251, 248, 0.72)';
+    if (activeRow > 0) ctx.fillRect(0, 0, chartW, activeRow * cellH);
+    if (activeRow + 1 < nr) ctx.fillRect(0, (activeRow + 1) * cellH, chartW, (nr - activeRow - 1) * cellH);
+    ctx.strokeStyle = '#B7473A';
+    ctx.lineWidth = 2.0;
+    ctx.strokeRect(0, activeRow * cellH, chartW, cellH);
+  }
+
   ctx.restore();
   ctx.strokeStyle = '#1B263B';
   ctx.lineWidth = 1.2;
   ctx.strokeRect(0, 0, chartW, chartH);
   ctx.restore();
 
+  if (activeRow >= 0 && activeRow < nr) {
+    const sy = oy + chartH - (activeRow + 0.5) * cellH;
+    ctx.fillStyle = '#B7473A';
+    ctx.beginPath();
+    ctx.moveTo(Math.max(2, ox - 10), sy - 5);
+    ctx.lineTo(Math.max(8, ox - 2), sy);
+    ctx.lineTo(Math.max(2, ox - 10), sy + 5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   if (showRods && cellH >= 6) {
-    ctx.fillStyle = '#556070';
     ctx.font = `${Math.max(8, Math.min(11, Math.floor(cellH * 0.85)))}px sans-serif`;
     ctx.textBaseline = 'middle';
     for (let r = 0; r < nr; r++) {
       if (rodOfRow[r] > 0) {
+        ctx.fillStyle = (activeRow >= 0 && r === activeRow) ? '#B7473A' : '#556070';
         const sy = oy + chartH - (r + 0.5) * cellH;
         ctx.fillText(String(rodOfRow[r]), ox + chartW + 4, sy);
       }
@@ -935,6 +1025,74 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   }
   ctx.restore();
   if (sealH) drawSeal(ctx, width - rightMargin - sealH * SEAL_ASPECT / 2, height - pad - sealH / 2, sealH);
+}
+
+/**
+ * Interactive side-by-side comparison: Pinzi 1-2-1 (不歪) vs Naive Shift (歪斜),
+ * making the core Pinzi symmetry rule legible at a glance.
+ */
+function renderDraftCompare(ctx, wovenPinzi, wovenSkew, width, height, opts = {}) {
+  const zh = opts.zh !== false;
+  ctx.save();
+  ctx.fillStyle = '#FCFBF8';
+  ctx.fillRect(0, 0, width, height);
+
+  const isLand = width > height;
+  const topPad = isLand ? 50 : 108;
+  const botPad = isLand ? 68 : 138;
+  const availH = Math.max(120, height - topPad - botPad);
+  const gap = 10;
+  const halfW = Math.max(80, Math.floor((width - 24 - gap) / 2));
+  const labelH = 26;
+  const chartH = Math.max(80, availH - labelH - 36);
+
+  const panels = [
+    {
+      x: 12,
+      woven: wovenPinzi,
+      mode: 'pinzi',
+      title: zh ? '✓ 品字斜格 1-2-1（居中不歪）' : '✓ Pinzi 1-2-1 (Centered)',
+      color: '#1C6B3F'
+    },
+    {
+      x: 12 + halfW + gap,
+      woven: wovenSkew,
+      mode: 'skewed',
+      title: zh ? '✕ 未对齐直搬（错行歪斜）' : '✕ Naive Shift (Leaning)',
+      color: '#B7473A'
+    }
+  ];
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const p of panels) {
+    ctx.fillStyle = p.color;
+    ctx.font = `700 ${isLand ? 12 : 11}px sans-serif`;
+    ctx.fillText(p.title, p.x + halfW / 2, topPad + labelH / 2, halfW - 4);
+
+    ctx.save();
+    ctx.translate(p.x, topPad + labelH);
+    renderDraft(ctx, p.woven, halfW, chartH, {
+      draftMode: p.mode,
+      guides: 8,
+      highlightPinzi: false,
+      showRods: false,
+      centerAxis: true,
+      activeRow: opts.activeRow
+    });
+    ctx.restore();
+  }
+
+  ctx.fillStyle = '#4B5563';
+  ctx.font = `${isLand ? 11 : 11}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(
+    zh ? '红虚线为对称轴：品字格在错位行自动展开为两针（1-2-1），竖干笔直不偏' : 'Red dashed axis: Pinzi widens stems to 2 bricks on offset rows so axes stay straight',
+    width / 2,
+    topPad + labelH + chartH + 18,
+    width - 24
+  );
+  ctx.restore();
 }
 
 /**
@@ -1093,6 +1251,7 @@ module.exports = {
   drawExportBackdrop,
   renderCloth,
   renderDraft,
+  renderDraftCompare,
   renderWallpaper,
   renderPostcard,
   renderShareCard

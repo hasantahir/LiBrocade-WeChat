@@ -146,6 +146,7 @@ function saveStudioState(state) {
     v: 1,
     savedAt: Date.now(),
     lang: state.lang === 'en' ? 'en' : 'zh',
+    careMode: state.careMode === undefined ? null : state.careMode,
     design: { ...state.design },
     customMotif: serializeMotif(state.customMotif),
     photoPalette: state.photoPalette || null,
@@ -162,6 +163,7 @@ function loadStudioState() {
   return {
     savedAt: raw.savedAt || 0,
     lang: raw.lang === 'en' ? 'en' : (raw.lang === 'zh' ? 'zh' : null),
+    careMode: typeof raw.careMode === 'boolean' ? raw.careMode : null,
     design: raw.design,
     customMotif: deserializeMotif(raw.customMotif),
     photoPalette: raw.photoPalette || null,
