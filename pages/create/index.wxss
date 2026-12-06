@@ -69,6 +69,55 @@
   color: #A6362A;
 }
 
+.guide-tip-btn {
+  display: inline-block;
+  font-size: 20rpx;
+  padding: 5rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(22, 28, 38, 0.08);
+  color: #27303F;
+  font-weight: 600;
+}
+
+.analyzing-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 20rpx 24rpx;
+  border-radius: 22rpx;
+  margin-bottom: 18rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #1E324F;
+  border: 1.5rpx solid rgba(30, 50, 79, 0.14);
+}
+
+.sticky-cta-spacer {
+  height: calc(132rpx + env(safe-area-inset-bottom));
+}
+
+.sticky-cta-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 16rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
+  border-radius: 32rpx 32rpx 0 0;
+}
+
+.draft-auto-note {
+  margin-top: 12rpx;
+  font-size: 20rpx;
+  color: #1C6B3F;
+  text-align: center;
+  font-weight: 500;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;
@@ -609,4 +658,20 @@
 }
 .create-root.is-landscape .doodle-canvas {
   height: 240px;
+}
+.create-root.is-landscape .sticky-cta-bar {
+  left: 50%;
+  right: auto;
+  width: 480px;
+  max-width: 82vw;
+  transform: translateX(-50%);
+  padding: 8px 14px calc(10px + env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0;
+}
+.create-root.is-landscape .sticky-cta-spacer {
+  height: 64px;
+}
+.create-root.is-landscape .guide-tip-btn,
+.create-root.is-landscape .draft-auto-note {
+  font-size: 10px;
 }

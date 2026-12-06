@@ -14,6 +14,68 @@
   display: block;
 }
 
+/* Perceived-Speed Woven Cloth Skeleton Overlay */
+.cloth-skeleton {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 12;
+  background: #DCD1BE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+.cloth-skeleton-done {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.skel-frame {
+  width: 68vw;
+  max-width: 520rpx;
+  padding: 28rpx 24rpx;
+  border-radius: 26rpx;
+  background: rgba(255, 253, 249, 0.72);
+  border: 2rpx solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 18rpx 48rpx rgba(42, 34, 22, 0.14);
+}
+
+.skel-band {
+  height: 36rpx;
+  border-radius: 10rpx;
+  margin-bottom: 24rpx;
+}
+
+.skel-band:last-of-type {
+  margin-bottom: 18rpx;
+}
+
+.skel-middle {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 24rpx;
+}
+
+.skel-motif {
+  flex: 1;
+  height: 170rpx;
+  border-radius: 16rpx;
+}
+
+.skel-caption {
+  text-align: center;
+  font-size: 22rpx;
+  color: #6B5D4A;
+  font-weight: 500;
+}
+
 /* Floating Top Navigation Bar */
 .top-bar {
   position: fixed;
@@ -26,9 +88,13 @@
   z-index: 30;
 }
 
+.top-actions {
+  gap: 10rpx;
+}
+
 .nav-pill {
   height: 100%;
-  padding: 0 24rpx;
+  padding: 0 22rpx;
   border-radius: 999rpx;
   display: flex;
   flex-direction: row;
@@ -36,7 +102,7 @@
 }
 
 .nav-brand {
-  font-size: 27rpx;
+  font-size: 26rpx;
   font-weight: 700;
   color: #161C26;
   letter-spacing: 0.5rpx;
@@ -46,7 +112,7 @@
   width: 2rpx;
   height: 22rpx;
   background: rgba(22, 28, 38, 0.16);
-  margin: 0 14rpx;
+  margin: 0 12rpx;
 }
 
 .nav-action {
@@ -56,25 +122,96 @@
 }
 
 .icon-pill {
-  width: 64rpx;
-  height: 64rpx;
+  width: 62rpx;
+  height: 62rpx;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
+  font-size: 27rpx;
+  color: #161C26;
+}
+
+.share-pill {
+  height: 62rpx;
+  padding: 0 18rpx;
+  border-radius: 999rpx;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #068945;
+}
+
+.wechat-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #07C160;
+  margin-right: 8rpx;
 }
 
 .export-pill {
-  height: 64rpx;
-  padding: 0 24rpx;
+  height: 62rpx;
+  padding: 0 22rpx;
   border-radius: 999rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24rpx;
+  font-size: 23rpx;
   font-weight: 600;
   color: #161C26;
+}
+
+/* Shared-Arrival Banner */
+.shared-banner {
+  position: fixed;
+  left: 24rpx;
+  right: 24rpx;
+  height: 68rpx;
+  padding: 0 20rpx;
+  border-radius: 999rpx;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 26;
+}
+
+.shared-banner-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-banner-txt {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #161C26;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-banner-actions {
+  gap: 14rpx;
+  flex-shrink: 0;
+}
+
+.shared-restore-btn {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: #B7473A;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(183, 71, 58, 0.12);
+}
+
+.shared-close-btn {
+  font-size: 22rpx;
+  color: #6B7280;
+  padding: 4rpx 6rpx;
 }
 
 .pill-press {
@@ -211,7 +348,7 @@
 .sheet-card {
   border-radius: 40rpx 40rpx 0 0;
   padding: 14rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
-  max-height: 54vh;
+  max-height: 62vh;
   display: flex;
   flex-direction: column;
 }
@@ -230,7 +367,7 @@
 }
 
 .sheet-head {
-  margin-bottom: 18rpx;
+  margin-bottom: 16rpx;
 }
 
 .sheet-title {
@@ -252,12 +389,77 @@
 }
 
 .sheet-body {
-  max-height: 38vh;
+  max-height: 46vh;
+}
+
+.sheet-body-tabbed {
+  max-height: 41vh;
 }
 
 .sheet-body-flex {
   display: flex;
   flex-direction: column;
+}
+
+/* Segmented 2-Tab Bar (Task Isolation inside Craft & Export sheets) */
+.seg-bar {
+  display: flex;
+  flex-direction: row;
+  background: rgba(22, 28, 38, 0.07);
+  border-radius: 999rpx;
+  padding: 5rpx;
+  margin-bottom: 16rpx;
+}
+
+.seg-item {
+  flex: 1;
+  text-align: center;
+  padding: 11rpx 10rpx;
+  border-radius: 999rpx;
+  font-size: 23rpx;
+  font-weight: 500;
+  color: #4B5563;
+}
+
+.seg-item-active {
+  background: #FFFDF9;
+  color: #161C26;
+  font-weight: 700;
+  box-shadow: 0 4rpx 10rpx rgba(22, 28, 38, 0.08);
+}
+
+/* Recent Works Strip (Interruption Recovery) */
+.recent-pill {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8rpx 18rpx 8rpx 10rpx;
+  margin-right: 12rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1.5rpx solid rgba(22, 28, 38, 0.10);
+}
+
+.recent-swatch {
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  margin-right: 10rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.recent-swatch-in {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+}
+
+.recent-name {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #161C26;
 }
 
 /* Style Grid */
@@ -336,18 +538,23 @@
   justify-content: space-between;
   background: linear-gradient(135deg, #1E324F 0%, #2C5A80 100%);
   color: #FFFDF9;
-  border-radius: 22rpx;
-  padding: 18rpx 22rpx;
-  margin-bottom: 16rpx;
+  border-radius: 20rpx;
+  padding: 14rpx 20rpx;
+  margin-bottom: 12rpx;
+}
+
+.import-ico {
+  font-size: 30rpx;
+  margin-right: 12rpx;
 }
 
 .import-title {
-  font-size: 25rpx;
+  font-size: 24rpx;
   font-weight: 700;
 }
 
 .import-sub {
-  font-size: 20rpx;
+  font-size: 19rpx;
   color: rgba(255, 253, 249, 0.78);
   margin-top: 2rpx;
 }
@@ -360,7 +567,7 @@
 .cat-scroll {
   width: 100%;
   white-space: nowrap;
-  margin-bottom: 14rpx;
+  margin-bottom: 12rpx;
 }
 
 .cat-row {
@@ -384,7 +591,7 @@
 }
 
 .motif-list-scroll {
-  max-height: 22vh;
+  max-height: 26vh;
 }
 
 .chip-wrap {
@@ -478,6 +685,14 @@
   height: 960px;
 }
 
+.hidden-share-canvas {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 600px;
+  height: 480px;
+}
+
 /* Live Thread Gauge Pill & Craft Slider Box */
 .gauge-badge {
   position: fixed;
@@ -520,12 +735,17 @@
   font-weight: 600;
 }
 
-/* v2.3 Export Sheet Preview & 6-Format File Grid */
+/* v2.3 / v3.3 Export Sheet Preview & 6-Format File Grid */
 .export-top-row {
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 18rpx;
+}
+
+.export-thumb-wrap {
+  position: relative;
+  flex-shrink: 0;
 }
 
 .export-thumb {
@@ -534,7 +754,26 @@
   border-radius: 18rpx;
   background: #F4EFE6;
   border: 1.5rpx solid rgba(22, 28, 38, 0.10);
-  flex-shrink: 0;
+  display: block;
+}
+
+.export-thumb-card {
+  width: 190rpx;
+  height: 152rpx;
+}
+
+.thumb-zoom-tag {
+  position: absolute;
+  left: 8rpx;
+  right: 8rpx;
+  bottom: 8rpx;
+  text-align: center;
+  padding: 3rpx 0;
+  border-radius: 999rpx;
+  background: rgba(22, 28, 38, 0.62);
+  color: #FFFDF9;
+  font-size: 18rpx;
+  font-weight: 600;
 }
 
 .export-opts-col {
@@ -553,6 +792,30 @@
   margin: 0 8rpx 8rpx 0;
 }
 
+.custom-input-drawer {
+  margin-top: 12rpx;
+  padding-top: 12rpx;
+  border-top: 1.5rpx solid rgba(22, 28, 38, 0.08);
+}
+
+.clear-pill {
+  padding: 0 18rpx;
+  height: 56rpx;
+  border-radius: 14rpx;
+  background: rgba(183, 71, 58, 0.12);
+  color: #A6362A;
+  font-size: 22rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.export-action-stack {
+  margin: 16rpx 0 8rpx;
+}
+
 .export-file-grid {
   display: flex;
   flex-wrap: wrap;
@@ -561,15 +824,25 @@
 }
 
 .file-chip {
-  width: 31.5%;
-  text-align: center;
-  padding: 14rpx 6rpx;
+  width: 48.5%;
+  text-align: left;
+  padding: 16rpx 18rpx;
   margin-bottom: 12rpx;
   border-radius: 18rpx;
-  background: rgba(22, 28, 38, 0.06);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5rpx solid rgba(22, 28, 38, 0.08);
+}
+
+.file-chip-title {
   color: #161C26;
-  font-size: 22rpx;
-  font-weight: 600;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.file-chip-sub {
+  color: #6B7280;
+  font-size: 20rpx;
+  margin-top: 4rpx;
 }
 
 /* v2.4 Middle Pane Mode Strip, Multi-Motif Slot Bar & Field Panel */
@@ -1038,16 +1311,72 @@
 }
 
 .is-landscape .btn-primary,
+.is-landscape .btn-wechat,
 .is-landscape .btn-secondary {
   font-size: 12px;
   padding: 9px 14px;
 }
 
+.is-landscape .share-pill {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.is-landscape .wechat-dot {
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+}
+
+.is-landscape .shared-banner {
+  left: 14px;
+  right: 14px;
+  height: 32px;
+  padding: 0 12px;
+}
+
+.is-landscape .shared-banner-txt,
+.is-landscape .shared-restore-btn,
+.is-landscape .shared-close-btn {
+  font-size: 11px;
+}
+
+.is-landscape .seg-bar {
+  padding: 3px;
+  margin-bottom: 8px;
+}
+
+.is-landscape .seg-item {
+  padding: 5px 6px;
+  font-size: 11px;
+}
+
+.is-landscape .sheet-body-tabbed {
+  max-height: 52vh;
+}
+
+.is-landscape .export-thumb-card {
+  width: 100px;
+  height: 80px;
+}
+
+.is-landscape .thumb-zoom-tag {
+  font-size: 9px;
+}
+
 .is-landscape .file-chip {
-  padding: 7px 4px;
+  padding: 8px 10px;
   margin-bottom: 6px;
   border-radius: 10px;
-  font-size: 11px;
+}
+
+.is-landscape .file-chip-title {
+  font-size: 12px;
+}
+
+.is-landscape .file-chip-sub {
+  font-size: 10px;
 }
 
 .is-landscape .privacy-note {

@@ -4,13 +4,16 @@ const app = getApp();
 const { PALETTES, PALETTE_LIST } = require('../../engine/palettes');
 const {
   CENTRE_MODES, FIGURE_CATEGORIES, FIGURE_META, FIGURE_LIST,
-  getFigure, BANDS, STORIES, BLESSINGS
+  getFigure, BANDS, STORIES, BLESSINGS, SUBTITLE_PRESETS
 } = require('../../engine/motifs');
 const {
   composeSingleMotif, weavePanel,
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
-const { renderCloth, renderDraft, renderWallpaper, renderPostcard } = require('../../engine/renderer');
+const {
+  renderCloth, renderDraft, renderWallpaper, renderPostcard, renderShareCard
+} = require('../../engine/renderer');
+const storage = require('../../engine/storage');
 
 const CORE_PALETTE_IDS = ['hainan_indigo', 'hainan_ochre', 'hainan_forest', 'hainan_festival', 'madder', 'porcelain'];
 const EXPORT_BG_LIST = [
@@ -27,24 +30,47 @@ const MIX_PRESETS = [
   ['trex', 'triceratops', 'stegosaurus', 'raptor', 'brachiosaurus'],
   ['sunflower', 'metalens', 'zoneplate', 'phc', 'prism']
 ];
+const MAX_UNDO = 15;
+
+function formatTodaySubtitle(zh) {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return zh ? `${y}.${m}.${d} · 手织纪念` : `${y}.${m}.${d} · Woven Keepsake`;
+}
+
+function resolveSubtitlePreset(presetId, zh) {
+  const p = SUBTITLE_PRESETS.find((x) => x.id === presetId) || SUBTITLE_PRESETS[0];
+  if (p.empty) return '';
+  if (p.dynamicDate) return formatTodaySubtitle(zh);
+  return zh ? p.zh : p.en;
+}
 
 Page({
   data: {
     zh: true,
+    canvasReady: false,
     navTop: 48,
     navHeight: 32,
     navRightPad: 100,
     isLandscape: false,
     isRotated: false,
+    canUndo: false,
+    showSharedBanner: false,
+    hasPreviousDraft: false,
     design: {},
     viewMode: 'face',
     zoomLevel: 'full',
     draftMode: 'pinzi',
     activeSheet: '',
     sheetTitle: '',
+    craftTab: 'format',
+    exportTab: 'visual',
     activeGroundHex: '#2C5A80',
     activeThreadHex: '#E8DFB8',
     stories: [],
+    recentDesigns: [],
     centreModes: CENTRE_MODES,
     centreLabel: '纹样列',
     centreDesc: '',
@@ -53,17 +79,24 @@ Page({
     activeSlotFigure: 'coconut',
     categories: FIGURE_CATEGORIES,
     activeCategory: 'heritage',
+    recentMotifItems: [],
     visibleFigures: FIGURE_CATEGORIES[0].figures,
     displayedPalettes: [],
+    totalPaletteCount: PALETTE_LIST.length,
     showAllPalettes: false,
     bands: BANDS,
     blessings: BLESSINGS,
+    subtitlePresets: SUBTITLE_PRESETS,
     exportKind: 'postcard',
     exportBg: 'paper',
     exportBgList: EXPORT_BG_LIST,
     blessingId: 'coconut',
+    subtitlePresetId: 'pinzi',
     customTitle: '椰风海韵',
     customSubtitle: '海南黎锦 · 踞腰织机品字斜格',
+    showCustomTextInput: false,
+    savingPng: false,
+    sharingImg: false,
     hasCustomMotif: false,
     customMotifName: '我的纹样',
     formatLabel: '标准锦片',
@@ -91,27 +124,164 @@ Page({
   rafPending: false,
   lastWoven: null,
   mixIdx: 0,
+  undoStack: [],
+  shareImageUrl: '',
+  shareImageKey: '',
+  shareRenderTimer: null,
+  sliderRedrawTimer: null,
+  exportThumbTimer: null,
 
   onLoad(query) {
-    if (query && Object.keys(query).length > 0) {
-      app.applyQuery(query);
+    if (wx.showShareMenu) {
+      wx.showShareMenu({
+        withShareTicket: true,
+        menus: ['shareAppMessage', 'shareTimeline']
+      });
     }
+
+    if (query && app.hasDesignQuery(query) && !app.globalData.launchedFromShare) {
+      app.globalData.previousDraft = {
+        design: { ...app.globalData.design, figureSequence: (app.globalData.design.figureSequence || []).slice() },
+        customMotif: app.globalData.customMotif
+      };
+      app.applyQuery(query);
+      app.globalData.launchedFromShare = true;
+    }
+
     const enrichedStories = STORIES.map((s) => {
       const p = PALETTES[s.config.palette] || PALETTES.cobalt;
       return { ...s, swatchBg: p.ground, swatchFg: p.threads[0] };
     });
+
+    const zh = app.globalData.lang === 'zh';
+    const ui = app.globalData.uiPrefs || {};
+    const pc = ui.postcard || {};
+    const sharedBlessing = app.globalData.sharedBlessingId || '';
+    const blessingId = sharedBlessing && BLESSINGS.some((b) => b.id === sharedBlessing)
+      ? sharedBlessing
+      : (pc.blessingId !== undefined ? pc.blessingId : 'coconut');
+    const bObj = BLESSINGS.find((x) => x.id === blessingId);
+    const customTitle = sharedBlessing && bObj
+      ? (bObj.empty ? '' : (zh ? bObj.zh : bObj.en))
+      : (pc.customTitle !== undefined ? pc.customTitle : (bObj && !bObj.empty ? (zh ? bObj.zh : bObj.en) : ''));
+    const subtitlePresetId = pc.subtitlePresetId || 'pinzi';
+    const customSubtitle = pc.customSubtitle !== undefined
+      ? pc.customSubtitle
+      : resolveSubtitlePreset(subtitlePresetId, zh);
+
     const nav = app.computeNavMetrics();
     this.setData({
       ...nav,
-      stories: enrichedStories
+      zh,
+      stories: enrichedStories,
+      viewMode: ui.viewMode || 'face',
+      zoomLevel: ui.zoomLevel || 'full',
+      exportKind: pc.exportKind || 'postcard',
+      exportBg: pc.exportBg || 'paper',
+      blessingId,
+      subtitlePresetId,
+      customTitle,
+      customSubtitle,
+      showSharedBanner: !!app.globalData.launchedFromShare,
+      hasPreviousDraft: !!app.globalData.previousDraft
     });
   },
 
   onShow() {
     const nav = app.computeNavMetrics();
-    this.setData(nav);
+    const patch = { ...nav };
+    if (app.globalData.pendingStudioMode) {
+      patch.viewMode = app.globalData.pendingStudioMode;
+      app.globalData.pendingStudioMode = '';
+      this.panX = 0;
+      this.panY = 0;
+      this.userScale = 1.0;
+    }
+    this.setData(patch);
     this.syncState();
     this.initAndDraw();
+  },
+
+  onHide() {
+    this.stopAnim();
+    this.flushPersist(true);
+  },
+
+  onUnload() {
+    this.stopAnim();
+    if (this.shareRenderTimer) clearTimeout(this.shareRenderTimer);
+    if (this.sliderRedrawTimer) clearTimeout(this.sliderRedrawTimer);
+    if (this.exportThumbTimer) clearTimeout(this.exportThumbTimer);
+    this.flushPersist(true);
+  },
+
+  getPostcardState() {
+    return {
+      exportKind: this.data.exportKind,
+      exportBg: this.data.exportBg,
+      blessingId: this.data.blessingId,
+      subtitlePresetId: this.data.subtitlePresetId,
+      customTitle: this.data.customTitle,
+      customSubtitle: this.data.customSubtitle
+    };
+  },
+
+  flushPersist(recordRecent = false) {
+    app.persistState({
+      viewMode: this.data.viewMode,
+      zoomLevel: this.data.zoomLevel,
+      postcard: this.getPostcardState(),
+      recordRecent
+    });
+  },
+
+  queuePersist(recordRecent = false) {
+    app.schedulePersist({
+      viewMode: this.data.viewMode,
+      zoomLevel: this.data.zoomLevel,
+      postcard: this.getPostcardState(),
+      recordRecent
+    });
+  },
+
+  pushUndoSnapshot() {
+    const d = app.globalData.design;
+    const snap = {
+      ...d,
+      figureSequence: Array.isArray(d.figureSequence) ? d.figureSequence.slice() : []
+    };
+    this.undoStack.push(snap);
+    if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+    if (!this.data.canUndo) this.setData({ canUndo: true });
+  },
+
+  onUndo() {
+    if (!this.undoStack.length) return;
+    app.haptic();
+    const prev = this.undoStack.pop();
+    app.globalData.design = prev;
+    this.setData({ canUndo: this.undoStack.length > 0 });
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist();
+  },
+
+  onRestorePreviousDraft() {
+    app.haptic('medium');
+    if (app.restorePreviousDraft()) {
+      this.panX = 0;
+      this.panY = 0;
+      this.userScale = 1.0;
+      this.setData({ showSharedBanner: false, hasPreviousDraft: false });
+      this.syncState();
+      this.redraw(1);
+      wx.showToast({ title: this.data.zh ? '已恢复你的草稿' : 'Draft restored', icon: 'none' });
+    }
+  },
+
+  onDismissSharedBanner() {
+    app.globalData.launchedFromShare = false;
+    this.setData({ showSharedBanner: false });
   },
 
   /**
@@ -122,12 +292,11 @@ Page({
     this.panX = 0;
     this.panY = 0;
     this.userScale = 1.0;
-    this.manualRotate = null; // return to smart auto-orientation on every device rotation
+    this.manualRotate = null;
     this.setData({ ...nav, isRotated: false }, () => {
-      // Wait one layout tick for WeChat to apply the new canvas viewport dimensions
       setTimeout(() => {
         this.resizeAndRedraw();
-        if (this.data.activeSheet === 'export') {
+        if (this.data.activeSheet === 'export' && this.data.exportTab === 'visual') {
           this.drawExportThumb();
         }
       }, 80);
@@ -152,10 +321,6 @@ Page({
     });
   },
 
-  onHide() {
-    this.stopAnim();
-  },
-
   getMotifShortName(figId, zh) {
     if (figId === 'custom') {
       const cm = app.globalData.customMotif;
@@ -163,6 +328,14 @@ Page({
     }
     const meta = FIGURE_META[figId];
     return meta ? (zh ? meta.nameZh : meta.nameEn) : figId;
+  },
+
+  buildRecentMotifItems() {
+    const ids = storage.loadRecentMotifs();
+    return ids
+      .map((id) => FIGURE_META[id])
+      .filter(Boolean)
+      .map((m) => ({ id: m.id, nameZh: m.nameZh, nameEn: m.nameEn }));
   },
 
   syncState() {
@@ -177,11 +350,20 @@ Page({
     if (activeSlot >= seq.length) activeSlot = -1;
     const activeSlotFigure = activeSlot >= 0 ? seq[activeSlot] : seq[0];
 
+    const recentMotifItems = this.buildRecentMotifItems();
     let catId = this.data.activeCategory;
-    if (activeSlotFigure && activeSlotFigure !== 'custom' && FIGURE_META[activeSlotFigure]) {
-      catId = FIGURE_META[activeSlotFigure].category;
+    let visibleFigures = [];
+    if (catId === 'recent' && recentMotifItems.length > 0) {
+      visibleFigures = recentMotifItems;
+    } else {
+      if (activeSlotFigure && activeSlotFigure !== 'custom' && FIGURE_META[activeSlotFigure] && catId !== 'recent') {
+        catId = FIGURE_META[activeSlotFigure].category;
+      }
+      const catObj = FIGURE_CATEGORIES.find((c) => c.id === catId) || FIGURE_CATEGORIES[0];
+      catId = catObj.id;
+      visibleFigures = catObj.figures;
     }
-    const catObj = FIGURE_CATEGORIES.find((c) => c.id === catId) || FIGURE_CATEGORIES[0];
+
     const displayedPalettes = this.data.showAllPalettes
       ? PALETTE_LIST
       : PALETTE_LIST.filter((p) => p.id === 'photo' || CORE_PALETTE_IDS.indexOf(p.id) >= 0);
@@ -190,6 +372,7 @@ Page({
     const sepMapZh = { diamonds: '菱形', stripes: '经条', none: '无' };
     const sepMapEn = { diamonds: 'Diamonds', stripes: 'Stripes', none: 'None' };
     const sep = d.separator || 'diamonds';
+    const recentDesigns = storage.loadRecentDesigns();
 
     this.setData({
       zh,
@@ -201,9 +384,12 @@ Page({
       activeSlot,
       activeSlotFigure,
       slotItems: seq.map((fid) => ({ id: fid, label: this.getMotifShortName(fid, zh) })),
-      activeCategory: catObj.id,
-      visibleFigures: catObj.figures,
+      activeCategory: catId,
+      recentMotifItems,
+      visibleFigures,
       displayedPalettes,
+      totalPaletteCount: PALETTE_LIST.length,
+      recentDesigns,
       hasCustomMotif: !!cm,
       customMotifName: cm ? (zh ? (cm.nameZh || '我的纹样') : (cm.nameEn || 'My Motif')) : '',
       formatLabel: zh ? spec.formatZh : spec.formatEn,
@@ -275,9 +461,10 @@ Page({
               guides: 8,
               highlightPinzi: draftMode === 'pinzi'
             });
-            this.setData({ screening: wovenTile.screening });
+            const patch = { screening: wovenTile.screening };
+            if (!this.data.canvasReady) patch.canvasReady = true;
+            this.setData(patch);
           } else {
-            // For non-motif middle-pane fields, show full cloth draft!
             const wovenField = app.buildCurrentWoven({
               lattice: draftMode === 'square' ? 'square' : 'pinzi',
               skewTest: draftMode === 'skewed'
@@ -287,7 +474,9 @@ Page({
               guides: 8,
               highlightPinzi: false
             });
-            this.setData({ screening: wovenField.screening });
+            const patch = { screening: wovenField.screening };
+            if (!this.data.canvasReady) patch.canvasReady = true;
+            this.setData(patch);
           }
           return;
         }
@@ -311,16 +500,24 @@ Page({
           panX: this.panX,
           panY: this.panY
         });
-        // setData crosses to the view layer; send it only when something shown changed,
-        // not on every pan or pinch frame (the woven cloth is cached in app.js).
+
+        const patch = {};
+        if (!this.data.canvasReady) patch.canvasReady = true;
         if (this.data.isRotated !== rotate90) {
-          this.setData({ screening: woven.screening, isRotated: rotate90 });
+          patch.screening = woven.screening;
+          patch.isRotated = rotate90;
         } else if (this.lastWoven !== woven) {
-          this.setData({ screening: woven.screening });
+          patch.screening = woven.screening;
         }
-        this.lastWoven = woven;
+        if (Object.keys(patch).length > 0) this.setData(patch);
+
+        if (this.lastWoven !== woven) {
+          this.lastWoven = woven;
+          this.scheduleShareCardRender();
+        }
       } catch (err) {
         console.error('[librocade] redraw error:', err);
+        if (!this.data.canvasReady) this.setData({ canvasReady: true });
       }
     };
 
@@ -329,6 +526,58 @@ Page({
     } else {
       drawNow();
     }
+  },
+
+  // -------------------- BESPOKE 5:4 WECHAT CHAT SHARE CARD PRE-RENDER --------------------
+
+  scheduleShareCardRender() {
+    if (this.shareRenderTimer) clearTimeout(this.shareRenderTimer);
+    this.shareRenderTimer = setTimeout(() => {
+      this.shareRenderTimer = null;
+      this.prepareShareCardImage();
+    }, 280);
+  },
+
+  prepareShareCardImage() {
+    const meta = app.getShareMeta({
+      customTitle: this.data.customTitle,
+      blessingId: this.data.blessingId
+    });
+    const key = `${meta.query}|${this.data.exportBg}|${meta.cardTitle}|${app.globalData.lang}`;
+    if (this.shareImageUrl && this.shareImageKey === key) return;
+
+    const q = wx.createSelectorQuery().in(this);
+    q.select('#shareCardCanvas').fields({ node: true }).exec((res) => {
+      if (!res || !res[0] || !res[0].node) return;
+      try {
+        const canvas = res[0].node;
+        const ctx = canvas.getContext('2d');
+        const outW = 600;
+        const outH = 480; // exact 5:4 WeChat chat card ratio
+        canvas.width = outW;
+        canvas.height = outH;
+        const woven = app.buildCurrentWoven();
+        const pal = PALETTES[app.globalData.design.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
+        renderShareCard(ctx, woven, outW, outH, {
+          bgStyle: this.data.exportBg || 'paper',
+          clothGroundHex: pal.paneGround || pal.ground,
+          title: meta.cardTitle,
+          subtitle: meta.cardSubtitle
+        });
+        wx.canvasToTempFilePath({
+          canvas,
+          x: 0, y: 0, width: outW, height: outH,
+          destWidth: outW, destHeight: outH,
+          fileType: 'png',
+          success: (tmp) => {
+            if (tmp && tmp.tempFilePath) {
+              this.shareImageUrl = tmp.tempFilePath;
+              this.shareImageKey = key;
+            }
+          }
+        });
+      } catch (e) {}
+    });
   },
 
   // -------------------- NAVIGATION & SHEETS --------------------
@@ -340,16 +589,20 @@ Page({
     const patch = {};
     if (this.data.blessingId) {
       const b = BLESSINGS.find((x) => x.id === this.data.blessingId);
-      if (b) patch.customTitle = zh ? b.zh : b.en;
+      if (b) patch.customTitle = b.empty ? '' : (zh ? b.zh : b.en);
     }
-    if (this.data.customSubtitle === '海南黎锦 · 踞腰织机品字斜格' || this.data.customSubtitle === 'Hainan Li Brocade · Pinzi') {
-      patch.customSubtitle = zh ? '海南黎锦 · 踞腰织机品字斜格' : 'Hainan Li Brocade · Pinzi';
+    if (this.data.subtitlePresetId) {
+      patch.customSubtitle = resolveSubtitlePreset(this.data.subtitlePresetId, zh);
     }
     if (Object.keys(patch).length > 0) this.setData(patch);
     this.syncState();
+    this.scheduleShareCardRender();
+    this.queuePersist();
     if (this.data.activeSheet) {
       this.setData({ sheetTitle: this.getSheetTitle(this.data.activeSheet) });
-      if (this.data.activeSheet === 'export') setTimeout(() => this.drawExportThumb(), 50);
+      if (this.data.activeSheet === 'export' && this.data.exportTab === 'visual') {
+        setTimeout(() => this.drawExportThumb(), 50);
+      }
     }
   },
 
@@ -360,7 +613,7 @@ Page({
       motif:  zh ? '中心织面 · 纹样与满地锦纹' : 'Middle Pane · Motifs & Fields',
       yarn:   zh ? '纱线配色' : 'Yarn Palettes',
       craft:  zh ? '幅面、粗细与工艺' : 'Format, Gauge & Craft',
-      export: zh ? '导出与分享（6 格式）' : 'Export Suite (6 Formats)'
+      export: zh ? '分享卡片与导出' : 'Share & Export'
     };
     return map[key] || '';
   },
@@ -368,13 +621,36 @@ Page({
   onOpenSheet(e) {
     app.haptic();
     const key = e.currentTarget.dataset.sheet;
+    if (key === 'style') {
+      this.setData({ recentDesigns: storage.loadRecentDesigns() });
+    }
     this.setData({ activeSheet: key, sheetTitle: this.getSheetTitle(key) });
   },
 
   onOpenExport() {
     app.haptic();
-    this.setData({ activeSheet: 'export', sheetTitle: this.getSheetTitle('export') }, () => {
-      setTimeout(() => this.drawExportThumb(), 60);
+    this.setData({
+      activeSheet: 'export',
+      exportTab: 'visual',
+      sheetTitle: this.getSheetTitle('export')
+    }, () => {
+      setTimeout(() => {
+        this.drawExportThumb();
+        this.prepareShareCardImage();
+      }, 50);
+    });
+  },
+
+  onSwitchCraftTab(e) {
+    app.haptic();
+    this.setData({ craftTab: e.currentTarget.dataset.tab });
+  },
+
+  onSwitchExportTab(e) {
+    app.haptic();
+    const tab = e.currentTarget.dataset.tab;
+    this.setData({ exportTab: tab }, () => {
+      if (tab === 'visual') setTimeout(() => this.drawExportThumb(), 40);
     });
   },
 
@@ -416,19 +692,28 @@ Page({
     this.panX = 0;
     this.panY = 0;
     this.userScale = 1.0;
-    this.setData({ zoomLevel: next, viewMode: this.data.viewMode === 'draft' ? 'face' : this.data.viewMode }, () => this.redraw(1));
+    this.setData({ zoomLevel: next, viewMode: this.data.viewMode === 'draft' ? 'face' : this.data.viewMode }, () => {
+      this.redraw(1);
+      this.queuePersist();
+    });
   },
 
   onToggleBack() {
     app.haptic();
     const next = this.data.viewMode === 'back' ? 'face' : 'back';
-    this.setData({ viewMode: next }, () => this.redraw(1));
+    this.setData({ viewMode: next }, () => {
+      this.redraw(1);
+      this.queuePersist();
+    });
   },
 
   onToggleDraft() {
     app.haptic();
     const next = this.data.viewMode === 'draft' ? 'face' : 'draft';
-    this.setData({ viewMode: next }, () => this.redraw(1));
+    this.setData({ viewMode: next }, () => {
+      this.redraw(1);
+      this.queuePersist();
+    });
   },
 
   onSetDraftMode(e) {
@@ -476,9 +761,9 @@ Page({
 
   onSelectCentreMode(e) {
     app.haptic();
+    this.pushUndoSnapshot();
     const mode = e.currentTarget.dataset.mode;
     const d = app.globalData.design;
-    // Switch from fixed multi-register heritage presets to customizable panel when choosing a middle-pane field
     if (String(d.format || '').startsWith('heritage_')) {
       d.format = 'panel';
     }
@@ -486,6 +771,7 @@ Page({
     d.ikat = mode === 'ikat';
     this.syncState();
     this.redraw(1);
+    this.queuePersist();
   },
 
   onSelectSlot(e) {
@@ -496,6 +782,7 @@ Page({
 
   onMixMotifs() {
     app.haptic('medium');
+    this.pushUndoSnapshot();
     const d = app.globalData.design;
     const preset = MIX_PRESETS[this.mixIdx % MIX_PRESETS.length];
     this.mixIdx++;
@@ -506,25 +793,31 @@ Page({
     d.figure = d.figureSequence[0];
     this.syncState();
     this.redraw(1);
+    this.queuePersist(true);
   },
 
   onSelectFieldDensity(e) {
     app.haptic();
+    this.pushUndoSnapshot();
     app.globalData.design.fieldDensity = e.currentTarget.dataset.fd;
     this.syncState();
     this.redraw(1);
+    this.queuePersist();
   },
 
   onNewSeed() {
     app.haptic();
+    this.pushUndoSnapshot();
     app.globalData.design.seed = Math.floor(Math.random() * 999) + 1;
     this.syncState();
     this.redraw(1);
+    this.queuePersist();
   },
 
   onSurprise() {
     app.haptic('medium');
     this.stopAnim();
+    this.pushUndoSnapshot();
     const d = app.globalData.design;
     d.seed = Math.floor(Math.random() * 999) + 1;
     d.palette = PALETTE_LIST[Math.floor(Math.random() * PALETTE_LIST.length)].id;
@@ -541,12 +834,37 @@ Page({
     this.userScale = 1.0;
     this.syncState();
     this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onTapRecentDesign(e) {
+    const idx = Number(e.currentTarget.dataset.idx);
+    const list = this.data.recentDesigns || [];
+    const item = list[idx];
+    if (!item || !item.design) return;
+    app.haptic();
+    this.pushUndoSnapshot();
+    app.globalData.design = {
+      ...app.globalData.design,
+      ...item.design,
+      figureSequence: Array.isArray(item.design.figureSequence) ? item.design.figureSequence.slice() : app.globalData.design.figureSequence,
+      skewTest: false
+    };
+    app.ensureFigureSequence(app.globalData.design);
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.setData({ viewMode: 'face', activeSheet: '', activeSlot: -1 });
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist();
   },
 
   onTapStory(e) {
     app.haptic();
     const found = STORIES.find((s) => s.id === e.currentTarget.dataset.id);
     if (!found) return;
+    this.pushUndoSnapshot();
     const cfg = found.config;
     const seq = cfg.figureSequence ? cfg.figureSequence.slice() : [cfg.figure || 'coconut', cfg.figure || 'coconut', cfg.figure || 'coconut'];
     app.globalData.design = {
@@ -566,19 +884,26 @@ Page({
     this.setData({ viewMode: 'face', activeSheet: '', activeSlot: -1 });
     this.syncState();
     this.redraw(1);
+    this.queuePersist(true);
   },
 
   onSelectCategory(e) {
     app.haptic();
-    const cat = FIGURE_CATEGORIES.find((c) => c.id === e.currentTarget.dataset.id) || FIGURE_CATEGORIES[0];
+    const id = e.currentTarget.dataset.id;
+    if (id === 'recent') {
+      const items = this.buildRecentMotifItems();
+      this.setData({ activeCategory: 'recent', recentMotifItems: items, visibleFigures: items });
+      return;
+    }
+    const cat = FIGURE_CATEGORIES.find((c) => c.id === id) || FIGURE_CATEGORIES[0];
     this.setData({ activeCategory: cat.id, visibleFigures: cat.figures });
   },
 
   onSelectFigure(e) {
     app.haptic();
+    this.pushUndoSnapshot();
     const fid = e.currentTarget.dataset.id;
     const d = app.globalData.design;
-    // If currently on all-over meander diamond, switch cleanly to editable standard panel so user sees their chosen motif
     if (d.format === 'heritage_diamond' || d.format === 'allover') {
       d.format = 'panel';
     }
@@ -592,15 +917,19 @@ Page({
     }
     d.figureSequence = seq;
     d.figure = seq[0];
+    if (fid !== 'custom') storage.pushRecentMotif(fid);
     this.syncState();
     this.redraw(1);
+    this.queuePersist(true);
   },
 
   onSelectPalette(e) {
     app.haptic();
+    this.pushUndoSnapshot();
     app.globalData.design.palette = e.currentTarget.dataset.id;
     this.syncState();
     this.redraw(1);
+    this.queuePersist(true);
   },
 
   onToggleAllPalettes() {
@@ -610,6 +939,7 @@ Page({
 
   onSelectFormat(e) {
     app.haptic();
+    this.pushUndoSnapshot();
     const fmt = e.currentTarget.dataset.fmt;
     const d = app.globalData.design;
     d.format = fmt;
@@ -627,59 +957,94 @@ Page({
     this.userScale = 1.0;
     this.syncState();
     this.redraw(1);
+    this.queuePersist(true);
   },
 
   onSelectFringeDir(e) {
     app.haptic();
+    this.pushUndoSnapshot();
     app.globalData.design.fringeDir = e.currentTarget.dataset.fdir;
     this.syncState();
     this.redraw(1);
+    this.queuePersist();
   },
 
   onSelectBand(e) {
     app.haptic();
+    this.pushUndoSnapshot();
     app.globalData.design.band = e.currentTarget.dataset.id;
     this.syncState();
     this.redraw(1);
+    this.queuePersist();
   },
 
-  applyThreadGauge(valInt, withHaptic = true) {
+  applyThreadGauge(valInt, withHaptic = true, deferredRedraw = false) {
     if (withHaptic) app.haptic();
     const ts = Math.max(0.06, Math.min(0.16, Number(valInt) / 100));
-    app.globalData.design.threadSize = Math.round(ts * 100) / 100;
+    const rounded = Math.round(ts * 100) / 100;
+    app.globalData.design.threadSize = rounded;
+
+    if (deferredRedraw) {
+      // Immediate numeric readout for perceived speed; throttle expensive cloth reweave
+      const spec = app.getThreadSpec(rounded, app.globalData.design.format, app.globalData.design.lattice);
+      const zh = this.data.zh;
+      this.setData({
+        threadSliderVal: Math.round(spec.threadSize * 100),
+        threadSizeText: `${spec.threadSize.toFixed(2)} cm`,
+        resolutionText: zh ? `${spec.nc}×${spec.nr} 针` : `${spec.nc}×${spec.nr} st`
+      });
+      if (!this.sliderRedrawTimer) {
+        this.sliderRedrawTimer = setTimeout(() => {
+          this.sliderRedrawTimer = null;
+          this.redraw(1);
+        }, 75);
+      }
+      return;
+    }
+
+    if (this.sliderRedrawTimer) {
+      clearTimeout(this.sliderRedrawTimer);
+      this.sliderRedrawTimer = null;
+    }
     this.syncState();
     this.redraw(1);
+    this.queuePersist();
   },
 
   onThreadSliderChanging(e) {
-    this.applyThreadGauge(e.detail.value, false);
+    this.applyThreadGauge(e.detail.value, false, true);
   },
 
   onThreadSliderChange(e) {
-    this.applyThreadGauge(e.detail.value, true);
+    this.applyThreadGauge(e.detail.value, true, false);
   },
 
   onPickThreadPreset(e) {
-    this.applyThreadGauge(e.currentTarget.dataset.ts, true);
+    this.pushUndoSnapshot();
+    this.applyThreadGauge(e.currentTarget.dataset.ts, true, false);
   },
 
   onToggleOption(e) {
     app.haptic();
+    this.pushUndoSnapshot();
     const key = e.currentTarget.dataset.key;
     const d = app.globalData.design;
     if (key === 'lattice') d.lattice = d.lattice === 'pinzi' ? 'square' : 'pinzi';
     else d[key] = !d[key];
     this.syncState();
     this.redraw(1);
+    this.queuePersist();
   },
 
   onCycleSeparator() {
     app.haptic();
+    this.pushUndoSnapshot();
     const order = ['diamonds', 'stripes', 'none'];
     const cur = app.globalData.design.separator || 'diamonds';
     app.globalData.design.separator = order[(order.indexOf(cur) + 1) % order.length];
     this.syncState();
     this.redraw(1);
+    this.queuePersist();
   },
 
   stopAnim() {
@@ -701,21 +1066,29 @@ Page({
 
   onGoCreate() {
     app.haptic();
+    this.flushPersist(false);
     this.setData({ activeSheet: '' });
     wx.navigateTo({ url: '/pages/create/index' });
   },
 
-  // -------------------- EXPORT SUITE --------------------
+  // -------------------- EXPORT & ZERO-TYPING SHARE SUITE --------------------
 
   onSetExportKind(e) {
     app.haptic();
     const kind = e.currentTarget.dataset.kind;
-    this.setData({ exportKind: kind }, () => this.drawExportThumb());
+    this.setData({ exportKind: kind }, () => {
+      setTimeout(() => this.drawExportThumb(), 40);
+      this.queuePersist();
+    });
   },
 
   onSelectExportBg(e) {
     app.haptic();
-    this.setData({ exportBg: e.currentTarget.dataset.bg }, () => this.drawExportThumb());
+    this.setData({ exportBg: e.currentTarget.dataset.bg }, () => {
+      this.drawExportThumb();
+      this.scheduleShareCardRender();
+      this.queuePersist();
+    });
   },
 
   onSelectBlessing(e) {
@@ -724,8 +1097,29 @@ Page({
     const b = BLESSINGS.find((x) => x.id === bid) || BLESSINGS[0];
     this.setData({
       blessingId: bid,
-      customTitle: this.data.zh ? b.zh : b.en
-    }, () => this.drawExportThumb());
+      customTitle: b.empty ? '' : (this.data.zh ? b.zh : b.en)
+    }, () => {
+      this.drawExportThumb();
+      this.scheduleShareCardRender();
+      this.queuePersist();
+    });
+  },
+
+  onSelectSubtitlePreset(e) {
+    app.haptic();
+    const pid = e.currentTarget.dataset.id;
+    this.setData({
+      subtitlePresetId: pid,
+      customSubtitle: resolveSubtitlePreset(pid, this.data.zh)
+    }, () => {
+      this.drawExportThumb();
+      this.queuePersist();
+    });
+  },
+
+  onToggleCustomTextInput() {
+    app.haptic();
+    this.setData({ showCustomTextInput: !this.data.showCustomTextInput });
   },
 
   onPostcardTitleInput(e) {
@@ -734,20 +1128,31 @@ Page({
       customTitle: e.detail.value
     });
     this.scheduleExportThumb();
+    this.scheduleShareCardRender();
+    this.queuePersist();
   },
 
   onPostcardSubtitleInput(e) {
-    this.setData({ customSubtitle: e.detail.value });
+    this.setData({
+      subtitlePresetId: '',
+      customSubtitle: e.detail.value
+    });
     this.scheduleExportThumb();
+    this.queuePersist();
   },
 
   onClearPostcardText() {
     app.haptic();
     this.setData({
-      blessingId: '',
+      blessingId: 'none',
+      subtitlePresetId: 'none',
       customTitle: '',
       customSubtitle: ''
-    }, () => this.drawExportThumb());
+    }, () => {
+      this.drawExportThumb();
+      this.scheduleShareCardRender();
+      this.queuePersist();
+    });
   },
 
   scheduleExportThumb() {
@@ -762,7 +1167,18 @@ Page({
     const kind = this.data.exportKind;
     const bgStyle = this.data.exportBg || 'paper';
 
-    if (kind === 'wallpaper') {
+    if (kind === 'card') {
+      const meta = app.getShareMeta({
+        customTitle: this.data.customTitle,
+        blessingId: this.data.blessingId
+      });
+      renderShareCard(ctx, woven, w, h, {
+        bgStyle,
+        clothGroundHex,
+        title: meta.cardTitle,
+        subtitle: meta.cardSubtitle
+      });
+    } else if (kind === 'wallpaper') {
       renderWallpaper(ctx, woven, w, h, clothGroundHex, bgStyle);
     } else if (kind === 'draft') {
       renderDraft(ctx, woven, w, h, {
@@ -779,7 +1195,7 @@ Page({
   drawExportThumb() {
     const q = wx.createSelectorQuery().in(this);
     q.select('#exportThumbCanvas').fields({ node: true, size: true }).exec((res) => {
-      if (!res || !res[0] || !res[0].node) return;
+      if (!res || !res[0] || !res[0].node || res[0].width <= 0) return;
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
       const dpr = this.canvasDpr || 2;
@@ -790,34 +1206,97 @@ Page({
     });
   },
 
-  onSaveToAlbum() {
+  renderHdTempFile(cb) {
     const kind = this.data.exportKind;
-    const outW = kind === 'wallpaper' ? 1080 : 1200;
-    const outH = kind === 'wallpaper' ? 2340 : (kind === 'draft' ? 960 : 1500);
+    const outW = kind === 'wallpaper' ? 1080 : (kind === 'card' ? 1000 : 1200);
+    const outH = kind === 'wallpaper' ? 2340 : (kind === 'card' ? 800 : (kind === 'draft' ? 960 : 1500));
 
-    wx.showLoading({ title: this.data.zh ? '正在织造高清图...' : 'Rendering HD...' });
     const q = wx.createSelectorQuery().in(this);
     q.select('#hdExportCanvas').fields({ node: true }).exec((res) => {
-      if (!res || !res[0] || !res[0].node) { wx.hideLoading(); return; }
-      const canvas = res[0].node;
-      const ctx = canvas.getContext('2d');
-      canvas.width = outW;
-      canvas.height = outH;
-      this.renderExportToCtx(ctx, outW, outH);
+      if (!res || !res[0] || !res[0].node) { cb(null); return; }
+      try {
+        const canvas = res[0].node;
+        const ctx = canvas.getContext('2d');
+        canvas.width = outW;
+        canvas.height = outH;
+        this.renderExportToCtx(ctx, outW, outH);
+        wx.canvasToTempFilePath({
+          canvas,
+          x: 0, y: 0, width: outW, height: outH,
+          destWidth: outW, destHeight: outH,
+          fileType: 'png',
+          success: (tmp) => cb(tmp && tmp.tempFilePath ? tmp.tempFilePath : null),
+          fail: () => cb(null)
+        });
+      } catch (err) {
+        console.error('[librocade] HD render error:', err);
+        cb(null);
+      }
+    });
+  },
 
-      wx.canvasToTempFilePath({
-        canvas, x: 0, y: 0, width: outW, height: outH, destWidth: outW, destHeight: outH, fileType: 'png',
-        success: (tmp) => {
-          wx.saveImageToPhotosAlbum({
-            filePath: tmp.tempFilePath,
-            success: () => { wx.hideLoading(); wx.showToast({ title: this.data.zh ? '已保存到相册' : 'Saved', icon: 'success' }); },
-            fail: (err) => {
-              wx.hideLoading();
-              app.explainPermissionFailure(err, this.data.zh);
-            }
-          });
+  /**
+   * Native WeChat full-screen image preview on thumbnail tap (supports native pinch & long-press save).
+   */
+  onPreviewExportImage() {
+    app.haptic();
+    this.renderHdTempFile((filePath) => {
+      if (!filePath) return;
+      wx.previewImage({
+        current: filePath,
+        urls: [filePath]
+      });
+    });
+  },
+
+  /**
+   * Native WeChat Share Image Menu (zero upfront album-permission wall: user can send directly to
+   * a chat, favorite, or save to album from WeChat's built-in sheet).
+   */
+  onQuickShareImage() {
+    if (this.data.sharingImg) return;
+    app.haptic();
+    this.setData({ sharingImg: true });
+    this.renderHdTempFile((filePath) => {
+      this.setData({ sharingImg: false });
+      if (!filePath) {
+        wx.showToast({ title: this.data.zh ? '生成失败' : 'Failed', icon: 'none' });
+        return;
+      }
+      if (wx.showShareImageMenu) {
+        wx.showShareImageMenu({
+          path: filePath,
+          fail: (err) => {
+            if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+            wx.previewImage({ current: filePath, urls: [filePath] });
+          }
+        });
+      } else {
+        wx.previewImage({ current: filePath, urls: [filePath] });
+      }
+    });
+  },
+
+  onSaveToAlbum() {
+    if (this.data.savingPng) return;
+    app.haptic();
+    this.setData({ savingPng: true });
+    this.renderHdTempFile((filePath) => {
+      if (!filePath) {
+        this.setData({ savingPng: false });
+        wx.showToast({ title: this.data.zh ? '导出失败' : 'Failed', icon: 'none' });
+        return;
+      }
+      wx.saveImageToPhotosAlbum({
+        filePath,
+        success: () => {
+          this.setData({ savingPng: false });
+          wx.showToast({ title: this.data.zh ? '已保存到相册' : 'Saved to album', icon: 'success' });
         },
-        fail: () => { wx.hideLoading(); wx.showToast({ title: this.data.zh ? '导出失败' : 'Failed', icon: 'none' }); }
+        fail: (err) => {
+          this.setData({ savingPng: false });
+          app.explainPermissionFailure(err, this.data.zh);
+        }
       });
     });
   },
@@ -867,9 +1346,30 @@ Page({
   },
 
   onShareAppMessage() {
-    return {
-      title: '来看看我刚织好的海南黎锦！',
-      path: `/pages/studio/index?${app.getShareQuery()}`
+    this.flushPersist(true);
+    const meta = app.getShareMeta({
+      customTitle: this.data.customTitle,
+      blessingId: this.data.blessingId
+    });
+    const res = {
+      title: meta.shareTitle,
+      path: meta.path
     };
+    if (this.shareImageUrl) res.imageUrl = this.shareImageUrl;
+    return res;
+  },
+
+  onShareTimeline() {
+    this.flushPersist(true);
+    const meta = app.getShareMeta({
+      customTitle: this.data.customTitle,
+      blessingId: this.data.blessingId
+    });
+    const res = {
+      title: meta.shareTitle,
+      query: meta.query
+    };
+    if (this.shareImageUrl) res.imageUrl = this.shareImageUrl;
+    return res;
   }
 });
