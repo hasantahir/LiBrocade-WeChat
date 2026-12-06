@@ -190,6 +190,8 @@ Page({
   shareRenderTimer: null,
   sliderRedrawTimer: null,
   exportThumbTimer: null,
+  _lastThumbKey: '',
+  _lastPaletteKey: '',
 
   onLoad(query) {
     if (wx.showShareMenu) {
@@ -403,7 +405,7 @@ Page({
       .map((m) => ({ id: m.id, nameZh: m.nameZh, nameEn: m.nameEn }));
   },
 
-  syncState() {
+  syncState(forceSheetData = false) {
     const zh = app.globalData.lang === 'zh';
     const d = app.globalData.design;
     const seq = app.ensureFigureSequence(d);
@@ -415,63 +417,72 @@ Page({
     if (activeSlot >= seq.length) activeSlot = -1;
     const activeSlotFigure = activeSlot >= 0 ? seq[activeSlot] : seq[0];
 
-    const recentMotifItems = this.buildRecentMotifItems();
-    let catId = this.data.activeCategory;
-    let rawFigures = [];
-    if (catId === 'recent' && recentMotifItems.length > 0) {
-      rawFigures = recentMotifItems;
-    } else {
-      if (activeSlotFigure && activeSlotFigure !== 'custom' && FIGURE_META[activeSlotFigure] && catId !== 'recent') {
-        catId = FIGURE_META[activeSlotFigure].category;
-      }
-      const catObj = FIGURE_CATEGORIES.find((c) => c.id === catId) || FIGURE_CATEGORIES[0];
-      catId = catObj.id;
-      rawFigures = catObj.figures;
-    }
-    const visibleFigures = this.decorateFiguresWithThumbs(rawFigures, pal);
-    const customMotifThumb = cm ? renderMotifThumb('custom', cm, pal, 28) : '';
-
-    const displayedPalettes = this.data.showAllPalettes
-      ? PALETTE_LIST
-      : PALETTE_LIST.filter((p) => p.id === 'photo' || CORE_PALETTE_IDS.indexOf(p.id) >= 0);
-
     const cmObj = CENTRE_MODES.find((m) => m.id === d.centreMode) || CENTRE_MODES[0];
     const sepMapZh = { diamonds: '菱形', stripes: '经条', none: '无' };
     const sepMapEn = { diamonds: 'Diamonds', stripes: 'Stripes', none: 'None' };
     const sep = d.separator || 'diamonds';
-    const tech = d.technique || (d.centreMode === 'ikat' ? 'ikat' : 'brocade');
-    const techMapZh = { brocade: '踞腰织锦', ikat: '美孚扎染', embroidery: '润黎双面绣' };
-    const techMapEn = { brocade: 'Backstrap', ikat: 'Meifu Ikat', embroidery: 'Run Embroider' };
-    const recentDesigns = storage.loadRecentDesigns();
 
-    this.setData({
+    // Lightweight core payload (< 1 KB) — avoids serializing base64 motif PNGs across the WeChat bridge on every tap!
+    const patch = {
       zh,
       careMode: !!app.globalData.careMode,
-      design: { ...d, technique: tech, figureSequence: seq.slice() },
+      design: { ...d, figureSequence: seq.slice() },
       activeGroundHex: pal.ground,
       activeThreadHex: pal.threads[0],
       centreLabel: zh ? cmObj.nameZh : cmObj.nameEn,
       centreDesc: zh ? cmObj.descZh : cmObj.descEn,
-      techniqueLabel: zh ? techMapZh[tech] : techMapEn[tech],
       activeSlot,
       activeSlotFigure,
       motifCulture: getMotifCulture(activeSlotFigure),
       slotItems: seq.map((fid) => ({ id: fid, label: this.getMotifShortName(fid, zh) })),
-      activeCategory: catId,
-      recentMotifItems,
-      visibleFigures,
-      displayedPalettes,
-      totalPaletteCount: PALETTE_LIST.length,
-      recentDesigns,
       hasCustomMotif: !!cm,
       customMotifName: cm ? (zh ? (cm.nameZh || '我的纹样') : (cm.nameEn || 'My Motif')) : '',
-      customMotifThumb,
       formatLabel: zh ? spec.formatZh : spec.formatEn,
       sepLabel: zh ? sepMapZh[sep] : sepMapEn[sep],
       threadSliderVal: Math.round(spec.threadSize * 100),
       threadSizeText: `${spec.threadSize.toFixed(2)} cm`,
       resolutionText: zh ? `${spec.nc}×${spec.nr} 针` : `${spec.nc}×${spec.nr} st`
-    });
+    };
+
+    // Only compute & transfer motif thumbnails when Motif sheet is actually open and cache key changed
+    const sheet = this.data.activeSheet;
+    if (sheet === 'motif' || forceSheetData === 'motif') {
+      const recentMotifItems = this.buildRecentMotifItems();
+      let catId = this.data.activeCategory;
+      let rawFigures = [];
+      if (catId === 'recent' && recentMotifItems.length > 0) {
+        rawFigures = recentMotifItems;
+      } else {
+        if (activeSlotFigure && activeSlotFigure !== 'custom' && FIGURE_META[activeSlotFigure] && catId !== 'recent') {
+          catId = FIGURE_META[activeSlotFigure].category;
+        }
+        const catObj = FIGURE_CATEGORIES.find((c) => c.id === catId) || FIGURE_CATEGORIES[0];
+        catId = catObj.id;
+        rawFigures = catObj.figures;
+      }
+      const thumbKey = `${catId}|${d.palette}|${pal.ground}|${pal.threads[0]}|${cm ? cm.w + 'x' + cm.h : 0}|${recentMotifItems.length}`;
+      patch.activeCategory = catId;
+      patch.recentMotifItems = recentMotifItems;
+      if (thumbKey !== this._lastThumbKey) {
+        this._lastThumbKey = thumbKey;
+        patch.visibleFigures = this.decorateFiguresWithThumbs(rawFigures, pal);
+        patch.customMotifThumb = cm ? renderMotifThumb('custom', cm, pal, 28) : '';
+      }
+    }
+
+    // Only transfer palette grid when Yarn sheet is open and changed
+    if (sheet === 'yarn' || forceSheetData === 'yarn' || !this._lastPaletteKey) {
+      const palKey = `${this.data.showAllPalettes ? 'all' : 'core'}|${PALETTE_LIST.length}|${PALETTES.photo ? PALETTES.photo.ground : ''}`;
+      if (palKey !== this._lastPaletteKey) {
+        this._lastPaletteKey = palKey;
+        patch.displayedPalettes = this.data.showAllPalettes
+          ? PALETTE_LIST
+          : PALETTE_LIST.filter((p) => p.id === 'photo' || CORE_PALETTE_IDS.indexOf(p.id) >= 0);
+        patch.totalPaletteCount = PALETTE_LIST.length;
+      }
+    }
+
+    this.setData(patch);
   },
 
   initAndDraw(revealRatio = 1) {
@@ -644,10 +655,14 @@ Page({
 
   scheduleShareCardRender() {
     if (this.shareRenderTimer) clearTimeout(this.shareRenderTimer);
+    // Defer heavy PNG encoding until the user has been idle for 2.2s with no sheet open
+    // so tapping controls never competes with canvasToTempFilePath on Android!
     this.shareRenderTimer = setTimeout(() => {
       this.shareRenderTimer = null;
-      this.prepareShareCardImage();
-    }, 280);
+      if (!this.data.activeSheet) {
+        this.prepareShareCardImage();
+      }
+    }, 2200);
   },
 
   prepareShareCardImage() {
@@ -745,11 +760,14 @@ Page({
 
   onOpenSheet(e) {
     app.haptic();
+    if (this.shareRenderTimer) { clearTimeout(this.shareRenderTimer); this.shareRenderTimer = null; }
     const key = e.currentTarget.dataset.sheet;
+    const patch = { activeSheet: key, sheetTitle: this.getSheetTitle(key) };
     if (key === 'style') {
-      this.setData({ recentDesigns: storage.loadRecentDesigns() });
+      patch.recentDesigns = storage.loadRecentDesigns();
     }
-    this.setData({ activeSheet: key, sheetTitle: this.getSheetTitle(key) }, () => {
+    this.setData(patch, () => {
+      if (key === 'motif' || key === 'yarn') this.syncState(key);
       if (key === 'motif') this.redraw(1);
     });
   },
@@ -1122,6 +1140,7 @@ Page({
     app.haptic();
     const id = e.currentTarget.dataset.id;
     const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
+    this._lastThumbKey = '';
     if (id === 'recent') {
       const items = this.buildRecentMotifItems();
       this.setData({
@@ -1146,6 +1165,7 @@ Page({
     if (d.format === 'heritage_diamond' || d.format === 'allover') {
       d.format = 'panel';
     }
+    if (fid !== 'custom') d.customLayout = 'repeat';
     const seq = app.ensureFigureSequence(d);
     d.centreMode = 'figures';
     d.ikat = false;
@@ -1174,7 +1194,8 @@ Page({
 
   onToggleAllPalettes() {
     app.haptic();
-    this.setData({ showAllPalettes: !this.data.showAllPalettes }, () => this.syncState());
+    this._lastPaletteKey = '';
+    this.setData({ showAllPalettes: !this.data.showAllPalettes }, () => this.syncState('yarn'));
   },
 
   onSelectFormat(e) {
@@ -1212,10 +1233,20 @@ Page({
   onSelectBand(e) {
     app.haptic();
     this.pushUndoSnapshot();
-    app.globalData.design.band = e.currentTarget.dataset.id;
+    const d = app.globalData.design;
+    d.band = e.currentTarget.dataset.id;
+    let switched = false;
+    // Formats without customizable top/bottom border bands switch cleanly to editable panel so the change is immediately visible
+    if (d.format === 'heritage_diamond' || d.format === 'heritage_loom' || d.format === 'heritage_skirt' || d.format === 'allover' || d.format === 'belt') {
+      d.format = 'panel';
+      switched = true;
+    }
     this.syncState();
     this.redraw(1);
     this.queuePersist();
+    if (switched) {
+      wx.showToast({ title: this.data.zh ? '已切换标准锦片以显示所选花带' : 'Switched to Panel to show border band', icon: 'none', duration: 1500 });
+    }
   },
 
   applyThreadGauge(valInt, withHaptic = true, deferredRedraw = false) {
@@ -1268,26 +1299,53 @@ Page({
     this.pushUndoSnapshot();
     const key = e.currentTarget.dataset.key;
     const d = app.globalData.design;
+    let switchedMsg = '';
     if (key === 'lattice') {
-      if (d.technique === 'embroidery') d.technique = 'brocade';
       d.lattice = d.lattice === 'pinzi' ? 'square' : 'pinzi';
     } else {
       d[key] = !d[key];
+      if (key === 'paneSeeds' && (String(d.format || '').startsWith('heritage_') || d.centreMode !== 'figures')) {
+        d.format = 'panel';
+        d.centreMode = 'figures';
+        d.ikat = false;
+        switchedMsg = this.data.zh ? '已切至标准纹样片以显示地纹小花' : 'Switched to Panel Motifs for Pane Seeds';
+      } else if (key === 'symmetryTB' && (String(d.format || '').startsWith('heritage_') || d.format === 'belt' || d.format === 'allover')) {
+        d.format = 'panel';
+        switchedMsg = this.data.zh ? '已切至标准锦片以对比上下对称' : 'Switched to Panel to show T-B Symmetry';
+      } else if (key === 'symmetryLR' && (d.format === 'heritage_diamond' || d.format === 'heritage_loom')) {
+        d.format = 'panel';
+        switchedMsg = this.data.zh ? '已切至标准锦片以切换左右对称' : 'Switched to Panel for L-R Symmetry';
+      }
     }
     this.syncState();
     this.redraw(1);
     this.queuePersist();
+    if (switchedMsg) {
+      wx.showToast({ title: switchedMsg, icon: 'none', duration: 1500 });
+    }
   },
 
   onCycleSeparator() {
     app.haptic();
     this.pushUndoSnapshot();
+    const d = app.globalData.design;
     const order = ['diamonds', 'stripes', 'none'];
-    const cur = app.globalData.design.separator || 'diamonds';
-    app.globalData.design.separator = order[(order.indexOf(cur) + 1) % order.length];
+    const cur = d.separator || 'diamonds';
+    d.separator = order[(order.indexOf(cur) + 1) % order.length];
+    let switched = false;
+    if (String(d.format || '').startsWith('heritage_') || d.centreMode !== 'figures') {
+      d.format = 'panel';
+      d.centreMode = 'figures';
+      d.ikat = false;
+      d.customLayout = 'repeat';
+      switched = true;
+    }
     this.syncState();
     this.redraw(1);
     this.queuePersist();
+    if (switched) {
+      wx.showToast({ title: this.data.zh ? '已切至纹样列以显示格位分隔' : 'Switched to Motifs to show dividers', icon: 'none', duration: 1500 });
+    }
   },
 
   stopAnim() {
