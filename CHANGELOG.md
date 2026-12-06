@@ -16,8 +16,9 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
   - Fixed `composePanel()` to set `figOffset = 0` for `palette === 'photo'` (no seed-based scrambling of extracted yarn slots), preserve exact 1:1 stitches when custom motifs match the pane, disable artificial `paneSeeds` dots on photo hero imports, and auto-match fine `0.07–0.08 cm` loom gauge for wide extracted friezes.
 - **60 FPS Pinch-to-Zoom & Pan (`pages/studio/index.js`, `engine/renderer.js`):**
   - Snapshots the crisp rendered cloth into an offscreen bitmap (`wx.createOffscreenCanvas`) and GPU-blits it via `ctx.drawImage()` during active 2-finger focal-point pinch (`0.55×–4.0×`) and 1-finger pan (< 1.5 ms/frame), snapping immediately back to full-detail vector yarns 75 ms after fingers lift (with an `interactive: true` fast vector fallback).
-- **Print/Retina Ultra-HD PNG Export (`pages/studio/index.js`, `engine/renderer.js`):**
+- **Print/Retina Ultra-HD PNG Export (`pages/studio/index.js`, `engine/renderer.js`, `engine/pinzi.js`):**
   - Upgraded PNG export resolution by **4× pixel area**: Postcard **`2400×3000`**, Pinzi Draft **`2400×1920`**, Wallpaper **`1620×3510`**, Share Card **`2000×1600`** with `quality: 1` and `highQuality: true` forcing full cylindrical yarn shading, S-twist ply grooves, and warp beads.
+  - Removed the red watermark seal stamp from Postcard, Wallpaper, Share Card, Pinzi Draft, and SVG visual exports (centering the Share Card caption cleanly across the footer).
 - **Tests (`tests/run.js`):** Expanded to 52 automated checks covering panoramic 3.2:1 feather-gap recognition, fast interactive gesture rendering, and 2400×3000 HD export.
 
 ---

@@ -879,9 +879,7 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const rightMargin = showRods ? 26 : 10;
   const pad = 12;
   const availW = Math.max(10, width - pad - rightMargin);
-  // Exported charts carry the maker's seal 哈桑 in a strip below the chart
-  const sealH = opts.seal ? Math.round(Math.min(width, height) * 0.085) : 0;
-  const availH = Math.max(10, height - pad * 2 - (sealH ? sealH + 6 : 0));
+  const availH = Math.max(10, height - pad * 2);
 
   const yFactor = isStaggered ? 0.66 : 1.0;
   const cellW = Math.min(availW / nc, availH / (nr * yFactor));
@@ -1030,7 +1028,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
   ctx.restore();
-  if (sealH) drawSeal(ctx, width - rightMargin - sealH * SEAL_ASPECT / 2, height - pad - sealH / 2, sealH);
 }
 
 /**
@@ -1123,9 +1120,6 @@ function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth
   ctx.font = `${Math.round(width * 0.028)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText('织锦小工坊 · 海南黎锦品字斜格', width / 2, height - Math.round(height * 0.048));
-  // Maker's seal 哈桑 (attribution), level with the caption at the right
-  const sealH = Math.round(width * 0.085);
-  drawSeal(ctx, width - Math.round(width * 0.075) - sealH * SEAL_ASPECT / 2, height - Math.round(height * 0.048) - sealH * 0.3, sealH);
   ctx.restore();
 }
 
@@ -1175,13 +1169,6 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
       ctx.fillText(subStr, width / 2, Math.round(height * (titleStr.length > 0 ? 0.878 : 0.835)), width - m * 5.2);
     }
   }
-
-  // Maker's seal 哈桑 (attribution; engine/seal.js), pressed in the lower right corner
-  // inside the frame, where a corner seal (压角印) sits on a painting
-  const sealH = Math.round(width * 0.085);
-  const sealCx = width - m * 1.65 - sealH * SEAL_ASPECT / 2;
-  const sealCy = height - m * 1.65 - sealH / 2;
-  drawSeal(ctx, sealCx, sealCy, sealH);
   ctx.restore();
 }
 
@@ -1228,28 +1215,22 @@ function renderShareCard(ctx, woven, width, height, opts = {}) {
   ctx.lineTo(width - m * 1.8, divY);
   ctx.stroke();
 
-  const sealH = Math.max(16, Math.round(height * 0.125));
-  const sealCx = width - m * 1.75 - sealH * SEAL_ASPECT / 2;
-  const sealCy = divY + footerH * 0.52;
-  drawSeal(ctx, sealCx, sealCy, sealH);
-
   const titleStr = sanitizeCanvasText(opts.title || '海南黎锦 · 织锦小工坊');
   const subStr = sanitizeCanvasText(opts.subtitle || '品字斜格 · 纯手工织造模拟');
   const textFont = '"PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  const textX = m * 1.9;
-  const maxTextW = Math.max(40, (sealCx - sealH * SEAL_ASPECT / 2) - textX - m * 0.9);
+  const maxTextW = Math.max(40, width - m * 3.8);
 
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (titleStr) {
     ctx.fillStyle = theme.titleCol;
     ctx.font = `700 ${Math.max(11, Math.round(height * 0.062))}px ${textFont}`;
-    ctx.fillText(titleStr, textX, divY + footerH * 0.38, maxTextW);
+    ctx.fillText(titleStr, width / 2, divY + footerH * 0.38, maxTextW);
   }
   if (subStr) {
     ctx.fillStyle = theme.subCol;
     ctx.font = `${Math.max(9, Math.round(height * 0.038))}px ${textFont}`;
-    ctx.fillText(subStr, textX, divY + footerH * 0.72, maxTextW);
+    ctx.fillText(subStr, width / 2, divY + footerH * 0.72, maxTextW);
   }
   ctx.restore();
 }

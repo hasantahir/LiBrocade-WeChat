@@ -1733,9 +1733,8 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
   const W = nc * Px;
   const H = nr * Py;
   const pad = 8;
-  const sealH = Math.max(36, Math.round(Math.min(W, H) * 0.09));
   const svgW = Math.round(W + pad * 2);
-  const svgH = Math.round(H + pad * 2 + sealH + 6);
+  const svgH = Math.round(H + pad * 2);
 
   const out = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -1796,8 +1795,6 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
     }
   }
   out.push('    </g>', '  </g>');
-  // Maker's seal 哈桑 (attribution) below the cloth, right-aligned
-  out.push('  ' + sealSvg(svgW - pad - sealH * SEAL_ASPECT, pad + H + 6, sealH));
   out.push('</svg>');
   return out.join('\n') + '\n';
 }

@@ -227,11 +227,12 @@ function recordingCtx() {
   run('cloth', () => renderer.renderCloth(recordingCtx(), w, 390, 760, { zoomLevel: 'full' }));
   run('cloth macro', () => renderer.renderCloth(recordingCtx(), w, 390, 760, { zoomLevel: 'macro' }));
   check('postcard, wallpaper, chart and cloth render without errors', errs.length === 0, errs.join('; '));
-  const sealStrokes = ctxP.calls.filter(([k]) => k === 'lineTo').length;
   const latinText = ctxP.calls.filter(([k, a]) => k === 'fillText' && /ABBAS|H T/.test(String(a[0]))).length;
-  check('postcard carries the 哈桑 seal, not the old Latin chop', sealStrokes > 20 && latinText === 0);
+  const sealRedFills = ctxP.calls.filter(([k, a]) => k === 'fill' && a && a[0] === 'nonzero').length;
+  check('postcard exports cleanly with no watermark seal or Latin chop', sealRedFills === 0 && latinText === 0);
   const svg = pinzi.generateSvg(w);
-  check('SVG export carries the seal and the attribution', svg.indexOf('<title>哈桑</title>') > 0 && svg.indexOf('Hasan T Abbas') > 0);
+  check('SVG export carries clean cloth geometry and author attribution without watermark seal',
+    svg.indexOf('<title>哈桑</title>') < 0 && svg.indexOf('Hasan T Abbas') > 0);
   check('WIF export names the authors', /Author=.*Hasan T Abbas/.test(pinzi.generateWif(w)));
   check('JSON, chart and LaTeX exports carry the attribution',
     JSON.parse(pinzi.generateJson(w)).seal === '哈桑' &&
@@ -352,9 +353,9 @@ function recordingCtx() {
       cardErrs.push(`${bg}: ${e.message}`);
     }
   }
-  const cardSealStrokes = cardCtx.calls.filter(([k]) => k === 'lineTo').length;
-  check('5:4 WeChat share card renders cleanly with 哈桑 seal across all backdrops',
-    cardErrs.length === 0 && cardSealStrokes > 20, cardErrs.join('; '));
+  const cardSealFills = cardCtx.calls.filter(([k, a]) => k === 'fill' && a && a[0] === 'nonzero').length;
+  check('5:4 WeChat share card renders cleanly without watermark seal across all backdrops',
+    cardErrs.length === 0 && cardSealFills === 0, cardErrs.join('; '));
 
   // 6i. Zero-typing presets & non-blocking UI verification
   check('zero-typing blessing & subtitle presets include art-only and dynamic date',

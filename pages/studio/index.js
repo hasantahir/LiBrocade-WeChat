@@ -1625,8 +1625,7 @@ Page({
       renderDraft(ctx, woven, w, h, {
         draftMode: app.globalData.design.lattice === 'pinzi' ? 'pinzi' : 'square',
         guides: 8,
-        highlightPinzi: false,
-        seal: true
+        highlightPinzi: false
       });
     } else {
       renderPostcard(ctx, woven, w, h, this.data.customTitle, this.data.customSubtitle, bgStyle, clothGroundHex, { highQuality });

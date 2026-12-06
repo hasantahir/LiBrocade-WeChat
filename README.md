@@ -28,7 +28,7 @@ See `CHANGELOG.md` for full version history from v2.0 through v3.2.3.
 
 - `node tests/run.js` runs the engine checks with plain Node (no packages needed).
 - `PRIVACY.md` lists what to declare in the privacy guide (用户隐私保护指引) before release.
-- Exports carry the maker's seal 哈桑 (`engine/seal.js`), a square 白文 seal in small seal script, as the program's attribution mark. Its two characters follow Chongxi Seal Script (崇羲篆體, © Academia Sinica); see `NOTICE`.
+- Visual exports (Postcard, Wallpaper, Share Card, Draft, SVG) are rendered clean with no watermark seal; text/data exports (`.wif`, `.json`, `.txt`, `.csv`, LaTeX, SVG `<desc>`) retain author attribution metadata.
 
 ## Related
 
