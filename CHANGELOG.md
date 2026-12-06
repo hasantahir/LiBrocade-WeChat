@@ -5,6 +5,61 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.3.4] (2026-12-06)
+
+### Improved — Panoramic Brocade Recognition Accuracy, 60 FPS Pinch-to-Zoom & Print-HD PNG Exports
+- **High-accuracy panoramic motif & color recognition (`engine/importer.js`, `engine/pinzi.js`, `pages/create/`):**
+  - Increased aspect-preserving photo decode resolution from `180 px` to **`360 px`** so fine woven stitches and diagonal feather gaps survive before grid sampling.
+  - Upgraded `rgbaToMotif()` to scale panoramic friezes up to **`89` stitches wide** while preserving vertical row density (default `29` rows, Fine-Tune up to `51` rows) instead of crushing 3:1 wide bird friezes down to `29×11` blocks.
+  - Replaced `24%` dilating cell coverage with **center-weighted tent voting (`44%` threshold on woven cloths, `24%` on sparse ink drawings)** so diagonal feathers, geometric triangles, and tree branches retain crisp open indigo gaps.
+  - Added `isGroundShade()` (rejects sunlit indigo/teal warp-rib highlights), `isGroundYarnBlend()` (rejects anti-aliased edge transitions), greedy farthest-point yarn selection, and interior pixel thresholds (`>= 0.6%` interior area, ignoring tiny white paper corner scraps).
+  - Fixed `composePanel()` to set `figOffset = 0` for `palette === 'photo'` (no seed-based scrambling of extracted yarn slots), preserve exact 1:1 stitches when custom motifs match the pane, disable artificial `paneSeeds` dots on photo hero imports, and auto-match fine `0.07–0.08 cm` loom gauge for wide extracted friezes.
+- **60 FPS Pinch-to-Zoom & Pan (`pages/studio/index.js`, `engine/renderer.js`):**
+  - Snapshots the crisp rendered cloth into an offscreen bitmap (`wx.createOffscreenCanvas`) and GPU-blits it via `ctx.drawImage()` during active 2-finger focal-point pinch (`0.55×–4.0×`) and 1-finger pan (< 1.5 ms/frame), snapping immediately back to full-detail vector yarns 75 ms after fingers lift (with an `interactive: true` fast vector fallback).
+- **Print/Retina Ultra-HD PNG Export (`pages/studio/index.js`, `engine/renderer.js`, `engine/pinzi.js`):**
+  - Upgraded PNG export resolution by **4× pixel area**: Postcard **`2400×3000`**, Pinzi Draft **`2400×1920`**, Wallpaper **`1620×3510`**, Share Card **`2000×1600`** with `quality: 1` and `highQuality: true` forcing full cylindrical yarn shading, S-twist ply grooves, and warp beads.
+  - Removed the red watermark seal stamp from Postcard, Wallpaper, Share Card, Pinzi Draft, and SVG visual exports (centering the Share Card caption cleanly across the footer).
+- **Tests (`tests/run.js`):** Expanded to 52 automated checks covering panoramic 3.2:1 feather-gap recognition, fast interactive gesture rendering, and 2400×3000 HD export.
+
+---
+
+## [3.3.3] (2026-12-06)
+
+### Fixed — Vivid Two-Color Motif Recognition on Dark Cloth (e.g. Magenta & Green on Indigo/Black)
+- **Perceptual color distance & direct yarn-prototype classification (`engine/importer.js`):**
+  - Replaced luminance-weighted RGB distance (`0.30 / 0.59 / 0.11`), which heavily penalized magenta, crimson, and deep blue yarns against dark cloth and let 1D Otsu wipe out entire magenta figures, with perceptual redmean RGB distance (`((2+r̄)ΔR² + 4ΔG² + (3-r̄)ΔB²)/9`).
+  - Added same-hue yarn shade merging (`isSameYarnShade`) and a tighter ground-separation floor in `extractColorScheme()`, returning `detectedThreadRgbs` so dark cloth texture does not steal a 3rd yarn slot.
+  - Upgraded `rgbaToMotif()` to classify pixels directly against the extracted ground + yarn color prototypes (with slider-adjustable `cutoff` sensitivity) and assign each Pinzi brick cell by dominant yarn vote.
+- **Preserved saturated low-luma-contrast yarns in woven previews (`engine/palettes.js`):**
+  - Updated `selectFigureThreads()` to accept threads with either luminance contrast (`> 0.20`) or chromatic RGB contrast (`> 0.24`), preventing vivid magenta/crimson yarns on dark indigo cloth from being dropped in `Pinzi Woven` and Studio previews.
+- **Auto-matched detected yarn count (`pages/create/index.js`):**
+  - Automatically sets `numColors` (`1..3`) from `extractedScheme.detectedThreadRgbs.length` on photo ingest and passes `knownThreadRgbs` directly to `rgbaToMotif()`.
+- **Tests (`tests/run.js`):** Expanded to 50 automated checks including a regression test for a 2-color magenta & emerald green motif on dark indigo-navy cloth.
+
+---
+
+## [3.3.2] (2026-12-06)
+
+### Fixed — Real-Device Artisan Feedback (Touch Speed, Photo Recognition, Large Doodle Pad & Zero Dead Controls)
+- **Touchscreen responsiveness (eliminated multi-second lag on Android/iOS WeChat):**
+  - Stopped re-sending 25 KB+ of base64 motif PNG thumbnails in `setData` on unrelated taps (`pages/studio/index.js`); thumbnails and palette lists now sync lazily only when their sheet is open and cache key changes.
+  - Stopped running background `600×480` `wx.canvasToTempFilePath` PNG encoding 280 ms after every design tap; share cards now encode on Export open or after 2.2 s of idle with no sheet open.
+  - Removed slow GPU `ctx.shadowBlur` in `engine/renderer.js` (replaced with fast 2-layer alpha shadow rects) and streamlined full-cloth float stroke passes when `P < 3.4`.
+  - Split Pinzi Doodle touch updates into instant 1 ms `#doodlePadCanvas` painting on `touchmove` with throttled preview weaving on `touchend`.
+- **Accurate photo & motif recognition (`engine/importer.js`, `pages/create/`):**
+  - Replaced destructive center square cropping with aspect-ratio-preserving decoding (up to `180×180`, with white matte behind transparent PNGs).
+  - Replaced diluting cell averaging with perimeter-median background estimation, adaptive Otsu thresholding, automatic tight foreground bounding-box auto-trim (`autoTrim`), natural rectangular aspect ratio preservation (up to `41` stitches), and foreground-coverage cell sampling so thin dark-on-white drawings and woven cloth photos extract cleanly.
+  - Defaulted `mirrorX` to `false` on uploaded photos, drew the dashed detected motif box on `#srcPreviewCanvas`, and fixed the 90° sideways preview bug by passing `autoRotateLandscape: false`.
+- **Large, unrestricted Pinzi Doodle Pad & zero wasted blank space:**
+  - Upgraded the Pinzi Doodle Pad from fixed `13×13` to default `21×21` with presets (`15`, `21`, `31`, `41`, `51`) plus `− / +` sizing up to `61×61` (preserving existing drawing centered), a taller `680 rpx` canvas, and `1× / 2× / 3×` Zoom + `画笔 / 移动` pan controls.
+  - Added `trimMotifGrid()` to strip empty outer margins before weaving (preserving Pinzi row parity) and added `单幅居中大纹 (Hero)` vs `三连重复 (3-Slot Row)` cloth layout (`customLayout: 'hero'`) so custom doodles and uploaded motifs fill the cloth richly without blank borders.
+- **Zero dead controls & cleaner ethnic craft focus:**
+  - Removed the 3-way dialect craft selector (`踞腰织锦 / 美孚扎染 / 白沙润双面绣`) from `工艺` UI per artisan feedback (retaining `经纱扎染` as a visual middle-pane mode and keeping all Hainan heritage cloths, 21 documented figures, cultural provenance notes, heritage `crosses`/`stripes` fields, matte cotton threads, twined cords, and fringes intact).
+  - Made `heritage_indigo` respond directly to `上下花带` and `figureSequence`, and ensured every Band, Symmetry, Pane Seeds, and Divider button immediately updates the visible cloth.
+- **Tests (`tests/run.js`):** Expanded to 49 automated checks including a wide black-on-white motif recognition test, `51×51` doodle persistence + hero auto-trim test, and zero-dead-control verification.
+
+---
+
 ## [3.3.1] (2026-12-06)
 
 ### Fixed

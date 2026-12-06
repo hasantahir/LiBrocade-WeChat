@@ -1,6 +1,6 @@
-# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.3.1)
+# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.3.4)
 
-Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D port of `librocade` v3.1.3 featuring all three UNESCO Li textile techniques (**Backstrap Brocade `哈/杞/赛`**, **Meifu Warp Ikat `美孚扎染`**, **Baisha Run Double-Face Embroidery `白沙润黎双面绣`**), **Pinzi (`品字斜格`) loom skeleton & interactive Pinzi-vs-Skew comparison**, **Row-by-Row Weaver's Companion Draft**, **Visual Motif Thumbnails & Tap-on-Cloth Slot Picking**, **Elder/Artisan Care Mode (`大字关怀模式`)**, **Interruption-Safe On-Device Auto-Save**, **Bespoke 5:4 WeChat Chat Share Cards**, and **6-Format Serverless Export**.
+Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D port of `librocade` v3.1.3 featuring **authentic Hainan Li brocade heritage cloths & 21 documented figures**, **Pinzi (`品字斜格`) loom skeleton & interactive Pinzi-vs-Skew comparison**, **Row-by-Row Weaver's Companion Draft**, **Zoomable Pinzi Doodle Pad (up to 61×61 with auto-trim & hero fill)**, **Adaptive On-Device Photo/Motif Recognition**, **Visual Motif Thumbnails & Tap-on-Cloth Slot Picking**, **Elder/Artisan Care Mode (`大字关怀模式`)**, **Interruption-Safe On-Device Auto-Save**, **Bespoke 5:4 WeChat Chat Share Cards**, and **6-Format Serverless Export**.
 
 ## Open in WeChat Developer Tools (微信开发者工具)
 
@@ -28,7 +28,7 @@ See `CHANGELOG.md` for full version history from v2.0 through v3.2.3.
 
 - `node tests/run.js` runs the engine checks with plain Node (no packages needed).
 - `PRIVACY.md` lists what to declare in the privacy guide (用户隐私保护指引) before release.
-- Exports carry the maker's seal 哈桑 (`engine/seal.js`), a square 白文 seal in small seal script, as the program's attribution mark. Its two characters follow Chongxi Seal Script (崇羲篆體, © Academia Sinica); see `NOTICE`.
+- Visual exports (Postcard, Wallpaper, Share Card, Draft, SVG) are rendered clean with no watermark seal; text/data exports (`.wif`, `.json`, `.txt`, `.csv`, LaTeX, SVG `<desc>`) retain author attribution metadata.
 
 ## Related
 

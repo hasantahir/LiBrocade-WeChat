@@ -17,7 +17,7 @@
     </view>
   </view>
 
-  <!-- ==================== SUB-TAB A: 3-TAP PHOTO / FILE IMPORT ==================== -->
+  <!-- ==================== SUB-TAB A: PHOTO / MOTIF RECOGNITION ==================== -->
   <view wx:if="{{activeTab === 'upload'}}">
 
     <!-- Step 1: 1-Tap Capture Actions -->
@@ -65,7 +65,7 @@
       <text>{{zh ? '正在本机提取纹样、花带与配色...' : 'Extracting motif, border & colours locally...'}}</text>
     </view>
 
-    <!-- Photo Quality Alert Banner (when quality has warnings) -->
+    <!-- Photo Quality Alert Banner -->
     <view wx:if="{{qualityWarn}}" class="warn-card">
       <view class="row-between">
         <text class="warn-title">⚠️ {{zh ? '画质提醒' : 'Photo Quality Tip'}}</text>
@@ -78,9 +78,9 @@
     <view class="confirm-header-bar">
       <view>
         <view class="confirm-main-title">{{zh ? '自动提取结果（可点选微调）' : 'Extracted Elements (Tap to Adjust)'}}</view>
-        <view class="confirm-sub">{{zh ? '满意后点底部「织入黎锦」即可直接应用' : 'Review Motif, Border & Colours, then tap Weave below'}}</view>
+        <view class="confirm-sub">{{zh ? '已自动裁紧空白边并保持比例 · 满意后点底部织入' : 'Auto-trimmed to motif bounds · tap Weave below'}}</view>
       </view>
-      <view class="confirm-counter counter-done">✓ 3/3</view>
+      <view class="confirm-counter counter-done">{{extractedGridText}}</view>
     </view>
 
     <!-- ITEM 1: CENTRAL MOTIF -->
@@ -97,7 +97,7 @@
       <view class="preview-pair">
         <view class="preview-col">
           <canvas type="2d" id="srcPreviewCanvas" class="preview-canvas"></canvas>
-          <view class="preview-cap">{{zh ? '提取区域' : 'Photo Crop'}}</view>
+          <view class="preview-cap">{{zh ? '识别区域' : 'Detected Area'}}</view>
         </view>
         <view class="preview-col">
           <canvas type="2d" id="wovenPreviewCanvas" class="preview-canvas"></canvas>
@@ -109,15 +109,27 @@
         </view>
       </view>
 
-      <!-- Framing Mode Toggle -->
+      <!-- Framing Mode & Weave Layout -->
       <view wx:if="{{sourceKind === 'image'}}" class="row-between" style="margin-top: 14rpx;">
         <text class="ctrl-label" style="font-size:23rpx;">{{zh ? '画面类型' : 'Framing'}}</text>
         <view class="row">
+          <view class="pill sm-pill {{cropMode === 'motif' ? 'pill-active' : ''}}" data-crop="motif" catchtap="onSetCropMode" hover-class="box-press">
+            {{zh ? '单独纹样(自动裁紧)' : 'Single Motif'}}
+          </view>
           <view class="pill sm-pill {{cropMode === 'brocade' ? 'pill-active' : ''}}" data-crop="brocade" catchtap="onSetCropMode" hover-class="box-press">
             {{zh ? '整块黎锦(裁中区)' : 'Full Swatch'}}
           </view>
-          <view class="pill sm-pill {{cropMode === 'motif' ? 'pill-active' : ''}}" data-crop="motif" catchtap="onSetCropMode" hover-class="box-press">
-            {{zh ? '单独纹样(全图)' : 'Single Motif'}}
+        </view>
+      </view>
+
+      <view class="row-between" style="margin-top: 10rpx;">
+        <text class="ctrl-label" style="font-size:23rpx;">{{zh ? '织入排布' : 'Cloth Layout'}}</text>
+        <view class="row">
+          <view class="pill sm-pill {{weaveLayout === 'hero' ? 'pill-active' : ''}}" data-layout="hero" catchtap="onSetWeaveLayout" hover-class="box-press">
+            {{zh ? '单幅大纹(满幅)' : 'Single Hero'}}
+          </view>
+          <view class="pill sm-pill {{weaveLayout === 'repeat' ? 'pill-active' : ''}}" data-layout="repeat" catchtap="onSetWeaveLayout" hover-class="box-press">
+            {{zh ? '三连重复' : '3-Slot Row'}}
           </view>
         </view>
       </view>
@@ -131,9 +143,10 @@
         <view class="ctrl-row" wx:if="{{sourceKind === 'image'}}">
           <text class="ctrl-label">{{zh ? '精细度' : 'Detail'}}</text>
           <view class="row">
-            <view class="pill sm-pill {{gridSize === 13 ? 'pill-active' : ''}}" data-val="13" catchtap="onSetGridSize">13×13</view>
-            <view class="pill sm-pill {{gridSize === 17 ? 'pill-active' : ''}}" data-val="17" catchtap="onSetGridSize">17×17</view>
-            <view class="pill sm-pill {{gridSize === 21 ? 'pill-active' : ''}}" data-val="21" catchtap="onSetGridSize">21×21</view>
+            <view class="pill sm-pill {{gridSize === 19 ? 'pill-active' : ''}}" data-val="19" catchtap="onSetGridSize">19行</view>
+            <view class="pill sm-pill {{gridSize === 29 ? 'pill-active' : ''}}" data-val="29" catchtap="onSetGridSize">29行</view>
+            <view class="pill sm-pill {{gridSize === 39 ? 'pill-active' : ''}}" data-val="39" catchtap="onSetGridSize">39行</view>
+            <view class="pill sm-pill {{gridSize === 51 ? 'pill-active' : ''}}" data-val="51" catchtap="onSetGridSize">51行</view>
           </view>
         </view>
 
@@ -148,17 +161,20 @@
 
         <view class="slider-block" wx:if="{{sourceKind === 'image'}}">
           <view class="row-between">
-            <text class="ctrl-label">{{zh ? '抠背景阈值' : 'Background Cutoff'}}</text>
+            <text class="ctrl-label">{{zh ? '识别灵敏度（低=细节更多）' : 'Sensitivity (Lower = More Detail)'}}</text>
             <text class="muted">{{cutoffPct}}%</text>
           </view>
           <slider
-            min="10" max="80" value="{{cutoffPct}}"
+            min="10" max="75" value="{{cutoffPct}}"
             activeColor="#B7473A" backgroundColor="#E6DCCB" block-size="20"
             bindchanging="onCutoffChanging" bindchange="onCutoffChange"
           />
         </view>
 
         <view class="chip-wrap" style="margin-top:6rpx;">
+          <view wx:if="{{sourceKind === 'image'}}" class="pill sm-pill {{autoTrim ? 'pill-active' : ''}}" data-key="autoTrim" catchtap="onToggleImportOpt">
+            ✂️ {{zh ? '自动裁紧' : 'Auto Trim'}}
+          </view>
           <view wx:if="{{sourceKind === 'image'}}" class="pill sm-pill {{autoBg ? 'pill-active' : ''}}" data-key="autoBg" catchtap="onToggleImportOpt">
             {{zh ? '自动去底' : 'Auto BG'}}
           </view>
@@ -166,13 +182,13 @@
             {{zh ? '反色' : 'Invert'}}
           </view>
           <view class="pill sm-pill {{despeckle ? 'pill-active' : ''}}" data-key="despeckle" catchtap="onToggleImportOpt">
-            🧹 {{zh ? '智能降噪' : 'Despeckle'}}
+            🧹 {{zh ? '降噪' : 'Despeckle'}}
           </view>
           <view class="pill sm-pill {{mirrorX ? 'pill-active' : ''}}" data-key="mirrorX" catchtap="onToggleImportOpt">
             🪞 {{zh ? '左右对称' : 'Mirror'}}
           </view>
           <view class="pill sm-pill" catchtap="onSendToDoodle">
-            ✏️ {{zh ? '手绘修针' : 'Edit Bricks'}}
+            ✏️ {{zh ? '送去画板精修' : 'Edit in Doodle'}}
           </view>
         </view>
       </view>
@@ -267,11 +283,11 @@
     <view class="sticky-cta-spacer"></view>
   </view>
 
-  <!-- ==================== SUB-TAB B: INTERRUPTION-SAFE PINZI DOODLE PAD ==================== -->
+  <!-- ==================== SUB-TAB B: LARGE FLEXIBLE PINZI DOODLE PAD ==================== -->
   <view wx:if="{{activeTab === 'doodle'}}">
     <view class="card">
-      <view class="row-between" style="margin-bottom:12rpx;">
-        <text class="section-title" style="margin-bottom:0;">{{doodlePinzi ? (zh ? '品字斜格画板 (13×13)' : 'Pinzi Brick Pad (13×13)') : (zh ? '方格设计画板 (13×13)' : 'Square Pad (13×13)')}}</text>
+      <view class="row-between" style="margin-bottom:10rpx;">
+        <text class="section-title" style="margin-bottom:0;">{{doodlePinzi ? (zh ? '品字斜格画板' : 'Pinzi Brick Pad') : (zh ? '方格画板' : 'Square Pad')}} ({{doodleSize}}×{{doodleSize}})</text>
         <view class="row">
           <view class="pill sm-pill {{doodlePinzi ? 'pill-active' : ''}}" catchtap="onToggleDoodlePinzi" hover-class="box-press">
             {{doodlePinzi ? (zh ? '品字格' : 'Pinzi') : (zh ? '方格' : 'Square')}}
@@ -282,7 +298,25 @@
         </view>
       </view>
 
-      <view class="row-between" style="margin-bottom:16rpx;">
+      <!-- Flexible Grid Size Bar (15..61+ any size, preserves existing drawing!) -->
+      <view class="row-between doodle-size-bar">
+        <scroll-view scroll-x class="size-preset-scroll">
+          <view class="cat-row-inline">
+            <view class="pill xs-pill {{doodleSize === 15 ? 'pill-active' : ''}}" data-size="15" catchtap="onSetDoodleSize" hover-class="box-press">15×15</view>
+            <view class="pill xs-pill {{doodleSize === 21 ? 'pill-active' : ''}}" data-size="21" catchtap="onSetDoodleSize" hover-class="box-press">21×21</view>
+            <view class="pill xs-pill {{doodleSize === 31 ? 'pill-active' : ''}}" data-size="31" catchtap="onSetDoodleSize" hover-class="box-press">31×31</view>
+            <view class="pill xs-pill {{doodleSize === 41 ? 'pill-active' : ''}}" data-size="41" catchtap="onSetDoodleSize" hover-class="box-press">41×41</view>
+            <view class="pill xs-pill {{doodleSize === 51 ? 'pill-active' : ''}}" data-size="51" catchtap="onSetDoodleSize" hover-class="box-press">51×51</view>
+          </view>
+        </scroll-view>
+        <view class="row size-stepper">
+          <view class="step-mini-btn" data-delta="-4" catchtap="onStepDoodleSize" hover-class="box-press">−</view>
+          <view class="step-mini-btn" data-delta="4" catchtap="onStepDoodleSize" hover-class="box-press">+</view>
+        </view>
+      </view>
+
+      <!-- Brush Palette + Zoom/Pan + Undo/Clear -->
+      <view class="row-between" style="margin-bottom:14rpx;">
         <view class="row">
           <view class="brush-dot {{doodleBrush === 1 ? 'brush-active' : ''}}" style="background:{{brushColors[1]}};" data-brush="1" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 2 ? 'brush-active' : ''}}" style="background:{{brushColors[2]}};" data-brush="2" catchtap="onPickBrush"></view>
@@ -290,8 +324,10 @@
           <view class="brush-dot brush-erase {{doodleBrush === 0 ? 'brush-active' : ''}}" data-brush="0" catchtap="onPickBrush">✕</view>
         </view>
         <view class="row" style="gap: 8rpx;">
-          <view wx:if="{{canUndoDoodle}}" class="pill sm-pill" catchtap="onUndoDoodle" hover-class="box-press">↩ {{zh ? '撤销' : 'Undo'}}</view>
-          <view class="pill sm-pill" catchtap="onClearDoodle" hover-class="box-press">{{zh ? '清空' : 'Clear'}}</view>
+          <view class="pill xs-pill {{doodleZoom > 1 ? 'pill-active' : ''}}" catchtap="onCycleDoodleZoom" hover-class="box-press">🔍 {{doodleZoom}}×</view>
+          <view wx:if="{{doodleZoom > 1}}" class="pill xs-pill {{doodlePanMode ? 'pill-active' : ''}}" catchtap="onToggleDoodlePan" hover-class="box-press">{{doodlePanMode ? (zh ? '🖐 移动' : '🖐 Pan') : (zh ? '✏️ 画笔' : '✏️ Draw')}}</view>
+          <view wx:if="{{canUndoDoodle}}" class="pill xs-pill" catchtap="onUndoDoodle" hover-class="box-press">↩</view>
+          <view class="pill xs-pill" catchtap="onClearDoodle" hover-class="box-press">{{zh ? '清空' : 'Clear'}}</view>
         </view>
       </view>
 
@@ -299,24 +335,29 @@
         type="2d"
         id="doodlePadCanvas"
         class="doodle-canvas"
+        disable-scroll="true"
         bindtouchstart="onDoodleTouchStart"
         bindtouchmove="onDoodleTouch"
         bindtouchend="onDoodleTouchEnd"
       ></canvas>
 
-      <view class="row-between" style="margin-top:12rpx;">
-        <view class="sample-row">
-          <view class="pill sm-pill" data-tpl="coconut" catchtap="onLoadDoodleTemplate" hover-class="box-press">🌴 {{zh ? '椰树' : 'Palm'}}</view>
-          <view class="pill sm-pill" data-tpl="kapok" catchtap="onLoadDoodleTemplate" hover-class="box-press">🌺 {{zh ? '木棉花' : 'Kapok'}}</view>
-          <view class="pill sm-pill" data-tpl="fish" catchtap="onLoadDoodleTemplate" hover-class="box-press">🐟 {{zh ? '双鱼' : 'Fish'}}</view>
-          <view class="pill sm-pill" data-tpl="heart" catchtap="onLoadDoodleTemplate" hover-class="box-press">❤️ {{zh ? '爱心' : 'Heart'}}</view>
-        </view>
+      <view class="sample-row" style="margin-top:14rpx;">
+        <view class="pill sm-pill" data-tpl="coconut" catchtap="onLoadDoodleTemplate" hover-class="box-press">🌴 {{zh ? '椰树' : 'Palm'}}</view>
+        <view class="pill sm-pill" data-tpl="kapok" catchtap="onLoadDoodleTemplate" hover-class="box-press">🌺 {{zh ? '木棉花' : 'Kapok'}}</view>
+        <view class="pill sm-pill" data-tpl="fish" catchtap="onLoadDoodleTemplate" hover-class="box-press">🐟 {{zh ? '双鱼' : 'Fish'}}</view>
+        <view class="pill sm-pill" data-tpl="heart" catchtap="onLoadDoodleTemplate" hover-class="box-press">❤️ {{zh ? '爱心' : 'Heart'}}</view>
       </view>
-      <view class="draft-auto-note">{{zh ? '✓ 画稿自动保存在本机，切回微信聊天也不丢针' : '✓ Draft auto-saved locally — safe when switching to chats'}}</view>
+      <view class="draft-auto-note">{{zh ? '✓ 支持大尺寸放大精绘 · 织入时自动裁去多余留白 · 切回聊天不丢稿' : '✓ Zoom to paint fine bricks · auto-trims blank margins when woven'}}</view>
     </view>
 
     <view class="card">
-      <view class="section-title">{{zh ? '自动转译为品字斜格实织' : 'Live Pinzi Translation'}}</view>
+      <view class="row-between" style="margin-bottom: 12rpx;">
+        <text class="section-title" style="margin-bottom:0;">{{zh ? '实时品字实织（自动裁白）' : 'Live Pinzi Preview (Auto-Trimmed)'}}</text>
+        <view class="row">
+          <view class="pill xs-pill {{weaveLayout === 'hero' ? 'pill-active' : ''}}" data-layout="hero" catchtap="onSetWeaveLayout">{{zh ? '单幅大纹' : 'Hero'}}</view>
+          <view class="pill xs-pill {{weaveLayout === 'repeat' ? 'pill-active' : ''}}" data-layout="repeat" catchtap="onSetWeaveLayout">{{zh ? '三连列' : '3-Row'}}</view>
+        </view>
+      </view>
       <view class="preview-pair">
         <view class="preview-col-2">
           <canvas type="2d" id="doodleWovenCanvas" class="preview-canvas"></canvas>
@@ -328,13 +369,13 @@
         </view>
       </view>
       <view class="btn-primary" style="margin-top:20rpx; width:100%;" catchtap="onWeaveDoodleIntoCloth" hover-class="btn-press">
-        {{zh ? '✨ 把手绘纹样织进黎锦' : '✨ Weave Doodle into Cloth'}}
+        {{zh ? '✨ 把手绘纹样织进黎锦（无多余留白）' : '✨ Weave Doodle into Cloth (Auto-Fit)'}}
       </view>
     </view>
   </view>
 </view>
 
-<!-- Sticky 1-Tap Bottom Bar for Upload Tab (keeps primary action always within thumb reach) -->
+<!-- Sticky 1-Tap Bottom Bar for Upload Tab -->
 <view wx:if="{{activeTab === 'upload'}}" class="glass sticky-cta-bar">
   <view class="btn-secondary flex-1" style="margin-right:14rpx;" data-source="camera" catchtap="onQuickRetake" hover-class="btn-press">
     🔄 {{zh ? '重拍 / 换图' : 'Retake'}}
@@ -354,8 +395,8 @@
 
     <view class="guide-step-box">
       <view class="guide-step-title">{{zh ? '怎样拍效果最好？' : '1. What Makes a Good Photo'}}</view>
-      <view class="guide-step-line">{{zh ? '① 平铺正面直拍，光线均匀无反光。' : '• Lay fabric flat and shoot straight-on under even light.'}}</view>
-      <view class="guide-step-line">{{zh ? '② 完整织锦请尽量收入上下花带，系统将自动识别纹样、花带与配色。' : '• Include top/bottom border bands so all 3 elements extract cleanly.'}}</view>
+      <view class="guide-step-line">{{zh ? '① 平铺正面直拍，光线均匀无反光，支持白底纹样稿或实物黎锦照片。' : '• Shoot flat under even light — works with both white-background sketches and woven cloth photos.'}}</view>
+      <view class="guide-step-line">{{zh ? '② 系统会自动裁紧多余白边并保持纹样比例，直接还原到品字斜格。' : '• Blank margins are auto-trimmed while keeping true aspect ratio on the Pinzi grid.'}}</view>
     </view>
 
     <view class="guide-step-box">
@@ -372,6 +413,6 @@
   </view>
 </view>
 
-<!-- Reliable Hidden DOM Canvas 2D for decoding camera/album photos on iOS & Android -->
+<!-- Reliable Hidden DOM Canvas 2D for aspect-preserving photo decoding on iOS & Android -->
 <canvas type="2d" id="photoDecodeCanvas" class="hidden-decode-canvas"></canvas>
 </view>

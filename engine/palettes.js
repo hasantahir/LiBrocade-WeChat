@@ -285,7 +285,14 @@ function rgbCss(c) {
 
 function selectFigureThreads(paneGround, threads) {
   const cg = lum(paneGround);
-  const vis = threads.filter((t) => Math.abs(lum(t) - cg) > 0.22);
+  const vis = threads.filter((t) => {
+    const lumDiff = Math.abs(lum(t) - cg);
+    const dr = t[0] - paneGround[0];
+    const dg = t[1] - paneGround[1];
+    const db = t[2] - paneGround[2];
+    const rgbDiff = Math.sqrt((dr * dr + dg * dg + db * db) / 3);
+    return lumDiff > 0.20 || rgbDiff > 0.24;
+  });
   return vis.length >= 2 ? vis : threads;
 }
 

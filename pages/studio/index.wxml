@@ -53,7 +53,7 @@
     </view>
   </view>
 
-  <!-- Live Format, Technique, Thread Gauge Pill -->
+  <!-- Live Format, Centre Mode & Thread Gauge Pill -->
   <view
     wx:if="{{!activeSheet}}"
     class="glass gauge-badge"
@@ -62,7 +62,7 @@
     catchtap="onOpenSheet"
     hover-class="pill-press"
   >
-    <text>{{formatLabel}} · {{techniqueLabel}} · {{threadSizeText}}</text>
+    <text>{{formatLabel}} · {{centreLabel}} · {{threadSizeText}}</text>
   </view>
 
   <!-- Bottom-Left Quick Create (1-Tap Pinzi Doodle & Photo) + 1-Tap WeChat Share -->
@@ -362,32 +362,19 @@
         </view>
       </scroll-view>
 
-      <!-- 4. CRAFT SHEET (Task-Isolated 2-Tab Control: Format & Dialect | Loom & Care Mode) -->
+      <!-- 4. CRAFT SHEET (Task-Isolated 2-Tab Control: Format & Gauge | Loom, Bands & Care) -->
       <view wx:if="{{activeSheet === 'craft'}}" class="sheet-body-flex">
         <view class="seg-bar">
           <view class="seg-item {{craftTab === 'format' ? 'seg-item-active' : ''}}" data-tab="format" catchtap="onSwitchCraftTab">
-            {{zh ? '流派、形制与纱线' : 'Craft, Format & Gauge'}}
+            {{zh ? '幅面与纱线' : 'Format & Gauge'}}
           </view>
           <view class="seg-item {{craftTab === 'loom' ? 'seg-item-active' : ''}}" data-tab="loom" catchtap="onSwitchCraftTab">
-            {{zh ? '织机、花带与关怀' : 'Loom, Bands & Care'}}
+            {{zh ? '花带、对称与关怀' : 'Bands, Loom & Care'}}
           </view>
         </view>
 
-        <!-- Craft Tab 1: 3 UNESCO Techniques (5 Dialects) + Formats + Thread Size -->
+        <!-- Craft Tab 1: Heritage Formats + Custom Formats + Thread Size -->
         <scroll-view wx:if="{{craftTab === 'format'}}" scroll-y class="sheet-body-tabbed">
-          <view class="sub-label">{{zh ? '黎族五大方言工艺流派（非遗三法）' : 'Li Dialect Craft Techniques (UNESCO)'}}</view>
-          <view class="row-between" style="margin-bottom: 14rpx;">
-            <view class="gauge-pill {{design.technique === 'brocade' ? 'gauge-pill-active' : ''}}" data-tech="brocade" catchtap="onSelectTechnique" hover-class="pill-press">
-              {{zh ? '踞腰织锦·哈杞赛' : 'Backstrap'}}
-            </view>
-            <view class="gauge-pill {{design.technique === 'ikat' ? 'gauge-pill-active' : ''}}" data-tech="ikat" catchtap="onSelectTechnique" hover-class="pill-press">
-              {{zh ? '经纱扎染·美孚' : 'Meifu Ikat'}}
-            </view>
-            <view class="gauge-pill {{design.technique === 'embroidery' ? 'gauge-pill-active' : ''}}" data-tech="embroidery" catchtap="onSelectTechnique" hover-class="pill-press">
-              {{zh ? '双面绣·白沙润' : 'Run Embroider'}}
-            </view>
-          </view>
-
           <view class="sub-label">{{zh ? '海南传统织锦形制（传世实物）' : 'Authentic Hainan Heritage Formats'}}</view>
           <view class="row-between" style="margin-bottom: 12rpx;">
             <view class="gauge-pill {{design.format === 'heritage_indigo' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_indigo" catchtap="onSelectFormat" hover-class="pill-press">
@@ -467,7 +454,7 @@
 
           <view class="sub-label">{{zh ? '织造工艺与关怀显示' : 'Loom Controls & Accessibility'}}</view>
           <view class="chip-wrap" style="margin-bottom: 14rpx;">
-            <view class="chip {{design.lattice === 'pinzi' && design.technique !== 'embroidery' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="lattice" catchtap="onToggleOption" hover-class="pill-press">
+            <view class="chip {{design.lattice === 'pinzi' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="lattice" catchtap="onToggleOption" hover-class="pill-press">
               {{zh ? '品字斜格' : 'Pinzi Lattice'}}
             </view>
             <view class="chip {{design.symmetryLR ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryLR" catchtap="onToggleOption" hover-class="pill-press">

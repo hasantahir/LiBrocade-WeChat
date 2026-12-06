@@ -227,11 +227,12 @@ function recordingCtx() {
   run('cloth', () => renderer.renderCloth(recordingCtx(), w, 390, 760, { zoomLevel: 'full' }));
   run('cloth macro', () => renderer.renderCloth(recordingCtx(), w, 390, 760, { zoomLevel: 'macro' }));
   check('postcard, wallpaper, chart and cloth render without errors', errs.length === 0, errs.join('; '));
-  const sealStrokes = ctxP.calls.filter(([k]) => k === 'lineTo').length;
   const latinText = ctxP.calls.filter(([k, a]) => k === 'fillText' && /ABBAS|H T/.test(String(a[0]))).length;
-  check('postcard carries the 哈桑 seal, not the old Latin chop', sealStrokes > 20 && latinText === 0);
+  const sealRedFills = ctxP.calls.filter(([k, a]) => k === 'fill' && a && a[0] === 'nonzero').length;
+  check('postcard exports cleanly with no watermark seal or Latin chop', sealRedFills === 0 && latinText === 0);
   const svg = pinzi.generateSvg(w);
-  check('SVG export carries the seal and the attribution', svg.indexOf('<title>哈桑</title>') > 0 && svg.indexOf('Hasan T Abbas') > 0);
+  check('SVG export carries clean cloth geometry and author attribution without watermark seal',
+    svg.indexOf('<title>哈桑</title>') < 0 && svg.indexOf('Hasan T Abbas') > 0);
   check('WIF export names the authors', /Author=.*Hasan T Abbas/.test(pinzi.generateWif(w)));
   check('JSON, chart and LaTeX exports carry the attribution',
     JSON.parse(pinzi.generateJson(w)).seal === '哈桑' &&
@@ -352,9 +353,9 @@ function recordingCtx() {
       cardErrs.push(`${bg}: ${e.message}`);
     }
   }
-  const cardSealStrokes = cardCtx.calls.filter(([k]) => k === 'lineTo').length;
-  check('5:4 WeChat share card renders cleanly with 哈桑 seal across all backdrops',
-    cardErrs.length === 0 && cardSealStrokes > 20, cardErrs.join('; '));
+  const cardSealFills = cardCtx.calls.filter(([k, a]) => k === 'fill' && a && a[0] === 'nonzero').length;
+  check('5:4 WeChat share card renders cleanly without watermark seal across all backdrops',
+    cardErrs.length === 0 && cardSealFills === 0, cardErrs.join('; '));
 
   // 6i. Zero-typing presets & non-blocking UI verification
   check('zero-typing blessing & subtitle presets include art-only and dynamic date',
@@ -468,6 +469,255 @@ function recordingCtx() {
   global.wx.getAppBaseInfo = () => ({ language: 'zh_CN', fontSizeScaleFactor: 1.0 });
   check('Care Mode auto-detects WeChat fontSizeScaleFactor and persists manual toggle',
     autoCare === true && reloadedCare && reloadedCare.careMode === careAfter);
+
+  setDesign({});
+}
+
+// ---------------------------------------------------------------- 8. Real-user feedback fixes (recognition, large doodle, responsiveness, zero dead controls)
+{
+  const fs = require('fs');
+  const importer = require(path.join(ROOT, 'engine/importer.js'));
+  const storageMod = require(path.join(ROOT, 'engine/storage.js'));
+
+  // 8a. Screenshot 1 scenario: wide black-on-white 2-figure motif with huge top/bottom white margins
+  const W = 180, H = 120;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < W * H; i++) {
+    rgba[i * 4] = 252; rgba[i * 4 + 1] = 252; rgba[i * 4 + 2] = 252; rgba[i * 4 + 3] = 255;
+  }
+  const fillDark = (x0, y0, x1, y1) => {
+    for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) {
+      for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) {
+        const p = (y * W + x) * 4;
+        rgba[p] = 18; rgba[p + 1] = 18; rgba[p + 2] = 20;
+      }
+    }
+  };
+  // Two dark human figures in the middle 28% band (y = 44..76), huge white margins above & below!
+  for (const fx of [28, 152]) {
+    fillDark(fx - 6, 46, fx + 6, 54);   // head
+    fillDark(fx - 12, 55, fx + 12, 59); // arms
+    fillDark(fx - 7, 55, fx + 7, 68);   // torso
+    fillDark(fx - 9, 68, fx - 3, 76);   // left leg
+    fillDark(fx + 3, 68, fx + 9, 76);   // right leg
+  }
+  // Thin strokes in the middle between the two figures
+  fillDark(66, 56, 114, 62);
+
+  const rec = importer.rgbaToMotif(rgba, W, H, {
+    gridSize: 29,
+    lattice: 'pinzi',
+    numColors: 1,
+    cutoff: 0.32,
+    autoTrim: true,
+    preserveAspect: true,
+    mirrorX: false,
+    despeckle: false
+  });
+  let leftBricks = 0, rightBricks = 0;
+  for (let r = 0; r < rec.h; r++) {
+    for (let c = 0; c < rec.w; c++) {
+      if (rec.rows[r][c] > 0) {
+        if (c < rec.w * 0.35) leftBricks++;
+        else if (c > rec.w * 0.65) rightBricks++;
+      }
+    }
+  }
+  check('wide black-on-white motif with large margins auto-trims and recognizes both sides cleanly',
+    rec.w > rec.h && rec.trimRect.y0 >= 38 && rec.trimRect.y1 <= 84 &&
+    leftBricks >= 15 && rightBricks >= 15,
+    `${rec.w}x${rec.h}, L=${leftBricks} R=${rightBricks}`);
+
+  // 8b. Large 51x51 doodle persistence + blank-margin auto-trim + hero layout
+  const N51 = 51;
+  const bigRows = Array.from({ length: N51 }, () => new Uint8Array(N51));
+  for (let r = 18; r <= 32; r++) {
+    for (let c = 20; c <= 30; c++) bigRows[r][c] = ((r + c) & 1) ? 1 : 2;
+  }
+  const bigSaved = storageMod.saveDoodleDraft({ size: N51, pinzi: true, mirror: true, brush: 1, activeTab: 'doodle', rows: bigRows });
+  const bigLoaded = storageMod.loadDoodleDraft();
+  const trimmed = importer.trimMotifGrid({ w: N51, h: N51, rows: bigRows, nativePinzi: true }, 0);
+  app.globalData.customMotif = trimmed;
+  setDesign({ format: 'panel', centreMode: 'figures', customLayout: 'hero', figure: 'custom', figureSequence: ['custom', 'custom', 'custom'] });
+  const wHero = app.buildCurrentWoven();
+  app.globalData.customMotif = null;
+  check('51x51 doodle persists, trims blank margins, and weaves as full-pane hero motif',
+    bigSaved && bigLoaded && bigLoaded.size === 51 && bigLoaded.rows[20][22] === bigRows[20][22] &&
+    trimmed.w <= 14 && trimmed.h <= 16 && wHero.panel.figureCells.length === 1);
+
+  // 8c. Zero dead controls on heritage_indigo (band & motif edits visibly change the cloth)
+  setDesign({ format: 'heritage_indigo', band: 'zigzag', figureSequence: ['bird', 'deer', 'bird'] });
+  const hBase = app.buildCurrentWoven();
+  setDesign({ format: 'heritage_indigo', band: 'flowers', figureSequence: ['bird', 'deer', 'bird'] });
+  const hBand = app.buildCurrentWoven();
+  setDesign({ format: 'heritage_indigo', band: 'zigzag', figureSequence: ['bird', 'frog', 'bird'] });
+  const hFig = app.buildCurrentWoven();
+  let bandDiff = 0, figDiff = 0;
+  for (let i = 0; i < hBase.panel.grid.length; i++) {
+    if (hBase.panel.grid[i] !== hBand.panel.grid[i]) bandDiff++;
+    if (hBase.panel.grid[i] !== hFig.panel.grid[i]) figDiff++;
+  }
+  check('border band and motif changes visibly update heritage_indigo cloth',
+    bandDiff > 100 && figDiff > 20, `bandDiff=${bandDiff}, figDiff=${figDiff}`);
+
+  // 8d. Responsiveness check: renderer avoids slow ctx.shadowBlur on live canvas
+  const rendererSrc = fs.readFileSync(path.join(ROOT, 'engine/renderer.js'), 'utf8');
+  check('live canvas renderer avoids slow shadowBlur stalls', rendererSrc.indexOf('ctx.shadowBlur') < 0);
+
+  // 8e. Two-color vivid magenta + emerald green motif on dark navy-indigo cloth
+  {
+    const CW = 180, CH = 124;
+    const clothRgba = new Uint8ClampedArray(CW * CH * 4);
+    for (let y = 0; y < CH; y++) {
+      for (let x = 0; x < CW; x++) {
+        const p = (y * CW + x) * 4;
+        // Dark indigo-navy woven ground with subtle warp-rib texture
+        const rib = (x & 1) ? 8 : -4;
+        clothRgba[p] = 36 + rib;
+        clothRgba[p + 1] = 26 + rib;
+        clothRgba[p + 2] = 52 + rib;
+        clothRgba[p + 3] = 255;
+      }
+    }
+    const paintRect = (x0, y0, x1, y1, r, g, b) => {
+      for (let y = Math.max(0, y0); y < Math.min(CH, y1); y++) {
+        for (let x = Math.max(0, x0); x < Math.min(CW, x1); x++) {
+          const p = (y * CW + x) * 4;
+          const shade = ((x + y) & 1) ? 6 : -6;
+          clothRgba[p] = Math.max(0, Math.min(255, r + shade));
+          clothRgba[p + 1] = Math.max(0, Math.min(255, g + shade));
+          clothRgba[p + 2] = Math.max(0, Math.min(255, b + shade));
+        }
+      }
+    };
+    // Left & right confronting vivid magenta birds (#B81E7C) + top magenta diamond
+    paintRect(14, 18, 66, 94, 184, 30, 124);
+    paintRect(114, 18, 166, 94, 184, 30, 124);
+    paintRect(76, 8, 104, 34, 198, 34, 134);
+    // Central emerald green tree (#449062)
+    paintRect(84, 42, 96, 114, 68, 144, 98);
+    paintRect(70, 56, 110, 64, 68, 144, 98);
+    paintRect(72, 76, 108, 84, 68, 144, 98);
+    paintRect(68, 98, 112, 116, 68, 144, 98);
+
+    const scheme = importer.extractColorScheme(clothRgba, CW, CH);
+    const figThreads = palettes.selectFigureThreads(
+      palettes.hexToRgb(scheme.paneGround),
+      scheme.threads.map((h) => palettes.hexToRgb(h))
+    );
+    const motif = importer.rgbaToMotif(clothRgba, CW, CH, {
+      gridSize: 29,
+      lattice: 'pinzi',
+      numColors: scheme.detectedThreadRgbs.length,
+      cutoff: 0.34,
+      autoTrim: true,
+      preserveAspect: true,
+      mirrorX: false,
+      despeckle: false,
+      knownGroundRgb: scheme.groundRgb,
+      knownThreadRgbs: scheme.detectedThreadRgbs
+    });
+    let y1 = 0, y2 = 0, y3 = 0;
+    for (let r = 0; r < motif.h; r++) {
+      for (let c = 0; c < motif.w; c++) {
+        const v = motif.rows[r][c];
+        if (v === 1) y1++;
+        else if (v === 2) y2++;
+        else if (v === 3) y3++;
+      }
+    }
+    const stats = motif.stats;
+    const magRgb = palettes.hexToRgb(scheme.threads[0]);
+    const magKept = figThreads.length >= 2 &&
+      Math.abs(figThreads[0][0] - magRgb[0]) < 1e-4 &&
+      Math.abs(figThreads[0][1] - magRgb[1]) < 1e-4 &&
+      Math.abs(figThreads[0][2] - magRgb[2]) < 1e-4;
+    check('2-color magenta & green motif on dark cloth extracts both yarns cleanly without vanishing',
+      scheme.detectedThreadRgbs.length === 2 && magKept && y1 >= 100 && y2 >= 25 && y3 === 0 && stats.level === 'good',
+      `yarns=${scheme.detectedThreadRgbs.length}, y1=${y1}, y2=${y2}, y3=${y3}, level=${stats.level}`);
+  }
+
+  // 8f. Wide panoramic 3.2:1 brocade frieze (cream striped wings + terracotta mountain on textured indigo)
+  {
+    const FW = 320, FH = 100;
+    const frieze = new Uint8ClampedArray(FW * FH * 4);
+    for (let y = 0; y < FH; y++) {
+      for (let x = 0; x < FW; x++) {
+        const p = (y * FW + x) * 4;
+        // Dark indigo ground with sunlit lighter-blue warp ribs (must NOT steal a yarn slot!)
+        const sunlit = (x % 4 === 0) ? 1 : 0;
+        frieze[p] = sunlit ? 78 : 26;
+        frieze[p + 1] = sunlit ? 104 : 52;
+        frieze[p + 2] = sunlit ? 136 : 82;
+        frieze[p + 3] = 255;
+      }
+    }
+    const dot = (x, y, r, g, b) => {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && xx < FW && yy >= 0 && yy < FH) {
+            const p = (yy * FW + xx) * 4;
+            frieze[p] = r; frieze[p + 1] = g; frieze[p + 2] = b;
+          }
+        }
+      }
+    };
+    // Left & right confronting cream birds with 5 separated diagonal wing feathers
+    for (const side of [0, 1]) {
+      for (let f = 0; f < 5; f++) {
+        for (let t = 0; t < 44; t++) {
+          const bx = side === 0 ? (24 + f * 12 + Math.round(t * 0.7)) : (FW - 1 - (24 + f * 12 + Math.round(t * 0.7)));
+          const by = 14 + t;
+          dot(bx, by, 218, 204, 180);
+        }
+      }
+    }
+    // Central terracotta stepped triangle (#C47458)
+    for (let y = 18; y < 86; y++) {
+      const half = Math.round(((y - 18) / 68) * 44);
+      for (const sx of [160 - half, 160 + half]) dot(sx, y, 196, 116, 88);
+      if (y > 38) {
+        const inner = Math.round(((y - 38) / 48) * 24);
+        for (const sx of [160 - inner, 160 + inner]) dot(sx, y, 196, 116, 88);
+      }
+    }
+
+    const sc = importer.extractColorScheme(frieze, FW, FH);
+    const fm = importer.rgbaToMotif(frieze, FW, FH, {
+      gridSize: 29, lattice: 'pinzi', numColors: sc.detectedThreadRgbs.length,
+      cutoff: 0.32, autoTrim: true, preserveAspect: true, mirrorX: false, despeckle: false,
+      knownGroundRgb: sc.groundRgb, knownThreadRgbs: sc.detectedThreadRgbs
+    });
+    // Check feather separation: horizontal transitions across left wing rows (not a single solid blob!)
+    let transitions = 0;
+    for (let r = Math.floor(fm.h * 0.3); r < Math.floor(fm.h * 0.75); r++) {
+      for (let c = 1; c < Math.floor(fm.w * 0.36); c++) {
+        if ((fm.rows[r][c] > 0) !== (fm.rows[r][c - 1] > 0)) transitions++;
+      }
+    }
+    check('panoramic 3.2:1 frieze preserves high Pinzi resolution, open feather gaps & rejects blue cloth sheen',
+      sc.detectedThreadRgbs.length === 2 && fm.w >= 75 && fm.h >= 21 && transitions >= 40,
+      `yarns=${sc.detectedThreadRgbs.length}, grid=${fm.w}x${fm.h}, transitions=${transitions}`);
+  }
+
+  // 8g. Fast interactive gesture rendering & Print-HD PNG export (2400x3000)
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wTest = app.buildCurrentWoven();
+    const fastCtx = recordingCtx();
+    const hqCtx = recordingCtx();
+    const layoutInfo = renderer.renderCloth(fastCtx, wTest, 390, 760, { mode: 'face', zoomLevel: 'full', interactive: true });
+    renderer.renderPostcard(hqCtx, wTest, 2400, 3000, 'Peace & Joy', 'Li Studio', 'charcoal', '#164A6C', { highQuality: true });
+    const studioSrc = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    check('interactive gesture fast-path & 2400x3000 HD PNG export render cleanly',
+      typeof layoutInfo.baseCenterY === 'number' &&
+      hqCtx.calls.length > fastCtx.calls.length &&
+      studioSrc.indexOf('blitGestureFrame') >= 0 &&
+      studioSrc.indexOf('2400') >= 0 &&
+      studioSrc.indexOf('3000') >= 0,
+      `fastOps=${fastCtx.calls.length}, hqOps=${hqCtx.calls.length}`);
+  }
 
   setDesign({});
 }

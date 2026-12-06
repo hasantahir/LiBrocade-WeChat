@@ -538,20 +538,22 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     ctx.scale(-1, 1);
   }
 
-  // Soft cloth contact shadow on backdrop
+  // Fast layered cloth contact shadow (avoids slow Skia GPU shadowBlur stalls on Android)
   if (zoomLevel === 'full') {
-    ctx.save();
-    ctx.shadowColor = 'rgba(22, 18, 12, 0.32)';
-    ctx.shadowBlur = 16;
-    ctx.shadowOffsetX = 3;
-    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = 'rgba(22, 18, 12, 0.08)';
+    ctx.fillRect(6, -10, clothW, clothH);
+    ctx.fillStyle = 'rgba(22, 18, 12, 0.14)';
+    ctx.fillRect(3, -5, clothW, clothH);
     ctx.fillStyle = rgbCss(colours[1] || [0.1, 0.2, 0.25]);
     ctx.fillRect(0, 0, clothW, clothH);
-    ctx.restore();
   }
 
   const maxRow = Math.max(0, Math.min(nr, Math.ceil(nr * revealRatio)));
-  const detail = P >= 5.2 ? 3 : (P >= 1.8 ? 2 : 1);
+  const isInteractive = !!opts.interactive;
+  const isHighQuality = !!opts.highQuality;
+  const detail = isInteractive
+    ? (P >= 2.2 ? 2 : 1)
+    : (isHighQuality ? (P >= 2.6 ? 3 : 2) : (P >= 5.2 ? 3 : (P >= 1.8 ? 2 : 1)));
   const yarns = detail >= 2;
 
   // Exact viewport culling bounds in cloth coordinates (handles both 0 deg and 90 deg rotation!)
@@ -717,9 +719,13 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
     const gcol = colours[gground[run.a * nr + run.r] || 1];
     addBucket(yshadow, mixScalar(gcol, 0, 0.34), [x0, yc - 0.14 * hh, x1, yc - 0.14 * hh]);
-    addBucket(yrim, mixScalar(base, 0, isEmbroidery ? 0.14 : 0.19), [x0, yc - 0.04 * hh, x1, yc - 0.04 * hh]);
-    addBucket(ybody, base, [x0, yc + 0.05 * hh, x1, yc + 0.05 * hh]);
-    addBucket(ycrown, mixScalar(base, 1, isEmbroidery ? 0.18 : 0.09), [x0, yc + 0.17 * hh, x1, yc + 0.17 * hh]);
+    if (!isInteractive && (isHighQuality ? P >= 2.4 : P >= 3.4)) {
+      addBucket(yrim, mixScalar(base, 0, isEmbroidery ? 0.14 : 0.19), [x0, yc - 0.04 * hh, x1, yc - 0.04 * hh]);
+      addBucket(ybody, base, [x0, yc + 0.05 * hh, x1, yc + 0.05 * hh]);
+      addBucket(ycrown, mixScalar(base, 1, isEmbroidery ? 0.18 : 0.09), [x0, yc + 0.17 * hh, x1, yc + 0.17 * hh]);
+    } else {
+      addBucket(ybody, base, [x0, yc + 0.02 * hh, x1, yc + 0.02 * hh]);
+    }
 
     if (isEmbroidery) {
       // Counted double-face embroidery needle-entry splits every 3 stitches (embroidery stitch=3)
@@ -749,9 +755,9 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   flushRects(ctx, flatRects);
   if (yarns) {
     flushSegs(ctx, yshadow, hh * 0.96, 'butt');
-    flushSegs(ctx, yrim, hh * 0.92, 'butt');
-    flushSegs(ctx, ybody, hh * 0.72, 'butt');
-    flushSegs(ctx, ycrown, hh * 0.34, 'butt');
+    if (yrim.size > 0) flushSegs(ctx, yrim, hh * 0.92, 'butt');
+    flushSegs(ctx, ybody, yrim.size > 0 ? hh * 0.72 : hh * 0.88, 'butt');
+    if (ycrown.size > 0) flushSegs(ctx, ycrown, hh * 0.34, 'butt');
     if (ytwist.size > 0) {
       const k = isBack ? 0.52 : -0.52;
       ctx.save();
@@ -850,7 +856,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       h: Math.abs(p2.y - p1.y)
     };
   });
-  return { cellRects };
+  return { cellRects, baseCenterY: centerY - panY };
 }
 
 /**
@@ -873,9 +879,7 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const rightMargin = showRods ? 26 : 10;
   const pad = 12;
   const availW = Math.max(10, width - pad - rightMargin);
-  // Exported charts carry the maker's seal 哈桑 in a strip below the chart
-  const sealH = opts.seal ? Math.round(Math.min(width, height) * 0.085) : 0;
-  const availH = Math.max(10, height - pad * 2 - (sealH ? sealH + 6 : 0));
+  const availH = Math.max(10, height - pad * 2);
 
   const yFactor = isStaggered ? 0.66 : 1.0;
   const cellW = Math.min(availW / nc, availH / (nr * yFactor));
@@ -1024,7 +1028,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
   ctx.restore();
-  if (sealH) drawSeal(ctx, width - rightMargin - sealH * SEAL_ASPECT / 2, height - pad - sealH / 2, sealH);
 }
 
 /**
@@ -1098,7 +1101,7 @@ function renderDraftCompare(ctx, wovenPinzi, wovenSkew, width, height, opts = {}
 /**
  * Render HD phone wallpaper with user-selectable export background.
  */
-function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth') {
+function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth', opts = {}) {
   ctx.save();
   const theme = drawExportBackdrop(ctx, width, height, bgStyle || 'cloth', paletteHex || '#164A6C');
   ctx.save();
@@ -1109,6 +1112,7 @@ function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth
     fringe: true,
     autoRotateLandscape: false,
     bgStyle: 'transparent',
+    highQuality: !!opts.highQuality,
     pad: Math.round(width * 0.045)
   });
   ctx.restore();
@@ -1116,16 +1120,13 @@ function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth
   ctx.font = `${Math.round(width * 0.028)}px sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText('织锦小工坊 · 海南黎锦品字斜格', width / 2, height - Math.round(height * 0.048));
-  // Maker's seal 哈桑 (attribution), level with the caption at the right
-  const sealH = Math.round(width * 0.085);
-  drawSeal(ctx, width - Math.round(width * 0.075) - sealH * SEAL_ASPECT / 2, height - Math.round(height * 0.048) - sealH * 0.3, sealH);
   ctx.restore();
 }
 
 /**
  * Render HD Gift Postcard with custom user text, custom subtitle, and selectable export background.
  */
-function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgStyle = 'paper', clothGroundHex = '#164A6C') {
+function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgStyle = 'paper', clothGroundHex = '#164A6C', opts = {}) {
   ctx.save();
   const theme = drawExportBackdrop(ctx, width, height, bgStyle || 'paper', clothGroundHex);
   const m = Math.round(width * 0.04);
@@ -1146,6 +1147,7 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
     fringe: true,
     autoRotateLandscape: false,
     bgStyle: 'transparent',
+    highQuality: !!opts.highQuality,
     pad: Math.max(6, Math.round(width * 0.01))
   });
   ctx.restore();
@@ -1167,13 +1169,6 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
       ctx.fillText(subStr, width / 2, Math.round(height * (titleStr.length > 0 ? 0.878 : 0.835)), width - m * 5.2);
     }
   }
-
-  // Maker's seal 哈桑 (attribution; engine/seal.js), pressed in the lower right corner
-  // inside the frame, where a corner seal (压角印) sits on a painting
-  const sealH = Math.round(width * 0.085);
-  const sealCx = width - m * 1.65 - sealH * SEAL_ASPECT / 2;
-  const sealCy = height - m * 1.65 - sealH / 2;
-  drawSeal(ctx, sealCx, sealCy, sealH);
   ctx.restore();
 }
 
@@ -1206,6 +1201,7 @@ function renderShareCard(ctx, woven, width, height, opts = {}) {
     fringe: true,
     autoRotateLandscape: false,
     bgStyle: 'transparent',
+    highQuality: !!opts.highQuality,
     pad: Math.max(4, Math.round(width * 0.012))
   });
   ctx.restore();
@@ -1219,28 +1215,22 @@ function renderShareCard(ctx, woven, width, height, opts = {}) {
   ctx.lineTo(width - m * 1.8, divY);
   ctx.stroke();
 
-  const sealH = Math.max(16, Math.round(height * 0.125));
-  const sealCx = width - m * 1.75 - sealH * SEAL_ASPECT / 2;
-  const sealCy = divY + footerH * 0.52;
-  drawSeal(ctx, sealCx, sealCy, sealH);
-
   const titleStr = sanitizeCanvasText(opts.title || '海南黎锦 · 织锦小工坊');
   const subStr = sanitizeCanvasText(opts.subtitle || '品字斜格 · 纯手工织造模拟');
   const textFont = '"PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  const textX = m * 1.9;
-  const maxTextW = Math.max(40, (sealCx - sealH * SEAL_ASPECT / 2) - textX - m * 0.9);
+  const maxTextW = Math.max(40, width - m * 3.8);
 
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (titleStr) {
     ctx.fillStyle = theme.titleCol;
     ctx.font = `700 ${Math.max(11, Math.round(height * 0.062))}px ${textFont}`;
-    ctx.fillText(titleStr, textX, divY + footerH * 0.38, maxTextW);
+    ctx.fillText(titleStr, width / 2, divY + footerH * 0.38, maxTextW);
   }
   if (subStr) {
     ctx.fillStyle = theme.subCol;
     ctx.font = `${Math.max(9, Math.round(height * 0.038))}px ${textFont}`;
-    ctx.fillText(subStr, textX, divY + footerH * 0.72, maxTextW);
+    ctx.fillText(subStr, width / 2, divY + footerH * 0.72, maxTextW);
   }
   ctx.restore();
 }
