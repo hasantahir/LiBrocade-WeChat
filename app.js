@@ -1,8 +1,11 @@
 // Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
-// app.js — Global state, heritage cloth formats, thread/fringe specs, and portrait/landscape layout metrics.
+// app.js — Global state, heritage cloth formats, thread/fringe specs, interruption
+// recovery, dynamic share metadata, and portrait/landscape layout metrics.
 const { composePanel, weavePanel } = require('./engine/pinzi');
-const { PALETTES } = require('./engine/palettes');
+const { PALETTES, setPhotoPalette } = require('./engine/palettes');
+const { CENTRE_MODES, FIGURE_META } = require('./engine/motifs');
+const storage = require('./engine/storage');
 
 const FORMAT_BASE = {
   heritage_indigo:  { nc: 156, nr: 132, cells: 3, defaultFringe: 'vertical',   nameZh: '鸟鹿多层锦', nameEn: 'Indigo Narrative' },
@@ -15,43 +18,200 @@ const FORMAT_BASE = {
   belt:             { nc: 164, nr: 52,  cells: 5, defaultFringe: 'horizontal', nameZh: '织锦腰带',   nameEn: 'Belt' }
 };
 
-const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'key', 'waves', 'stones', 'ikat'];
+const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'crosses', 'stripes', 'key', 'waves', 'stones', 'ikat'];
 const VALID_FRINGE_DIRS = ['auto', 'vertical', 'horizontal', 'none'];
+const VALID_TECHNIQUES = ['brocade', 'ikat', 'embroidery'];
+const DESIGN_QUERY_KEYS = ['palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech'];
+
+function makeDefaultDesign() {
+  return {
+    palette: 'hainan_indigo',
+    technique: 'brocade', // 'brocade' (哈/杞/赛) | 'ikat' (美孚) | 'embroidery' (白沙润)
+    centreMode: 'figures',
+    figure: 'deer',
+    figureSequence: ['bird', 'deer', 'bird'],
+    fieldDensity: 'medium',
+    paneSeeds: false,
+    separator: 'diamonds',
+    band: 'zigzag',
+    format: 'heritage_indigo',
+    fringeDir: 'auto', // 'auto' | 'vertical' | 'horizontal' | 'none'
+    seed: 15,
+    symmetryLR: true,
+    symmetryTB: false,
+    lattice: 'pinzi',
+    threadSize: 0.08,  // cm: 0.06 (ultra-fine) .. 0.16 (chunky handspun)
+    ikat: false,
+    skewTest: false
+  };
+}
 
 App({
   globalData: {
     lang: 'zh',
+    careMode: false,
+    careModeSaved: null,
     navTop: 48,
     navHeight: 32,
     navRightPad: 100,
     isLandscape: false,
-    design: {
-      palette: 'hainan_indigo',
-      centreMode: 'figures',
-      figure: 'deer',
-      figureSequence: ['bird', 'deer', 'bird'],
-      fieldDensity: 'medium',
-      paneSeeds: false,
-      separator: 'diamonds',
-      band: 'zigzag',
-      format: 'heritage_indigo',
-      fringeDir: 'auto', // 'auto' | 'vertical' | 'horizontal' | 'none'
-      seed: 15,
-      symmetryLR: true,
-      symmetryTB: false,
-      lattice: 'pinzi',
-      threadSize: 0.08,  // cm: 0.06 (ultra-fine) .. 0.16 (chunky handspun)
-      ikat: false,
-      skewTest: false
+    design: makeDefaultDesign(),
+    customMotif: null,
+    uiPrefs: {
+      viewMode: 'face',
+      zoomLevel: 'full',
+      postcard: null
     },
-    customMotif: null
+    pendingStudioMode: '',
+    launchedFromShare: false,
+    sharedBlessingId: '',
+    previousDraft: null
+  },
+
+  _persistTimer: null,
+
+  detectSystemLang() {
+    try {
+      const info = wx.getAppBaseInfo ? wx.getAppBaseInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
+      const raw = info && info.language ? String(info.language).toLowerCase() : '';
+      if (raw && raw.indexOf('zh') !== 0 && raw.indexOf('en') === 0) return 'en';
+    } catch (e) {}
+    return 'zh';
+  },
+
+  detectCareMode() {
+    try {
+      const info = wx.getAppBaseInfo ? wx.getAppBaseInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
+      const scale = info && (info.fontSizeScaleFactor || (info.fontSizeSetting ? info.fontSizeSetting / 16 : 1));
+      if (Number(scale) >= 1.15) return true;
+    } catch (e) {}
+    return false;
+  },
+
+  hasDesignQuery(q) {
+    if (!q || typeof q !== 'object') return false;
+    for (let i = 0; i < DESIGN_QUERY_KEYS.length; i++) {
+      if (q[DESIGN_QUERY_KEYS[i]] !== undefined && q[DESIGN_QUERY_KEYS[i]] !== '') return true;
+    }
+    return false;
   },
 
   onLaunch(options) {
     this.computeNavMetrics();
-    if (options && options.query) {
+    this.globalData.lang = this.detectSystemLang();
+    this.globalData.careMode = this.detectCareMode();
+    const hadSaved = this.restorePersistedState();
+
+    if (options && options.query && this.hasDesignQuery(options.query)) {
+      if (hadSaved) {
+        this.globalData.previousDraft = {
+          design: { ...this.globalData.design, figureSequence: (this.globalData.design.figureSequence || []).slice() },
+          customMotif: this.globalData.customMotif
+        };
+      }
       this.applyQuery(options.query);
+      this.globalData.launchedFromShare = true;
     }
+  },
+
+  onHide() {
+    this.persistState();
+  },
+
+  restorePersistedState() {
+    const saved = storage.loadStudioState();
+    if (!saved || !saved.design) return false;
+    if (saved.lang === 'zh' || saved.lang === 'en') {
+      this.globalData.lang = saved.lang;
+    }
+    if (typeof saved.careMode === 'boolean') {
+      this.globalData.careMode = saved.careMode;
+      this.globalData.careModeSaved = saved.careMode;
+    }
+    if (saved.photoPalette) {
+      setPhotoPalette(saved.photoPalette);
+    }
+    if (saved.customMotif) {
+      this.globalData.customMotif = saved.customMotif;
+    }
+    const merged = { ...makeDefaultDesign(), ...saved.design };
+    if (!FORMAT_BASE[merged.format]) merged.format = 'heritage_indigo';
+    if (!PALETTES[merged.palette]) merged.palette = 'hainan_indigo';
+    if (VALID_CENTRE_MODES.indexOf(merged.centreMode) < 0) merged.centreMode = 'figures';
+    if (VALID_FRINGE_DIRS.indexOf(merged.fringeDir) < 0) merged.fringeDir = 'auto';
+    if (VALID_TECHNIQUES.indexOf(merged.technique) < 0) merged.technique = merged.centreMode === 'ikat' ? 'ikat' : 'brocade';
+    merged.skewTest = false;
+    this.ensureFigureSequence(merged);
+    this.globalData.design = merged;
+    this.globalData.uiPrefs = {
+      viewMode: saved.viewMode === 'back' || saved.viewMode === 'draft' ? saved.viewMode : 'face',
+      zoomLevel: saved.zoomLevel === 'hero' || saved.zoomLevel === 'macro' ? saved.zoomLevel : 'full',
+      postcard: saved.postcard || null
+    };
+    return true;
+  },
+
+  persistState(extra = {}) {
+    if (this._persistTimer) {
+      clearTimeout(this._persistTimer);
+      this._persistTimer = null;
+    }
+    const ui = this.globalData.uiPrefs || {};
+    if (extra.viewMode) ui.viewMode = extra.viewMode;
+    if (extra.zoomLevel) ui.zoomLevel = extra.zoomLevel;
+    if (extra.postcard) ui.postcard = extra.postcard;
+    this.globalData.uiPrefs = ui;
+
+    const photoPal = PALETTES.photo ? {
+      ground: PALETTES.photo.ground,
+      paneGround: PALETTES.photo.paneGround,
+      threads: PALETTES.photo.threads,
+      nameZh: PALETTES.photo.nameZh,
+      nameEn: PALETTES.photo.nameEn
+    } : null;
+
+    storage.saveStudioState({
+      lang: this.globalData.lang,
+      careMode: this.globalData.careModeSaved,
+      design: this.globalData.design,
+      customMotif: this.globalData.customMotif,
+      photoPalette: photoPal,
+      postcard: ui.postcard,
+      viewMode: ui.viewMode,
+      zoomLevel: ui.zoomLevel
+    });
+
+    if (extra.recordRecent) {
+      const meta = this.getShareMeta();
+      const pal = PALETTES[this.globalData.design.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
+      storage.saveRecentDesign({
+        titleZh: meta.formatZh,
+        titleEn: meta.formatEn,
+        swatchBg: pal.ground,
+        swatchFg: pal.threads[0],
+        design: { ...this.globalData.design, figureSequence: (this.globalData.design.figureSequence || []).slice() }
+      });
+    }
+  },
+
+  schedulePersist(extra = {}) {
+    if (this._persistTimer) clearTimeout(this._persistTimer);
+    this._persistTimer = setTimeout(() => {
+      this._persistTimer = null;
+      this.persistState(extra);
+    }, 320);
+  },
+
+  restorePreviousDraft() {
+    const prev = this.globalData.previousDraft;
+    if (!prev || !prev.design) return false;
+    this.globalData.design = { ...makeDefaultDesign(), ...prev.design };
+    this.ensureFigureSequence(this.globalData.design);
+    this.globalData.customMotif = prev.customMotif || null;
+    this.globalData.previousDraft = null;
+    this.globalData.launchedFromShare = false;
+    this.persistState();
+    return true;
   },
 
   computeNavMetrics(resizeInfo) {
@@ -114,7 +274,11 @@ App({
   applyQuery(q) {
     if (!q) return;
     const d = this.globalData.design;
-    if (q.palette) d.palette = q.palette;
+    if (q.cmotif) {
+      const decoded = storage.decodeCustomMotif(q.cmotif);
+      if (decoded) this.globalData.customMotif = decoded;
+    }
+    if (q.palette && PALETTES[q.palette]) d.palette = q.palette;
     if (q.figure) {
       d.figure = q.figure;
       d.figureSequence = [q.figure, q.figure, q.figure];
@@ -138,6 +302,11 @@ App({
     if (q.fdir && VALID_FRINGE_DIRS.indexOf(q.fdir) >= 0) d.fringeDir = q.fdir;
     if (q.seed) d.seed = parseInt(q.seed, 10) || 15;
     if (q.lattice === 'square' || q.lattice === 'pinzi') d.lattice = q.lattice;
+    if (q.tech && VALID_TECHNIQUES.indexOf(q.tech) >= 0) {
+      d.technique = q.tech;
+      if (q.tech === 'embroidery') d.lattice = 'square';
+      else if (q.tech === 'ikat') { d.centreMode = 'ikat'; d.ikat = true; }
+    }
     if (q.ikat !== undefined && !q.cm) {
       d.ikat = q.ikat === '1' || q.ikat === 'true';
       if (d.ikat) d.centreMode = 'ikat';
@@ -147,6 +316,9 @@ App({
     if (q.ts) {
       const ts = parseFloat(q.ts);
       if (!isNaN(ts) && ts >= 0.05 && ts <= 0.20) d.threadSize = Math.round(ts * 100) / 100;
+    }
+    if (q.blessing) {
+      this.globalData.sharedBlessingId = String(q.blessing);
     }
     this.ensureFigureSequence(d);
   },
@@ -182,11 +354,82 @@ App({
     };
   },
 
-  getShareQuery() {
+  getShareQuery(opts = {}) {
     const d = this.globalData.design;
-    const seq = this.ensureFigureSequence(d).map((f) => (f === 'custom' ? 'deer' : f)).join(',');
+    const seqArr = this.ensureFigureSequence(d);
+    const usesCustom = seqArr.indexOf('custom') >= 0;
+    const encodedCustom = (usesCustom && this.globalData.customMotif)
+      ? storage.encodeCustomMotif(this.globalData.customMotif)
+      : '';
+    const keepCustom = encodedCustom.length > 0 && encodedCustom.length <= 180;
+    const seq = seqArr.map((f) => (f === 'custom' ? (keepCustom ? 'custom' : 'deer') : f)).join(',');
     const cm = d.centreMode || (d.ikat ? 'ikat' : 'figures');
-    return `palette=${d.palette}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
+    const palId = d.palette === 'photo' ? 'hainan_indigo' : d.palette;
+    const tech = d.technique || (cm === 'ikat' ? 'ikat' : 'brocade');
+    let query = `palette=${palId}&tech=${tech}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
+    if (keepCustom) query += `&cmotif=${encodedCustom}`;
+    if (opts && opts.blessingId) query += `&blessing=${opts.blessingId}`;
+    return query;
+  },
+
+  /**
+   * Rich localized share card copy & query derived from the user's current cloth state.
+   */
+  getShareMeta(opts = {}) {
+    const zh = this.globalData.lang === 'zh';
+    const d = this.globalData.design;
+    const fmt = FORMAT_BASE[d.format] || FORMAT_BASE.panel;
+    const pal = PALETTES[d.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
+    const cmObj = CENTRE_MODES.find((m) => m.id === d.centreMode) || CENTRE_MODES[0];
+
+    let motifSummaryZh = cmObj.nameZh;
+    let motifSummaryEn = cmObj.nameEn;
+    if (d.centreMode === 'figures') {
+      const seq = this.ensureFigureSequence(d);
+      const uniq = [];
+      for (let i = 0; i < seq.length; i++) {
+        if (uniq.indexOf(seq[i]) < 0) uniq.push(seq[i]);
+      }
+      const namesZh = uniq.slice(0, 2).map((fid) => {
+        if (fid === 'custom') return (this.globalData.customMotif && this.globalData.customMotif.nameZh) || '手绘纹样';
+        return (FIGURE_META[fid] && FIGURE_META[fid].nameZh) || fid;
+      });
+      const namesEn = uniq.slice(0, 2).map((fid) => {
+        if (fid === 'custom') return (this.globalData.customMotif && this.globalData.customMotif.nameEn) || 'Custom Motif';
+        return (FIGURE_META[fid] && FIGURE_META[fid].nameEn) || fid;
+      });
+      motifSummaryZh = namesZh.join(' · ');
+      motifSummaryEn = namesEn.join(' · ');
+    }
+
+    const customTitle = opts && opts.customTitle ? String(opts.customTitle).trim() : '';
+    const cardTitle = customTitle || (zh ? fmt.nameZh : fmt.nameEn);
+    const cardSubtitle = zh
+      ? `${pal.nameZh} · ${motifSummaryZh} · 品字斜格`
+      : `${pal.nameEn} · ${motifSummaryEn} · Pinzi`;
+
+    const shareTitle = zh
+      ? (customTitle
+        ? `「${customTitle}」我织了一幅${fmt.nameZh}（${pal.nameZh}），点开看看`
+        : `我刚织了一幅「${fmt.nameZh} · ${motifSummaryZh}」，点开就能改色换纹`)
+      : (customTitle
+        ? `"${customTitle}" — Handwoven ${fmt.nameEn} (${pal.nameEn})`
+        : `I wove a Hainan Li Brocade: ${fmt.nameEn} · ${motifSummaryEn}`);
+
+    const query = this.getShareQuery(opts);
+    return {
+      formatZh: fmt.nameZh,
+      formatEn: fmt.nameEn,
+      paletteZh: pal.nameZh,
+      paletteEn: pal.nameEn,
+      motifSummaryZh,
+      motifSummaryEn,
+      cardTitle,
+      cardSubtitle,
+      shareTitle,
+      query,
+      path: `/pages/studio/index?${query}`
+    };
   },
 
   buildCurrentWoven(extraOpts = {}) {
@@ -212,6 +455,7 @@ App({
       fringeDir: effectiveFringeDir
     }, motif);
     const woven = weavePanel(panel, {
+      technique: d.technique || 'brocade',
       stitch: spec.stitch,
       maxFloat: spec.maxFloat,
       tiePattern: 'twill',
@@ -255,6 +499,15 @@ App({
 
   toggleLang() {
     this.globalData.lang = this.globalData.lang === 'zh' ? 'en' : 'zh';
+    this.schedulePersist();
     return this.globalData.lang;
+  },
+
+  toggleCareMode() {
+    const next = !this.globalData.careMode;
+    this.globalData.careMode = next;
+    this.globalData.careModeSaved = next;
+    this.schedulePersist();
+    return next;
   }
 });

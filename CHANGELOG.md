@@ -5,6 +5,51 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.3.1] (2026-12-06)
+
+### Fixed
+- **Top-bar overflow on real phones:** Fixed WeChat `style: "v2"` `<button>` default minimum width (`width: auto; min-width: 0;` in `app.wxss`), bounded `.top-bar` strictly via `right: {{navRightPad}}px` with physical `px` sizing and `white-space: nowrap`, and moved the 1-tap `转发` button off the top bar so `织锦小工坊` and `导出` never wrap or collide with WeChat's `··· ◎` capsule.
+
+### Added — Cultural Completeness, `librocade` v3.1.3 Parity & Craft Utility
+- **1-Tap Pinzi Doodle Discovery:** Added a prominent `✏️ 品字手绘 (Pinzi Draw)` floating pill (with `📷 拍照` and WeChat-green `转发`) directly on the Studio canvas opening `/pages/create/index?tab=doodle`, and split the Centre sheet banner into side-by-side `✏️ 品字斜格手绘` and `📷 拍照 / 织稿导入` buttons.
+- **Visual Motif Thumbnails (`engine/thumb.js`):** Zero-dependency synchronous indexed PNG encoder generating cached 28×28 brocade silhouettes in the active palette for every motif card in `中心织面`.
+- **Tap-on-Cloth Slot Picking:** `renderCloth()` returns screen-space `cellRects` and highlights the selected slot; tap any motif cell on the cloth while `中心织面` is open (or long-press a cell from the main view) to switch directly to that slot.
+- **Row-by-Row Weaver's Companion & Pinzi-vs-Skew Compare (`织稿` View):** Added `逐纬 (Step)` mode with `◀ / ▶` pick navigation, dimmed non-active rows, active rod/lift readout, and a `对照 (Compare)` split view contrasting Pinzi 1-2-1 (`居中不歪`) against naive shift (`错行歪斜`).
+- **Run Double-Face Embroidery (`白沙润黎双面绣`) & 5-Dialect Craft Switcher:** Added 3-way UNESCO technique selector (`踞腰织锦·哈杞赛` / `经纱扎染·美孚` / `双面绣·白沙润`) with identical counted stitches on face and back (`warpAspect = 1.0`, `lattice = 'square'`), plus a curated `白沙润黎双面绣` style card.
+- **Missing Heritage Fields (`field:crosses` & `field:stripes`):** Ported both heritage shaders (`菱格十字`, `经条暗纹`) from `librocadelibraryheritage.code.tex`.
+- **Provenance & Cultural Context Badges:** Added `传世参考 / 当代新创 / 趣味实验 / 自创纹样` badges and concise bilingual cultural notes in `中心织面`, plus plain-language weavability screening badges (`适合手工踞腰织造 / 中等复杂花本 / 高复杂度花本`) with non-certification framing.
+- **Elder / Artisan Care Mode (`大字关怀模式`):** Auto-detects WeChat `fontSizeScaleFactor >= 1.15` and adds a persisted 1-tap large-text / high-contrast toggle across Studio and Create pages.
+- **`librocade` v3.1.3 Export Parity (No Caustics):** Updated `generateLatex()` (`yarn-finish=matte`, `border=twined`, `selvedge=hainan`, `fringe-direction`, `top-bottom=structural`, `dialect=run`, `field=field:...`, hyphenated `hainan-*` palettes), upgraded `generateSvg()` to v3.1 matte spun-cotton (`stroke-linecap="butt"`, quantized slub), and stamped `3.1.3` across exports.
+- **Tests (`tests/run.js`):** Expanded from 37 to 45 automated checks.
+
+---
+
+## [3.3.0] (2026-12-06)
+
+### Improved — WeChat Mini Program Usability (5 Principles)
+- **Task isolation over app cloning:**
+  - Segmented the overloaded `工艺 (Craft)` sheet into two flat views (`形制与纱线` and `织机与花带`) and the `导出 (Export)` sheet into `分享卡片与高清图` vs `专业织稿文件 (6)` so casual WeChat sharing and professional WIF/SVG/LaTeX exports never crowd each other.
+  - Streamlined the photo/file import flow (`pages/create`) from a 10-tap, 3-checkbox wall down to a 3-tap flow with a first-time-only capture guide, single-glance 3-element review, native `wx.showActionSheet` retake menu, and a thumb-reachable sticky `✨ 织入黎锦` bar.
+  - Added 1-tap `↩ 撤销 (Undo)` in both the main Studio (15 steps) and the Pinzi Doodle Pad (20 steps).
+- **Design for constant interruption (`engine/storage.js`):**
+  - Automatically persists active cloth design, language, custom motif, photo palette, postcard settings, view/zoom state, and in-progress Pinzi doodle strokes locally on-device (`wx.setStorageSync`) on edits, `App.onHide`, and `Page.onHide`/`onUnload`.
+  - Added a `最近作品 · 一键续织` (Recent Works, up to 6) strip in the Style sheet and a `🕘 最近` (Recent Motifs, up to 8) quick category in the Centre sheet.
+  - Opening a friend's shared brocade card preserves the user's own unfinished draft and surfaces a 1-tap `回到我的草稿` (My Draft) recovery button.
+  - Fixed `pendingStudioMode` so returning from Photo/Doodle always reveals the newly woven cloth face.
+- **Zero-typing defaults via native WeChat APIs:**
+  - Replaced upfront postcard text inputs with 8 one-tap blessings (including `无字纯图`) and 5 one-tap subtitle styles (including auto-formatted today's date), keeping custom text inputs tucked behind `✏️ 自定义文字`.
+  - Added native `wx.showShareImageMenu` (`发高清图 / 收藏`) and `wx.previewImage` (tap thumbnail to inspect full-res) alongside album saving, plus automatic WeChat UI language detection (`wx.getAppBaseInfo`) on first launch.
+- **Delayed authorization & perceived speed:**
+  - Added a pure-CSS woven-cloth skeleton shimmer on Studio startup that cross-fades cleanly on first paint.
+  - Replaced all blocking full-screen `wx.showLoading` spinners with localized in-button and inline analyzing indicators, and throttled heavy cloth re-weaves while dragging the thread-size slider for responsive 60fps feedback.
+- **Native visual consistency & first-class shareable states:**
+  - Added `renderShareCard()` (`engine/renderer.js`) to pre-render a chrome-free **5:4 WeChat Chat Share Card** with the live woven cloth, dynamic bilingual caption, and `哈桑` maker's seal, plus a live `微信卡片` preview in the Export sheet and 1-tap `转发` in the top bar.
+  - Added `onShareTimeline()` (WeChat Moments), dynamic contextual `onShareAppMessage()` titles, and compact URL-safe custom-doodle encoding (`cmotif`, 64 chars for a 13×13 Pinzi doodle) so hand-drawn motifs survive chat sharing intact.
+  - Harmonized WeChat Green (`#07C160`) share actions and tactile `hover-class` feedback across controls.
+- **Tests (`tests/run.js`):** expanded from 27 to 37 automated checks covering storage round-trips, recent works/motifs, doodle persistence, URL-safe custom motif codec, draft preservation on shared launch, 5:4 share card rendering, and zero blocking `wx.showLoading` verification.
+
+---
+
 ## [3.2.3] (2026-12-03)
 
 ### Changed

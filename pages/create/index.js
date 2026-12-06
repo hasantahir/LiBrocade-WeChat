@@ -7,7 +7,6 @@ const { composeSingleMotif, composeBandPreview, weavePanel } = require('../../en
 const { renderCloth, renderDraft } = require('../../engine/renderer');
 const {
   analyzePhotoQuality,
-  analyzeTextilePhoto,
   extractColorScheme,
   detectBorderBand,
   cropRgbaRegion,
@@ -18,10 +17,14 @@ const {
   despeckleGrid,
   mirrorGridX
 } = require('../../engine/importer');
+const storage = require('../../engine/storage');
+
+const MAX_DOODLE_UNDO = 20;
 
 Page({
   data: {
     zh: true,
+    careMode: false,
     navTop: 48,
     navHeight: 32,
     navRightPad: 100,
@@ -32,14 +35,18 @@ Page({
     sourceNameZh: '黎锦实物样',
     sourceNameEn: 'Brocade Swatch',
 
-    // Pre-capture instruction modal
+    // Pre-capture tip modal (shown once, or via ? Tips)
     showGuideModal: false,
+    guideHelpOnly: false,
     pendingSource: 'camera', // 'camera' | 'album'
+
+    // Localized inline analyzing banner (no blocking full-screen spinner)
+    analyzingPhoto: false,
 
     // Photo quality warning text (empty = good)
     qualityWarn: '',
 
-    // 3-Part Extraction & Mandatory Confirmation State
+    // 3-Part Extraction State
     cropMode: 'brocade', // 'brocade' (auto-crop centre) | 'motif' (full square)
     showFineTune: false,
     gridSize: 17,
@@ -64,17 +71,12 @@ Page({
     activeGroundHex: '#203E60',
     activeThreadHexes: ['#EED898', '#D44438', '#EEC860'],
 
-    // Mandatory 3-Item Confirmation Checkboxes (reset on every new capture!)
-    confirmMotif: false,
-    confirmBand: false,
-    confirmColors: false,
-    confirmedCount: 0,
-
-    // Doodle pad state
+    // Doodle pad state (auto-persisted across WeChat interruptions)
     doodleSize: 13,
     doodlePinzi: true,
     doodleMirror: true,
     doodleBrush: 1,
+    canUndoDoodle: false,
     brushColors: ['#F7F3EC', '#E8DFB8', '#C6834B', '#B7473A']
   },
 
@@ -83,18 +85,43 @@ Page({
   currentFileGrid: null,
   currentImportedMotif: null,
   doodleRows: null,
+  doodleUndoStack: [],
   doodlePadRect: null,
   canvasCache: null,
+  doodleSaveTimer: null,
 
-  onLoad() {
+  onLoad(query) {
+    if (wx.showShareMenu) {
+      wx.showShareMenu({
+        withShareTicket: true,
+        menus: ['shareAppMessage']
+      });
+    }
     this.canvasCache = {};
+    this.doodleUndoStack = [];
+
+    const savedDoodle = storage.loadDoodleDraft();
+    const reqTab = query && (query.tab === 'doodle' || query.tab === 'upload') ? query.tab : '';
+    const initialTab = reqTab || (savedDoodle && savedDoodle.activeTab) || 'upload';
+
     this.setData({
+      careMode: !!app.globalData.careMode,
       navTop: app.globalData.navTop,
       navHeight: app.globalData.navHeight,
       navRightPad: app.globalData.navRightPad,
-      isLandscape: app.globalData.isLandscape
+      isLandscape: app.globalData.isLandscape,
+      activeTab: initialTab,
+      doodleSize: (savedDoodle && savedDoodle.size) || 13,
+      doodlePinzi: savedDoodle ? savedDoodle.pinzi : true,
+      doodleMirror: savedDoodle ? savedDoodle.mirror : true,
+      doodleBrush: savedDoodle ? savedDoodle.brush : 1
     });
-    this.initDoodleFromTemplate('coconut');
+
+    if (savedDoodle && savedDoodle.rows) {
+      this.doodleRows = savedDoodle.rows;
+    } else {
+      this.initDoodleFromTemplate('coconut');
+    }
     this.loadSample('swatch');
   },
 
@@ -102,11 +129,44 @@ Page({
     const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
     this.setData({
       zh: app.globalData.lang === 'zh',
+      careMode: !!app.globalData.careMode,
       brushColors: [pal.paneGround, pal.threads[0], pal.threads[1], pal.threads[2] || pal.threads[0]]
     }, () => {
       if (this.data.activeTab === 'upload') this.recomputeUpload();
       else this.drawDoodleAll();
     });
+  },
+
+  onHide() {
+    this.saveDoodleNow();
+  },
+
+  onUnload() {
+    if (this.doodleSaveTimer) {
+      clearTimeout(this.doodleSaveTimer);
+      this.doodleSaveTimer = null;
+    }
+    this.saveDoodleNow();
+  },
+
+  saveDoodleNow() {
+    if (!this.doodleRows) return;
+    storage.saveDoodleDraft({
+      size: this.data.doodleSize,
+      pinzi: this.data.doodlePinzi,
+      mirror: this.data.doodleMirror,
+      brush: this.data.doodleBrush,
+      activeTab: this.data.activeTab,
+      rows: this.doodleRows
+    });
+  },
+
+  scheduleDoodleSave() {
+    if (this.doodleSaveTimer) clearTimeout(this.doodleSaveTimer);
+    this.doodleSaveTimer = setTimeout(() => {
+      this.doodleSaveTimer = null;
+      this.saveDoodleNow();
+    }, 300);
   },
 
   onResize(res) {
@@ -126,6 +186,7 @@ Page({
   },
 
   onGoBack() {
+    this.saveDoodleNow();
     wx.navigateBack({ delta: 1 });
   },
 
@@ -136,6 +197,7 @@ Page({
     const tab = e.currentTarget.dataset.tab;
     this.canvasCache = {};
     this.setData({ activeTab: tab }, () => {
+      this.scheduleDoodleSave();
       setTimeout(() => {
         if (tab === 'upload') this.recomputeUpload();
         else this.drawDoodleAll();
@@ -143,22 +205,53 @@ Page({
     });
   },
 
-  // -------------------- PRE-CAPTURE GUIDE & RELIABLE PHOTO CAPTURE --------------------
+  // -------------------- FIRST-TIME GUIDE & 1-TAP CAPTURE --------------------
+
+  onOpenGuideHelp() {
+    app.haptic();
+    this.setData({ showGuideModal: true, guideHelpOnly: true });
+  },
 
   onRequestCapture(e) {
     app.haptic();
     const source = e.currentTarget.dataset.source || 'camera';
-    this.setData({ showGuideModal: true, pendingSource: source });
+    if (storage.getFlag('captureGuideSeen', false)) {
+      this.launchMediaPicker(source);
+      return;
+    }
+    this.setData({ showGuideModal: true, guideHelpOnly: false, pendingSource: source });
+  },
+
+  /**
+   * Native WeChat ActionSheet for quick retake/re-import from the sticky bottom bar.
+   */
+  onQuickRetake() {
+    app.haptic();
+    const zh = this.data.zh;
+    wx.showActionSheet({
+      itemList: zh
+        ? ['📸 拍照识别', '🖼️ 从相册选图', '📄 从微信聊天选织稿文件']
+        : ['📸 Take Photo', '🖼️ Choose from Album', '📄 Pick Chart File from Chat'],
+      success: (res) => {
+        if (res.tapIndex === 0) this.launchMediaPicker('camera');
+        else if (res.tapIndex === 1) this.launchMediaPicker('album');
+        else if (res.tapIndex === 2) this.onChooseFile();
+      }
+    });
   },
 
   onDismissGuide() {
-    this.setData({ showGuideModal: false });
+    this.setData({ showGuideModal: false, guideHelpOnly: false });
   },
 
   onProceedCapture() {
+    storage.setFlag('captureGuideSeen', true);
+    const helpOnly = this.data.guideHelpOnly;
     const source = this.data.pendingSource || 'camera';
-    this.setData({ showGuideModal: false });
-    this.launchMediaPicker(source);
+    this.setData({ showGuideModal: false, guideHelpOnly: false });
+    if (!helpOnly) {
+      this.launchMediaPicker(source);
+    }
   },
 
   launchMediaPicker(source) {
@@ -182,7 +275,6 @@ Page({
         fail: (err) => {
           if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
           if (app.explainPermissionFailure(err, this.data.zh)) return;
-          // Fallback to wx.chooseImage on older devices
           this.fallbackChooseImage(srcArr, handleTempPath);
         }
       });
@@ -207,12 +299,12 @@ Page({
   },
 
   /**
-   * Reliable iOS + Android + DevTools image decoder:
-   * Uses wx.getImageInfo + hidden DOM Canvas 2D (#photoDecodeCanvas) instead of glitchy offscreen canvas.
+   * Reliable iOS + Android + DevTools image decoder with localized inline loading state
+   * (no full-screen blocking spinner).
    */
   decodeImageReliably(filePath) {
     const zh = this.data.zh;
-    wx.showLoading({ title: zh ? '正在本地识别三项...' : 'Analyzing locally...', mask: true });
+    this.setData({ analyzingPhoto: true });
 
     wx.getImageInfo({
       src: filePath,
@@ -224,7 +316,7 @@ Page({
         const q = wx.createSelectorQuery().in(this);
         q.select('#photoDecodeCanvas').fields({ node: true }).exec((res) => {
           if (!res || !res[0] || !res[0].node) {
-            wx.hideLoading();
+            this.setData({ analyzingPhoto: false });
             wx.showToast({ title: zh ? '画布未就绪，请重试' : 'Canvas not ready', icon: 'none' });
             return;
           }
@@ -241,7 +333,6 @@ Page({
               ctx.clearRect(0, 0, sampleSize, sampleSize);
               const iw = img.width || natW || sampleSize;
               const ih = img.height || natH || sampleSize;
-              // Centered square crop preserving aspect ratio
               const side = Math.min(iw, ih);
               const sx = Math.floor((iw - side) / 2);
               const sy = Math.floor((ih - side) / 2);
@@ -249,7 +340,7 @@ Page({
 
               const imgData = ctx.getImageData(0, 0, sampleSize, sampleSize);
               const quality = analyzePhotoQuality(imgData.data, sampleSize, sampleSize, natW, natH);
-              wx.hideLoading();
+              this.setData({ analyzingPhoto: false });
 
               if (!quality.ok) {
                 wx.showModal({
@@ -259,7 +350,7 @@ Page({
                   cancelText: zh ? '仍要查看' : 'Inspect Anyway',
                   success: (m) => {
                     if (m.confirm) {
-                      this.setData({ showGuideModal: true, pendingSource: 'camera' });
+                      this.launchMediaPicker('camera');
                     } else {
                       this.ingestDecodedPhoto(imgData.data, sampleSize, quality);
                     }
@@ -270,21 +361,21 @@ Page({
 
               this.ingestDecodedPhoto(imgData.data, sampleSize, quality);
             } catch (err) {
-              wx.hideLoading();
+              this.setData({ analyzingPhoto: false });
               console.error('[librocade] photo decode error:', err);
               wx.showToast({ title: zh ? '图片读取失败，请换一张' : 'Decode failed, try another', icon: 'none' });
             }
           };
 
           img.onerror = () => {
-            wx.hideLoading();
+            this.setData({ analyzingPhoto: false });
             wx.showToast({ title: zh ? '无法加载此图片格式' : 'Unsupported image format', icon: 'none' });
           };
           img.src = normPath;
         });
       },
       fail: () => {
-        wx.hideLoading();
+        this.setData({ analyzingPhoto: false });
         wx.showToast({ title: zh ? '无法读取图片信息' : 'Could not read image', icon: 'none' });
       }
     });
@@ -302,7 +393,6 @@ Page({
       ? (zh ? quality.issuesZh[0] : quality.issuesEn[0])
       : '';
 
-    // Reset all 3 confirmations so the user explicitly reviews & approves the new photo!
     this.setData({
       sourceKind: 'image',
       sampleId: 'photo',
@@ -313,17 +403,13 @@ Page({
       colorChoice: 'photo',
       selectedBand: bandInfo.bandId,
       bandReasonText: zh ? bandInfo.reasonZh : bandInfo.reasonEn,
-      cropMode: bandInfo.detected ? 'brocade' : 'motif',
-      confirmMotif: false,
-      confirmBand: false,
-      confirmColors: false,
-      confirmedCount: 0
+      cropMode: bandInfo.detected ? 'brocade' : 'motif'
     }, () => {
       this.recomputeUpload();
       wx.showToast({
-        title: zh ? '已识别3项，请逐项确认' : '3 items extracted — please confirm',
+        title: zh ? '已提取三项 · 点底部即可织入' : 'Extracted — tap Weave below',
         icon: 'none',
-        duration: 2200
+        duration: 1800
       });
     });
   },
@@ -346,11 +432,7 @@ Page({
         extractedScheme: null,
         colorChoice: 'current',
         selectedBand: app.globalData.design.band || 'crosses',
-        bandReasonText: zh ? '织稿文件不含花带信息，沿用当前花带（可点选更换）' : 'Chart file contains motif only — pick any border band below',
-        confirmMotif: false,
-        confirmBand: false,
-        confirmColors: false,
-        confirmedCount: 0
+        bandReasonText: zh ? '织稿文件不含花带信息，沿用当前花带（可点选更换）' : 'Chart file contains motif only — pick any border band below'
       }, () => this.recomputeUpload());
       return;
     }
@@ -380,11 +462,7 @@ Page({
       selectedBand: bandInfo.bandId,
       bandReasonText: zh ? bandInfo.reasonZh : bandInfo.reasonEn,
       cropMode: id === 'swatch' ? 'brocade' : 'motif',
-      mirrorX: true,
-      confirmMotif: false,
-      confirmBand: false,
-      confirmColors: false,
-      confirmedCount: 0
+      mirrorX: true
     }, () => this.recomputeUpload());
   },
 
@@ -429,11 +507,7 @@ Page({
               extractedScheme: null,
               colorChoice: 'current',
               selectedBand: app.globalData.design.band || 'crosses',
-              bandReasonText: this.data.zh ? '已导入织稿文件，请同时确认花带与配色' : 'Chart imported — please confirm band & colours',
-              confirmMotif: false,
-              confirmBand: false,
-              confirmColors: false,
-              confirmedCount: 0
+              bandReasonText: this.data.zh ? '已导入织稿文件，可点选花带与配色后织入' : 'Chart imported — adjust band & colours or weave directly'
             }, () => this.recomputeUpload());
           },
           fail: () => wx.showToast({ title: this.data.zh ? '读取文件失败' : 'Failed to read file', icon: 'none' })
@@ -500,7 +574,6 @@ Page({
   },
 
   drawUploadPreviews(motif, palId) {
-    // 1. Source cropped region preview
     this.withCachedCanvas('#srcPreviewCanvas', (ctx, w, h) => {
       ctx.fillStyle = '#F7F3EC';
       ctx.fillRect(0, 0, w, h);
@@ -523,7 +596,6 @@ Page({
       }
     });
 
-    // 2. Pinzi woven motif preview
     const pinziTile = composeSingleMotif(motif, palId, { lattice: 'pinzi', pad: 2 });
     const pinziWoven = weavePanel(pinziTile, { maxFloat: 5, tiePattern: 'twill' });
 
@@ -531,7 +603,6 @@ Page({
       renderCloth(ctx, pinziWoven, w, h, { mode: 'face', zoomLevel: 'full', fringe: false, pad: 4, lighting: false });
     });
 
-    // 3. Pinzi brick chart preview
     this.withCachedCanvas('#draftPreviewCanvas', (ctx, w, h) => {
       renderDraft(ctx, pinziWoven, w, h, { draftMode: 'pinzi', guides: 8, showRods: false, highlightPinzi: false });
     });
@@ -545,14 +616,11 @@ Page({
     });
   },
 
-  // -------------------- 3-ITEM ADJUSTMENT & CONFIRMATION HANDLERS --------------------
+  // -------------------- ADJUSTMENT & 1-TAP APPLY --------------------
 
   onSetCropMode(e) {
     app.haptic();
-    this.setData({ cropMode: e.currentTarget.dataset.crop, confirmMotif: false }, () => {
-      this.syncConfirmedCount();
-      this.recomputeUpload();
-    });
+    this.setData({ cropMode: e.currentTarget.dataset.crop }, () => this.recomputeUpload());
   },
 
   onToggleFineTune() {
@@ -594,51 +662,7 @@ Page({
     this.setData({ colorChoice: e.currentTarget.dataset.choice }, () => this.recomputeUpload());
   },
 
-  syncConfirmedCount() {
-    const { confirmMotif, confirmBand, confirmColors } = this.data;
-    const count = (confirmMotif ? 1 : 0) + (confirmBand ? 1 : 0) + (confirmColors ? 1 : 0);
-    this.setData({ confirmedCount: count });
-  },
-
-  onToggleConfirmItem(e) {
-    app.haptic();
-    const key = e.currentTarget.dataset.item;
-    this.setData({ [key]: !this.data[key] }, () => this.syncConfirmedCount());
-  },
-
-  onAcceptAllThree() {
-    app.haptic('medium');
-    this.setData({
-      confirmMotif: true,
-      confirmBand: true,
-      confirmColors: true,
-      confirmedCount: 3
-    });
-  },
-
   onConfirmAndWeave() {
-    const zh = this.data.zh;
-    const { confirmMotif, confirmBand, confirmColors } = this.data;
-    if (!confirmMotif || !confirmBand || !confirmColors) {
-      app.haptic();
-      const missing = [];
-      if (!confirmMotif) missing.push(zh ? '① 中心纹样' : '1. Motif');
-      if (!confirmBand) missing.push(zh ? '② 上下花带' : '2. Border Band');
-      if (!confirmColors) missing.push(zh ? '③ 配色方案' : '3. Colour Scheme');
-      wx.showModal({
-        title: zh ? '请先确认三项内容' : 'Please Confirm All 3 Items',
-        content: (zh ? '以下项目尚未勾选确认：\n' : 'Still awaiting your confirmation:\n') + missing.join('、'),
-        confirmText: zh ? '三项均满意并织造' : 'Accept All & Weave',
-        cancelText: zh ? '返回检查' : 'Review',
-        success: (m) => {
-          if (m.confirm) {
-            this.onAcceptAllThree();
-            this.applyConfirmedToStudio();
-          }
-        }
-      });
-      return;
-    }
     this.applyConfirmedToStudio();
   },
 
@@ -665,11 +689,13 @@ Page({
     d.ikat = false;
     d.lattice = 'pinzi';
     app.globalData.pendingStudioMode = 'face';
+    app.persistState({ recordRecent: true });
     wx.navigateBack({ delta: 1 });
   },
 
   onSendToDoodle() {
     if (!this.currentImportedMotif) return;
+    this.pushDoodleUndo();
     const src = this.currentImportedMotif;
     const N = this.data.doodleSize;
     const rows = [];
@@ -684,10 +710,30 @@ Page({
     }
     this.doodleRows = rows;
     this.canvasCache = {};
-    this.setData({ activeTab: 'doodle' }, () => setTimeout(() => this.drawDoodleAll(), 40));
+    this.setData({ activeTab: 'doodle' }, () => {
+      this.scheduleDoodleSave();
+      setTimeout(() => this.drawDoodleAll(), 40);
+    });
   },
 
-  // -------------------- PINZI MIRROR DOODLE PAD --------------------
+  // -------------------- INTERRUPTION-SAFE PINZI MIRROR DOODLE PAD --------------------
+
+  pushDoodleUndo() {
+    if (!this.doodleRows) return;
+    const snap = this.doodleRows.map((r) => new Uint8Array(r));
+    this.doodleUndoStack.push(snap);
+    if (this.doodleUndoStack.length > MAX_DOODLE_UNDO) this.doodleUndoStack.shift();
+    if (!this.data.canUndoDoodle) this.setData({ canUndoDoodle: true });
+  },
+
+  onUndoDoodle() {
+    if (!this.doodleUndoStack.length) return;
+    app.haptic();
+    this.doodleRows = this.doodleUndoStack.pop();
+    this.setData({ canUndoDoodle: this.doodleUndoStack.length > 0 });
+    this.drawDoodleAll();
+    this.scheduleDoodleSave();
+  },
 
   initDoodleFromTemplate(tplId) {
     const tpl = DOODLE_TEMPLATES[tplId] || DOODLE_TEMPLATES.coconut;
@@ -718,30 +764,42 @@ Page({
 
   onLoadDoodleTemplate(e) {
     app.haptic();
+    this.pushDoodleUndo();
     this.initDoodleFromTemplate(e.currentTarget.dataset.tpl);
     this.drawDoodleAll();
+    this.scheduleDoodleSave();
   },
 
   onToggleDoodlePinzi() {
     app.haptic();
-    this.setData({ doodlePinzi: !this.data.doodlePinzi }, () => this.drawDoodleAll());
+    this.setData({ doodlePinzi: !this.data.doodlePinzi }, () => {
+      this.drawDoodleAll();
+      this.scheduleDoodleSave();
+    });
   },
 
   onToggleDoodleMirror() {
     app.haptic();
-    this.setData({ doodleMirror: !this.data.doodleMirror });
+    this.setData({ doodleMirror: !this.data.doodleMirror }, () => this.scheduleDoodleSave());
   },
 
   onPickBrush(e) {
     app.haptic();
-    this.setData({ doodleBrush: Number(e.currentTarget.dataset.brush) });
+    this.setData({ doodleBrush: Number(e.currentTarget.dataset.brush) }, () => this.scheduleDoodleSave());
   },
 
   onClearDoodle() {
     app.haptic();
+    this.pushDoodleUndo();
     const N = this.data.doodleSize;
     this.doodleRows = Array.from({ length: N }, () => new Uint8Array(N));
     this.drawDoodleAll();
+    this.scheduleDoodleSave();
+  },
+
+  onDoodleTouchStart(e) {
+    this.pushDoodleUndo();
+    this.onDoodleTouch(e);
   },
 
   onDoodleTouch(e) {
@@ -766,6 +824,10 @@ Page({
       this.doodleRows[r][maxC - 1 - c] = brush;
     }
     this.drawDoodleAll();
+  },
+
+  onDoodleTouchEnd() {
+    this.scheduleDoodleSave();
   },
 
   drawDoodleAll() {
@@ -834,6 +896,7 @@ Page({
 
   onWeaveDoodleIntoCloth() {
     app.haptic('medium');
+    this.saveDoodleNow();
     const N = this.data.doodleSize;
     const rows = this.doodleRows.map((r) => new Uint8Array(r));
     const nativePinzi = this.data.doodlePinzi;
@@ -853,7 +916,17 @@ Page({
     app.globalData.design.ikat = false;
     app.globalData.design.lattice = 'pinzi';
     app.globalData.pendingStudioMode = 'face';
+    app.persistState({ recordRecent: true });
     wx.navigateBack({ delta: 1 });
+  },
+
+  onShareAppMessage() {
+    this.saveDoodleNow();
+    const meta = app.getShareMeta();
+    return {
+      title: meta.shareTitle,
+      path: meta.path
+    };
   },
 
   /**

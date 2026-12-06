@@ -9,10 +9,14 @@
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 
+const memStore = Object.create(null);
 global.wx = {
   getWindowInfo: () => ({ windowWidth: 390, windowHeight: 844, pixelRatio: 3, statusBarHeight: 47 }),
   getSystemInfoSync: () => global.wx.getWindowInfo(),
+  getAppBaseInfo: () => ({ language: 'zh_CN' }),
   getMenuButtonBoundingClientRect: () => ({ top: 51, left: 296, width: 87, height: 32, right: 383, bottom: 83 }),
+  getStorageSync: (k) => (k in memStore ? memStore[k] : ''),
+  setStorageSync: (k, v) => { memStore[k] = v; },
   vibrateShort() {},
   showModal() {}
 };
@@ -233,6 +237,238 @@ function recordingCtx() {
     JSON.parse(pinzi.generateJson(w)).seal === '哈桑' &&
     pinzi.generateChart(w, 'txt').indexOf('哈桑') > 0 && pinzi.generateChart(w, 'csv').indexOf('哈桑') > 0 &&
     pinzi.generateLatex(app.globalData.design, null).indexOf('哈桑') > 0);
+  setDesign({});
+}
+
+// ---------------------------------------------------------------- 6. WeChat usability: persistence, zero-typing presets & shareable states
+{
+  const fs = require('fs');
+  const vm = require('vm');
+  const storage = require(path.join(ROOT, 'engine/storage.js'));
+
+  // 6a. Studio state persistence round-trip (interruption recovery)
+  const sampleDoodle = {
+    w: 13,
+    h: 13,
+    nativePinzi: true,
+    nameZh: '手绘测试',
+    nameEn: 'Test Doodle',
+    rows: motifs.DOODLE_TEMPLATES.heart.rows.map((r) => new Uint8Array(r))
+  };
+  const savedOk = storage.saveStudioState({
+    lang: 'en',
+    design: { ...baseDesign, palette: 'madder', format: 'scarf', seed: 77 },
+    customMotif: sampleDoodle,
+    photoPalette: { ground: '#1E324F', paneGround: '#1E324F', threads: ['#F0D898', '#C74F40'] },
+    postcard: { exportKind: 'card', exportBg: 'bamboo', blessingId: 'peace', customTitle: 'Peace & Joy' },
+    viewMode: 'back',
+    zoomLevel: 'macro'
+  });
+  const loaded = storage.loadStudioState();
+  const doodleExact = loaded && loaded.customMotif && loaded.customMotif.rows.every((r, i) =>
+    r instanceof Uint8Array && Array.from(r).join() === Array.from(sampleDoodle.rows[i]).join()
+  );
+  check('studio state persists and restores design, custom motif & postcard prefs',
+    savedOk && loaded && loaded.lang === 'en' && loaded.design.palette === 'madder' &&
+    loaded.design.format === 'scarf' && loaded.postcard.blessingId === 'peace' &&
+    loaded.viewMode === 'back' && doodleExact);
+
+  // 6b. Recent designs deduplication & cap (max 6)
+  for (let i = 0; i < 8; i++) {
+    storage.saveRecentDesign({ titleZh: `作品${i}`, titleEn: `Work ${i}`, design: { ...baseDesign, seed: 100 + i } });
+  }
+  storage.saveRecentDesign({ titleZh: '重复', titleEn: 'Dup', design: { ...baseDesign, seed: 107 } });
+  const recents = storage.loadRecentDesigns();
+  check('recent designs deduplicate and cap at 6 works', recents.length === 6 && recents[0].design.seed === 107);
+
+  // 6c. Recent motifs cap (max 8) & promotion
+  ['deer', 'frog', 'bird', 'fish', 'crab', 'turtle', 'peacock', 'ox', 'sun', 'deer'].forEach((id) => storage.pushRecentMotif(id));
+  const rm = storage.loadRecentMotifs();
+  check('recent motifs promote latest and cap at 8', rm.length === 8 && rm[0] === 'deer' && rm[1] === 'sun');
+
+  // 6d. Doodle draft persistence
+  const draftOk = storage.saveDoodleDraft({ size: 13, pinzi: true, mirror: false, brush: 2, activeTab: 'doodle', rows: sampleDoodle.rows });
+  const loadedDraft = storage.loadDoodleDraft();
+  check('doodle pad draft persists across WeChat interruptions',
+    draftOk && loadedDraft && loadedDraft.activeTab === 'doodle' && loadedDraft.mirror === false &&
+    loadedDraft.brush === 2 && loadedDraft.rows[3][3] === sampleDoodle.rows[3][3]);
+
+  // 6e. Compact URL-safe custom doodle sharing codec
+  const token = storage.encodeCustomMotif(sampleDoodle);
+  const decoded = storage.decodeCustomMotif(token);
+  const codecExact = decoded && decoded.w === 13 && decoded.h === 13 && decoded.nativePinzi === true &&
+    decoded.rows.every((r, i) => Array.from(r).join() === Array.from(sampleDoodle.rows[i]).join());
+  check('13x13 Pinzi doodle encodes into compact URL-safe share token',
+    token.length > 0 && token.length <= 70 && /^[A-Za-z0-9\-_]+$/.test(token) && codecExact,
+    `${token.length} chars`);
+
+  // 6f. Share query round-trip with custom doodle + blessing, plus previousDraft recovery
+  app.globalData.lang = 'zh';
+  app.globalData.customMotif = sampleDoodle;
+  setDesign({ format: 'panel', palette: 'madder', centreMode: 'figures', figure: 'custom', figureSequence: ['custom', 'deer', 'custom'], seed: 42 });
+  const shareQuery = app.getShareQuery({ blessingId: 'peace' });
+  const queryObj = Object.fromEntries(shareQuery.split('&').map((p) => p.split('=')));
+  app.persistState();
+  // Simulate another user with their own saved draft opening this shared card
+  app.globalData.customMotif = null;
+  setDesign({ format: 'belt', palette: 'jade', seed: 9 });
+  app.persistState();
+  app.globalData.launchedFromShare = false;
+  app.globalData.previousDraft = null;
+  app.onLaunch({ query: queryObj });
+  const sharedApplied = app.globalData.launchedFromShare && app.globalData.design.format === 'panel' &&
+    app.globalData.design.figureSequence[0] === 'custom' && app.globalData.customMotif &&
+    app.globalData.customMotif.rows[3][3] === sampleDoodle.rows[3][3] &&
+    app.globalData.sharedBlessingId === 'peace';
+  const hadPrev = app.globalData.previousDraft && app.globalData.previousDraft.design.format === 'belt';
+  const restoredPrev = app.restorePreviousDraft() && app.globalData.design.format === 'belt' && app.globalData.design.palette === 'jade';
+  check('shared card restores custom doodle while preserving receiver draft for 1-tap recovery',
+    sharedApplied && hadPrev && restoredPrev);
+
+  // 6g. Dynamic contextual share titles (Chinese & English)
+  app.globalData.lang = 'zh';
+  setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', figureSequence: ['bird', 'deer', 'bird'] });
+  const metaZh = app.getShareMeta({ customTitle: '椰风海韵' });
+  app.globalData.lang = 'en';
+  const metaEn = app.getShareMeta({ customTitle: 'Island Breeze' });
+  app.globalData.lang = 'zh';
+  check('share card metadata generates dynamic localized titles',
+    metaZh.shareTitle.indexOf('椰风海韵') >= 0 && metaZh.shareTitle.indexOf('鸟鹿多层锦') >= 0 &&
+    metaEn.shareTitle.indexOf('Island Breeze') >= 0 && metaEn.shareTitle.indexOf('Indigo Narrative') >= 0);
+
+  // 6h. 5:4 WeChat chat share card renderer
+  const w = app.buildCurrentWoven();
+  const cardCtx = recordingCtx();
+  const cardErrs = [];
+  for (const bg of ['paper', 'bamboo', 'charcoal', 'cloth']) {
+    try {
+      renderer.renderShareCard(bg === 'paper' ? cardCtx : recordingCtx(), w, 600, 480, {
+        bgStyle: bg,
+        clothGroundHex: '#164A6C',
+        title: metaZh.cardTitle,
+        subtitle: metaZh.cardSubtitle
+      });
+    } catch (e) {
+      cardErrs.push(`${bg}: ${e.message}`);
+    }
+  }
+  const cardSealStrokes = cardCtx.calls.filter(([k]) => k === 'lineTo').length;
+  check('5:4 WeChat share card renders cleanly with 哈桑 seal across all backdrops',
+    cardErrs.length === 0 && cardSealStrokes > 20, cardErrs.join('; '));
+
+  // 6i. Zero-typing presets & non-blocking UI verification
+  check('zero-typing blessing & subtitle presets include art-only and dynamic date',
+    motifs.BLESSINGS.length >= 8 && motifs.BLESSINGS.some((b) => b.empty) &&
+    Array.isArray(motifs.SUBTITLE_PRESETS) && motifs.SUBTITLE_PRESETS.some((s) => s.dynamicDate) &&
+    motifs.SUBTITLE_PRESETS.some((s) => s.empty));
+
+  const studioSrc = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+  const createSrc = fs.readFileSync(path.join(ROOT, 'pages/create/index.js'), 'utf8');
+  let syntaxOk = true;
+  try {
+    new vm.Script(studioSrc, { filename: 'pages/studio/index.js' });
+    new vm.Script(createSrc, { filename: 'pages/create/index.js' });
+  } catch (e) {
+    syntaxOk = false;
+  }
+  check('studio and create pages parse cleanly with zero blocking wx.showLoading calls',
+    syntaxOk && studioSrc.indexOf('wx.showLoading') < 0 && createSrc.indexOf('wx.showLoading') < 0);
+
+  setDesign({});
+}
+
+// ---------------------------------------------------------------- 7. Cultural completeness, v3.1.3 compliance & craft utility
+{
+  const thumb = require(path.join(ROOT, 'engine/thumb.js'));
+
+  // 7a. Visual motif PNG thumbnails
+  const uri1 = thumb.renderMotifThumb('deer', motifs.getFigure('deer'), palettes.PALETTES.hainan_indigo, 28);
+  const uri2 = thumb.renderMotifThumb('deer', motifs.getFigure('deer'), palettes.PALETTES.hainan_indigo, 28);
+  const rawPng = Buffer.from(uri1.replace(/^data:image\/png;base64,/, ''), 'base64');
+  const pngMagicOk = rawPng[0] === 0x89 && rawPng[1] === 0x50 && rawPng[2] === 0x4E && rawPng[3] === 0x47 &&
+    rawPng.readUInt32BE(16) === 28 && rawPng.readUInt32BE(20) === 28;
+  check('motif thumbnail generator produces valid cached 28x28 PNG data URIs',
+    uri1.startsWith('data:image/png;base64,') && uri1 === uri2 && pngMagicOk, `${rawPng.length} bytes`);
+
+  // 7b. Heritage fields: crosses & stripes
+  setDesign({ format: 'panel', centreMode: 'crosses', threadSize: 0.08 });
+  const wCross = app.buildCurrentWoven();
+  setDesign({ format: 'panel', centreMode: 'stripes', threadSize: 0.08 });
+  const wStripe = app.buildCurrentWoven();
+  const stripeDyedCount = wStripe.panel.warpDyed.reduce((n, v) => n + (v > 0 ? 1 : 0), 0);
+  check('heritage fields crosses and stripes compose and weave cleanly',
+    wCross.runs.length > 50 && stripeDyedCount > 100);
+
+  // 7c. Run Double-Face Embroidery (白沙润黎双面绣)
+  setDesign({ format: 'panel', technique: 'embroidery', centreMode: 'figures', figure: 'human', figureSequence: ['bird', 'human', 'bird'], lattice: 'square', threadSize: 0.09 });
+  const wEmb = app.buildCurrentWoven();
+  const embErrs = [];
+  try {
+    renderer.renderCloth(recordingCtx(), wEmb, 390, 760, { mode: 'face', zoomLevel: 'full' });
+    renderer.renderCloth(recordingCtx(), wEmb, 390, 760, { mode: 'back', zoomLevel: 'full' });
+  } catch (e) { embErrs.push(e.message); }
+  const embTex = pinzi.generateLatex(app.globalData.design, null);
+  check('Run double-face embroidery uses square 1:1 grid, identical front/back & emits dialect=run',
+    wEmb.technique === 'embroidery' && wEmb.panel.lattice === 'square' && wEmb.warpAspect === 1.0 &&
+    wEmb.backFloats.length === 0 && embErrs.length === 0 && embTex.indexOf('dialect=run') >= 0);
+
+  // 7d. Provenance & cultural meaning badges
+  const cHer = motifs.getMotifCulture('deer');
+  const cNew = motifs.getMotifCulture('coconut');
+  const cExp = motifs.getMotifCulture('trex');
+  check('provenance badges distinguish Heritage Ref, New Design, and Experimental motifs',
+    cHer.tier === 'heritage' && cHer.badgeZh === '传世参考' && cHer.noteZh.length > 8 &&
+    cNew.tier === 'newstyle' && cNew.badgeZh === '当代新创' &&
+    cExp.tier === 'experimental' && cExp.badgeZh === '趣味实验');
+
+  // 7e. Tap-on-cloth cellRects hit-testing + highlightSlot
+  setDesign({ format: 'panel', centreMode: 'figures', figureSequence: ['bird', 'deer', 'bird'], threadSize: 0.08 });
+  const wPanel = app.buildCurrentWoven();
+  const layout = renderer.renderCloth(recordingCtx(), wPanel, 390, 760, { mode: 'face', zoomLevel: 'full', highlightSlot: 1 });
+  check('renderCloth returns screen-space cellRects for all 3 motif slots',
+    layout && Array.isArray(layout.cellRects) && layout.cellRects.length === 3 &&
+    layout.cellRects.every((r) => r.w > 20 && r.h > 20));
+
+  // 7f. Row-by-row weaver companion & interactive Pinzi vs Skew comparison
+  const tileP = pinzi.composeSingleMotif(motifs.getFigure('coconut'), 'hainan_indigo', { lattice: 'pinzi', pad: 2 });
+  const tileS = pinzi.composeSingleMotif(motifs.getFigure('coconut'), 'hainan_indigo', { lattice: 'pinzi', skewTest: true, pad: 2 });
+  const wTP = pinzi.weavePanel(tileP, { maxFloat: 5 });
+  const wTS = pinzi.weavePanel(tileS, { maxFloat: 5 });
+  const draftErrs = [];
+  try {
+    renderer.renderDraft(recordingCtx(), wTP, 390, 760, { draftMode: 'pinzi', activeRow: 5 });
+    renderer.renderDraftCompare(recordingCtx(), wTP, wTS, 390, 760, { zh: true, activeRow: 5 });
+  } catch (e) { draftErrs.push(e.message); }
+  check('row-by-row draft stepper and Pinzi-vs-Skew comparison render cleanly', draftErrs.length === 0, draftErrs.join('; '));
+
+  // 7g. librocade v3.1.3 LaTeX & matte SVG compliance (and no caustics)
+  setDesign({ format: 'heritage_skirt', palette: 'hainan_festival', centreMode: 'crosses', symmetryTB: true, threadSize: 0.08 });
+  const tex313 = pinzi.generateLatex(app.globalData.design, null);
+  const svg313 = pinzi.generateSvg(app.buildCurrentWoven());
+  const json313 = JSON.parse(pinzi.generateJson(app.buildCurrentWoven()));
+  check('LaTeX, SVG and JSON exports match librocade v3.1.3 matte spec',
+    tex313.indexOf('palette=hainan-festival') >= 0 &&
+    tex313.indexOf('yarn-finish=matte') >= 0 &&
+    tex313.indexOf('border=twined') >= 0 &&
+    tex313.indexOf('selvedge=hainan') >= 0 &&
+    tex313.indexOf('fringe-direction=horizontal') >= 0 &&
+    tex313.indexOf('top-bottom=structural') >= 0 &&
+    tex313.indexOf('field=field:crosses') >= 0 &&
+    svg313.indexOf('stroke-linecap="butt"') >= 0 &&
+    json313.version === '3.1.3');
+
+  // 7h. Elder / Artisan Care Mode auto-detection & persistence
+  global.wx.getAppBaseInfo = () => ({ language: 'zh_CN', fontSizeScaleFactor: 1.25 });
+  const autoCare = app.detectCareMode();
+  app.toggleCareMode();
+  const careAfter = app.globalData.careMode;
+  app.persistState();
+  const storageMod = require(path.join(ROOT, 'engine/storage.js'));
+  const reloadedCare = storageMod.loadStudioState();
+  global.wx.getAppBaseInfo = () => ({ language: 'zh_CN', fontSizeScaleFactor: 1.0 });
+  check('Care Mode auto-detects WeChat fontSizeScaleFactor and persists manual toggle',
+    autoCare === true && reloadedCare && reloadedCare.careMode === careAfter);
+
   setDesign({});
 }
 

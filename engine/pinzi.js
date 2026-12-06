@@ -564,9 +564,11 @@ function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, band
  */
 function composePanel(state, customMotif) {
   const pal = PALETTES[state.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
-  const lattice = state.lattice || 'pinzi';
+  const technique = state.technique === 'embroidery' ? 'embroidery' : (state.technique === 'ikat' || state.centreMode === 'ikat' ? 'ikat' : 'brocade');
+  const lattice = technique === 'embroidery' ? 'square' : (state.lattice || 'pinzi');
   const seed = state.seed || 21;
   const rng = makeRng(seed);
+  const figureCells = [];
 
   const groundRgb = hexToRgb(pal.ground);
   const paneRgb = hexToRgb(pal.paneGround || pal.ground);
@@ -673,6 +675,10 @@ function composePanel(state, customMotif) {
     const deerFig = (state.figure && state.figure !== 'coconut') ? state.figure : 'deer';
     stampFitted(deerFig, Math.round(cLo + spanW * 0.27), midY, spanW * 0.40, hCenter - 3, deerSlots, false);
     stampFitted(deerFig, Math.round(cLo + spanW * 0.73), midY, spanW * 0.40, hCenter - 3, deerSlots, true);
+    figureCells.push(
+      { slot: 0, c0: cLo, c1: cMid, r0: rDeerLo, r1: rDeerHi },
+      { slot: 1, c0: cMid, c1: cHi, r0: rDeerLo, r1: rDeerHi }
+    );
     // Small vertical bead separator between the two confronting deer
     for (let rr = rDeerLo + 3; rr <= rDeerHi - 3; rr += 3) grid[cMid * nr + rr] = cAmber;
 
@@ -757,6 +763,11 @@ function composePanel(state, customMotif) {
     stampFitted(deerId, cMid, rBirdMid, archW - 8, hBirdReg - 4, [cCream, cRed, cOchre, cCream], false);
     stampFitted('peacock', Math.round(cLo + spanW * 0.18), rBirdMid, spanW * 0.30, hBirdReg, [cRed, cCream, cGreen, cOchre], false);
     stampFitted('peacock', Math.round(cLo + spanW * 0.82), rBirdMid, spanW * 0.30, hBirdReg, [cRed, cCream, cGreen, cOchre], true);
+    figureCells.push(
+      { slot: 0, c0: cLo, c1: cMid - Math.floor(archW / 2), r0: y1, r1: y2 },
+      { slot: 1, c0: cMid - Math.floor(archW / 2), c1: cMid + Math.floor(archW / 2), r0: y1, r1: y2 },
+      { slot: 2, c0: cMid + Math.floor(archW / 2), c1: cHi, r0: y1, r1: y2 }
+    );
     drawBeadRow(grid, nc, nr, y2, cLo, cHi, cCream, 0, 2);
 
     // 3. Diamond-eye lattice band
@@ -841,6 +852,13 @@ function composePanel(state, customMotif) {
       const cx = Math.round(cLo + spanW * ((k + 0.5) / seq2.length));
       const sCols = [festCols[(k + 1) % 5], festCols[(k + 3) % 5], festCols[(k + 4) % 5], festCols[k % 5]];
       stampFitted(seq2[k], cx, r2Mid, spanW * 0.19, r2H, sCols, k >= 3);
+      figureCells.push({
+        slot: k,
+        c0: Math.round(cLo + spanW * (k / seq2.length)),
+        c1: Math.round(cLo + spanW * ((k + 1) / seq2.length)),
+        r0: yReg2Lo,
+        r1: yReg2Hi
+      });
     }
 
     // Top pin-stripes + miniature figure band
@@ -1022,6 +1040,64 @@ function composePanel(state, customMotif) {
           else if (Math.floor(d1) % 3 === 0 && best) grid[c * nr + r] = best.ci;
         }
       }
+    } else if (centreMode === 'crosses') {
+      // Heritage field:crosses (librocadelibraryheritage.code.tex)
+      // Columns of nested lozenges along the warp with thick X-crosses between them.
+      const pX = fieldDensity === 'dense' ? 18 : (fieldDensity === 'sparse' ? 26 : 22);
+      const pY = fieldDensity === 'dense' ? 10 : (fieldDensity === 'sparse' ? 14 : 12);
+      const hpX = Math.floor(pX / 2);
+      const hpY = Math.floor(pY / 2);
+      const cMid = Math.floor(nc / 2);
+      for (let r = paneLo + 2; r <= paneHi - 2; r++) {
+        const y = r - paneMidY;
+        for (let c = cLo; c < cHi; c++) {
+          const x = c - cMid;
+          const u = mod(x + hpX, pX) - hpX;
+          const v = mod(y + hpY, pY) - hpY;
+          const d = Math.abs(u) + Math.abs(v);
+          if (d === 6 || d === 3) {
+            grid[c * nr + r] = fCol(0);
+          } else if (d <= 1) {
+            grid[c * nr + r] = fCol(2);
+          } else {
+            const w = mod(x + hpX + Math.floor(pX / 2), pX) - hpX;
+            const z = mod(y + hpY + Math.floor(pY / 2), pY) - hpY;
+            const aw = Math.abs(w), az = Math.abs(z);
+            if (Math.max(aw, az) <= 4 && Math.abs(aw - az) <= 1) {
+              grid[c * nr + r] = fCol(1);
+            } else if (aw + az === 6) {
+              grid[c * nr + r] = fCol(2);
+            }
+          }
+        }
+      }
+    } else if (centreMode === 'stripes') {
+      // Heritage warp-dyed field:stripes (librocadelibraryheritage.code.tex)
+      // 36-end repeating warp stripes with picked-up zigzags and small lozenges.
+      const period = fieldDensity === 'dense' ? 28 : (fieldDensity === 'sparse' ? 42 : 36);
+      const scale36 = 36 / period;
+      for (let c = cLo; c < cHi; c++) {
+        const c36 = Math.floor(mod(c + seed, period) * scale36);
+        for (let r = paneLo + 2; r <= paneHi - 2; r++) {
+          let ci = 0;
+          if (c36 <= 1) ci = fCol(0);
+          else if (c36 === 3) ci = fCol(1);
+          else if (c36 >= 6 && c36 <= 12) {
+            const frac = (r / 12) - Math.floor(r / 12);
+            const t = 4 * Math.abs(frac - 0.5) - 1;
+            if (c36 === 9 + Math.round(3 * t)) ci = fCol(2);
+            else if (c36 === 6 || c36 === 12) ci = fCol(3);
+          } else if (c36 === 15) ci = fCol(3);
+          else if (c36 >= 18 && c36 <= 19) ci = fCol(0);
+          else if (c36 >= 22 && c36 <= 28) {
+            const e = Math.abs(c36 - 25) + Math.abs(mod(r + 4, 8) - 4);
+            if (e === 3) ci = fCol(1);
+            else if (e === 0) ci = fCol(0);
+          } else if (c36 === 31) ci = fCol(1);
+          else if (c36 >= 33 && c36 <= 34) ci = (r & 1) === 0 ? fCol(2) : fCol(0);
+          if (ci > 0) warpDyed[c * nr + r] = ci;
+        }
+      }
     } else if (centreMode === 'ikat') {
       const bundleSize = fieldDensity === 'dense' ? 4 : (fieldDensity === 'sparse' ? 7 : 5);
       const pX = fieldDensity === 'dense' ? 18 : (fieldDensity === 'sparse' ? 32 : 24);
@@ -1062,6 +1138,13 @@ function composePanel(state, customMotif) {
         const isRightHalf = k >= Math.floor((nCells + 1) / 2);
         const useAlt = (k & 1) === 1;
         stampFitted(figId, cx, paneMidY, cellW * 0.88, paneH * 0.92, useAlt ? slotSetAlt : slotSet, !!(state.symmetryLR && isRightHalf));
+        figureCells.push({
+          slot: k,
+          c0: Math.round(cLo + cellW * k),
+          c1: Math.round(cLo + cellW * (k + 1)),
+          r0: paneLo + 2,
+          r1: paneHi - 2
+        });
 
         if (k < nCells - 1 && sepMode !== 'none') {
           const sx = Math.round(cLo + cellW * (k + 1));
@@ -1136,7 +1219,7 @@ function composePanel(state, customMotif) {
 
   return {
     nc, nr, grid, gground, warpDyed, warpCol, rowEdgeCol, colours, isGround,
-    lattice, paletteId: pal.id, paneLo: rLo, paneHi: rHi, seed,
+    lattice, technique, figureCells, paletteId: pal.id, paneLo: rLo, paneHi: rHi, seed,
     headingRows,
     fringeDir: resolvedFringeDir,
     twinedCord: {
@@ -1204,11 +1287,13 @@ function isTie(c, r, L, pattern) {
  * carries/turns, and weavability screening metrics.
  */
 function weavePanel(panel, userOpts = {}) {
-  const maxFloat = userOpts.maxFloat !== undefined ? userOpts.maxFloat : 3;
-  const tiePattern = userOpts.tiePattern || 'twill';
-  const backCarry = userOpts.backCarry !== undefined ? userOpts.backCarry : 10;
+  const technique = userOpts.technique || panel.technique || 'brocade';
+  const isEmbroidery = technique === 'embroidery';
+  const maxFloat = isEmbroidery ? 3 : (userOpts.maxFloat !== undefined ? userOpts.maxFloat : 3);
+  const tiePattern = isEmbroidery ? 'none' : (userOpts.tiePattern || 'twill');
+  const backCarry = isEmbroidery ? 0 : (userOpts.backCarry !== undefined ? userOpts.backCarry : 10);
   const stitch = userOpts.stitch || 2;
-  const warpAspect = userOpts.warpAspect || (panel.lattice === 'pinzi' ? 0.80 : 0.92);
+  const warpAspect = userOpts.warpAspect || (isEmbroidery ? 1.0 : (panel.lattice === 'pinzi' ? 0.80 : 0.92));
 
   const { nc, nr, grid, isGround } = panel;
   const runs = [];
@@ -1378,10 +1463,11 @@ function weavePanel(panel, userOpts = {}) {
 
   return {
     panel,
+    technique,
     runs,
     faceties,
-    backFloats,
-    backPasses,
+    backFloats: isEmbroidery ? [] : backFloats,
+    backPasses: isEmbroidery ? [] : backPasses,
     backties,
     rodOfRow,
     colTone,
@@ -1528,25 +1614,45 @@ function generateWif(woven, title = 'librocade pinzi cloth') {
 }
 
 /**
- * Generate a copy-pasteable LaTeX snippet for desktop librocade v2.9 users.
+ * Generate a copy-pasteable LaTeX snippet compliant with desktop librocade v3.1.3.
  */
 function generateLatex(state, customMotif) {
   const sym = state.symmetryLR && state.symmetryTB
     ? 'both'
     : (state.symmetryLR ? 'left-right' : (state.symmetryTB ? 'top-bottom' : 'none'));
-  const ts = state.threadSize || 0.10;
+  const ts = state.threadSize || 0.08;
+  const palKey = String(state.palette || 'hainan_indigo').replace(/^hainan_/, 'hainan-');
+  const tech = state.technique === 'embroidery'
+    ? 'embroidery'
+    : ((state.technique === 'ikat' || state.centreMode === 'ikat' || state.ikat) ? 'ikat' : 'brocade');
+  const isHeritageFmt = String(state.format || '').indexOf('heritage_') === 0;
+  const isHorizFringe = state.fringeDir === 'horizontal' ||
+    ((!state.fringeDir || state.fringeDir === 'auto') && (state.format === 'heritage_skirt' || state.format === 'belt'));
+
   const parts = [
     `seed=${state.seed || 21}`,
     state.palette === 'photo' && PALETTES.photo
       ? `ground={${PALETTES.photo.ground}}, colours={${PALETTES.photo.threads.join(',')}}`
-      : `palette=${state.palette || 'cobalt'}`,
+      : `palette=${palKey}`,
     `stitch-size=${ts.toFixed(2)}cm`,
-    state.lattice === 'pinzi' ? 'structure=backstrap brocade' : 'lattice=square',
-    `symmetry=${sym}`,
-    'border=braid',
-    `lower-band=${state.band || 'crosses'}`
+    tech === 'embroidery'
+      ? 'dialect=run'
+      : (tech === 'ikat'
+        ? 'dialect=meifu'
+        : (state.lattice === 'pinzi' ? 'structure=backstrap brocade' : 'lattice=square')),
+    'yarn-finish=matte',
+    `symmetry=${sym}`
   ];
-  if (state.format === 'allover') parts.push('width=16cm', 'height=16cm');
+  if (state.symmetryTB) parts.push('top-bottom=structural');
+  parts.push('border=twined');
+  if (isHeritageFmt) parts.push('selvedge=hainan');
+  if (state.fringeDir === 'none') {
+    parts.push('fringe=none');
+  } else if (isHorizFringe) {
+    parts.push('fringe=sides', 'fringe-direction=horizontal');
+  }
+  parts.push(`lower-band=${state.band || 'crosses'}`);
+  if (state.format === 'allover' || state.format === 'heritage_diamond') parts.push('width=16cm', 'height=16cm');
   else if (state.format === 'scarf') parts.push('width=18cm', 'height=12cm');
   else if (state.format === 'belt') parts.push('width=18cm', 'height=5cm');
 
@@ -1561,11 +1667,14 @@ function generateLatex(state, customMotif) {
   } else if (cm === 'medallions') {
     parts.push('centre=medallions');
   } else {
-    parts.push('centre=field', `field=${cm}`);
+    const fieldName = (cm === 'diamonds' || cm === 'crosses' || cm === 'stripes' || cm === 'ikat')
+      ? `field:${cm}`
+      : cm;
+    parts.push('centre=field', `field=${fieldName}`);
   }
   parts.push('fit-width=\\linewidth');
 
-  let code = `% ${ATTRIBUTION_EN}\n`;
+  let code = `% ${ATTRIBUTION_EN}\n% librocade v3.1.3\n`;
   if (state.figure === 'custom' && customMotif) {
     // Emit a compact TikZ \DeclareLiFigure for the user's custom motif
     const lines = ['\\DeclareLiFigure{custom}{%'];
@@ -1595,7 +1704,7 @@ function generateLatex(state, customMotif) {
 
 
 /**
- * Generate a standalone vector SVG of the woven cloth (v3.0 parity).
+ * Generate a standalone vector SVG of the woven cloth (v3.1.3 matte spun-cotton parity).
  */
 function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
   const { panel, runs, colTone, rowTone, stitch, warpAspect } = woven;
@@ -1616,7 +1725,7 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}">`,
     `  <title>${String(title).replace(/[<>&"]/g, '')}</title>`,
-    `  <desc>${ATTRIBUTION_EN.replace(/[<>&"]/g, '')}</desc>`,
+    `  <desc>${ATTRIBUTION_EN.replace(/[<>&"]/g, '')} (librocade 3.1.3 matte)</desc>`,
     `  <defs><clipPath id="c"><rect x="0" y="0" width="${W.toFixed(1)}" height="${H.toFixed(1)}"/></clipPath></defs>`,
     `  <g transform="translate(${pad},${(pad + H).toFixed(1)}) scale(1,-1)">`,
     `    <rect x="0" y="0" width="${W.toFixed(1)}" height="${H.toFixed(1)}" fill="${rgbToHex(colours[1])}"/>`
@@ -1644,32 +1753,30 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
     }
   }
 
-  // Pattern floats + cylindrical highlight + binding ends
+  // Pattern floats — v3.1.3 matte spun-cotton (butt caps, 0.94*Py, quantized slub, diffuse crown)
   out.push('    <g clip-path="url(#c)">');
-  const hh = 0.84 * Py;
-  const rCap = hh * 0.46;
+  const hh = 0.94 * Py;
+  const tuck = 0.04 * Py;
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i];
-    const base = scaleRgb(colours[run.ci], rowTone[run.r]);
-    const dk = mixScalar(base, 0, 0.24);
-    const hi = mixScalar(base, 1, 0.26);
+    const slubIdx = Math.floor(hash(run.a, run.r, panel.seed) * 3);
+    const slub = slubIdx === 0 ? 0.98 : (slubIdx === 2 ? 1.02 : 1.00);
+    const base = scaleRgb(colours[run.ci], rowTone[run.r] * slub);
+    const dk = mixScalar(base, 0, 0.20);
+    const crown = mixScalar(base, 1, 0.11);
     const off = pinzi ? 0.5 * (run.r & 1) : 0;
-    const x0 = (run.a + off) * Px + 0.05 * Px;
-    const fw = (run.b - run.a + 1) * Px - 0.10 * Px;
+    const x0 = (run.a + off) * Px + tuck;
+    const x1 = Math.max(x0 + 0.8, (run.b + 1 + off) * Px - tuck);
     const yc = (run.r + 0.5) * Py;
-    const xA = x0 + rCap;
-    const xB = Math.max(xA, x0 + fw - rCap);
-    out.push(`      <line x1="${xA.toFixed(1)}" y1="${yc.toFixed(1)}" x2="${xB.toFixed(1)}" y2="${yc.toFixed(1)}" stroke="${rgbToHex(dk)}" stroke-width="${hh.toFixed(1)}" stroke-linecap="round"/>`);
-    out.push(`      <line x1="${xA.toFixed(1)}" y1="${(yc + 0.10 * hh).toFixed(1)}" x2="${xB.toFixed(1)}" y2="${(yc + 0.10 * hh).toFixed(1)}" stroke="${rgbToHex(base)}" stroke-width="${(hh * 0.66).toFixed(1)}" stroke-linecap="round"/>`);
-    if (fw > 0.7 * hh) {
-      out.push(`      <line x1="${xA.toFixed(1)}" y1="${(yc + 0.22 * hh).toFixed(1)}" x2="${xB.toFixed(1)}" y2="${(yc + 0.22 * hh).toFixed(1)}" stroke="${rgbToHex(hi)}" stroke-width="${(hh * 0.15).toFixed(1)}" stroke-linecap="round"/>`);
-    }
+    out.push(`      <line x1="${x0.toFixed(1)}" y1="${(yc - 0.12 * hh).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(yc - 0.12 * hh).toFixed(1)}" stroke="${rgbToHex(dk)}" stroke-width="${(hh * 0.84).toFixed(1)}" stroke-linecap="butt"/>`);
+    out.push(`      <line x1="${x0.toFixed(1)}" y1="${yc.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${yc.toFixed(1)}" stroke="${rgbToHex(base)}" stroke-width="${(hh * 0.78).toFixed(1)}" stroke-linecap="butt"/>`);
+    out.push(`      <line x1="${x0.toFixed(1)}" y1="${(yc + 0.18 * hh).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(yc + 0.18 * hh).toFixed(1)}" stroke="${rgbToHex(crown)}" stroke-width="${(hh * 0.24).toFixed(1)}" stroke-linecap="butt"/>`);
     for (let ti = 0; ti < run.ties.length; ti++) {
       const t = run.ties[ti];
       const shift = pinzi ? ((run.r & 1) * Math.floor(b / 2)) : 0;
       const xc = (Math.min(nc * b - 1, t * b + shift) + 0.5) * Tx;
       const bc = colours[gground[t * nr + run.r] || 1];
-      out.push(`      <line x1="${xc.toFixed(1)}" y1="${(yc - 0.36 * hh).toFixed(1)}" x2="${xc.toFixed(1)}" y2="${(yc + 0.36 * hh).toFixed(1)}" stroke="${rgbToHex(bc)}" stroke-width="${(0.86 * Tx).toFixed(1)}" stroke-linecap="round"/>`);
+      out.push(`      <line x1="${xc.toFixed(1)}" y1="${(yc - 0.44 * hh).toFixed(1)}" x2="${xc.toFixed(1)}" y2="${(yc + 0.44 * hh).toFixed(1)}" stroke="${rgbToHex(bc)}" stroke-width="${(0.86 * Tx).toFixed(1)}" stroke-linecap="butt"/>`);
     }
   }
   out.push('    </g>', '  </g>');
@@ -1696,7 +1803,7 @@ function generateChart(woven, format = 'txt') {
   const syms = '123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const lines = [];
   if (format === 'csv') {
-    lines.push(`# librocade 3.0,${nc}x${nr},lattice=${lattice}`);
+    lines.push(`# librocade 3.1.3,${nc}x${nr},lattice=${lattice}`);
     lines.push(`# ${ATTRIBUTION_EN}`);
     for (let r = nr - 1; r >= 0; r--) {
       const row = [];
@@ -1707,7 +1814,7 @@ function generateChart(woven, format = 'txt') {
       lines.push(row.join(','));
     }
   } else {
-    lines.push(`# librocade 3.0 counted stitch chart (${nc} cols x ${nr} rows, lattice=${lattice})`);
+    lines.push(`# librocade 3.1.3 counted stitch chart (${nc} cols x ${nr} rows, lattice=${lattice})`);
     lines.push(`# ${ATTRIBUTION_EN}`);
     lines.push(`# . = ground (${rgbToHex(colours[1])})`);
     yarnHex.forEach((h, i) => lines.push(`# ${syms[i] || '*'} = yarn ${i + 1} (${h})`));
@@ -1763,14 +1870,15 @@ function generateJson(woven, title = 'Li Brocade Pinzi Cloth') {
   }
   return JSON.stringify({
     generator: 'librocade-mp',
-    version: '3.0',
+    version: '3.1.3',
     attribution: ATTRIBUTION_EN,
     seal: SEAL_NAME,
     title,
+    technique: woven.technique || 'brocade',
     w: nc,
     h: nr,
     stitch,
-    thread_size_cm: threadSize || 0.10,
+    thread_size_cm: threadSize || 0.08,
     lattice,
     warp_aspect: warpAspect,
     palette: { ground: rgbToHex(colours[1]), threads },

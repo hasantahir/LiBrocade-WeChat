@@ -19,7 +19,7 @@ The two rows marked "when listed" depend on the options the platform shows for t
 
 ## 其他填写项 · Other fields
 
-- 信息保存 · Storage: 不保存。照片、文件只在当前使用过程中于本机内存处理，不写入存储，不上传。
+- 信息保存 · Storage: 照片和导入文件只在当前使用过程中于本机内存处理，不上传服务器；用户的织锦草稿参数、界面语言和最近使用的纹样仅保存在本机小程序缓存（`wx.setStorageSync`）用于断点续织，不上传，不收集身份信息。
 - 信息共享 · Sharing: 不向任何第三方共享或转让，不公开披露。
 - 联系方式 · Contact: （填写项目联系邮箱 · fill in the project contact e-mail）
 
