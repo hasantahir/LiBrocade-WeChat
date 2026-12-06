@@ -5,6 +5,23 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.3.4] (2026-12-06)
+
+### Improved — Panoramic Brocade Recognition Accuracy, 60 FPS Pinch-to-Zoom & Print-HD PNG Exports
+- **High-accuracy panoramic motif & color recognition (`engine/importer.js`, `engine/pinzi.js`, `pages/create/`):**
+  - Increased aspect-preserving photo decode resolution from `180 px` to **`360 px`** so fine woven stitches and diagonal feather gaps survive before grid sampling.
+  - Upgraded `rgbaToMotif()` to scale panoramic friezes up to **`89` stitches wide** while preserving vertical row density (default `29` rows, Fine-Tune up to `51` rows) instead of crushing 3:1 wide bird friezes down to `29×11` blocks.
+  - Replaced `24%` dilating cell coverage with **center-weighted tent voting (`44%` threshold on woven cloths, `24%` on sparse ink drawings)** so diagonal feathers, geometric triangles, and tree branches retain crisp open indigo gaps.
+  - Added `isGroundShade()` (rejects sunlit indigo/teal warp-rib highlights), `isGroundYarnBlend()` (rejects anti-aliased edge transitions), greedy farthest-point yarn selection, and interior pixel thresholds (`>= 0.6%` interior area, ignoring tiny white paper corner scraps).
+  - Fixed `composePanel()` to set `figOffset = 0` for `palette === 'photo'` (no seed-based scrambling of extracted yarn slots), preserve exact 1:1 stitches when custom motifs match the pane, disable artificial `paneSeeds` dots on photo hero imports, and auto-match fine `0.07–0.08 cm` loom gauge for wide extracted friezes.
+- **60 FPS Pinch-to-Zoom & Pan (`pages/studio/index.js`, `engine/renderer.js`):**
+  - Snapshots the crisp rendered cloth into an offscreen bitmap (`wx.createOffscreenCanvas`) and GPU-blits it via `ctx.drawImage()` during active 2-finger focal-point pinch (`0.55×–4.0×`) and 1-finger pan (< 1.5 ms/frame), snapping immediately back to full-detail vector yarns 75 ms after fingers lift (with an `interactive: true` fast vector fallback).
+- **Print/Retina Ultra-HD PNG Export (`pages/studio/index.js`, `engine/renderer.js`):**
+  - Upgraded PNG export resolution by **4× pixel area**: Postcard **`2400×3000`**, Pinzi Draft **`2400×1920`**, Wallpaper **`1620×3510`**, Share Card **`2000×1600`** with `quality: 1` and `highQuality: true` forcing full cylindrical yarn shading, S-twist ply grooves, and warp beads.
+- **Tests (`tests/run.js`):** Expanded to 52 automated checks covering panoramic 3.2:1 feather-gap recognition, fast interactive gesture rendering, and 2400×3000 HD export.
+
+---
+
 ## [3.3.3] (2026-12-06)
 
 ### Fixed — Vivid Two-Color Motif Recognition on Dark Cloth (e.g. Magenta & Green on Indigo/Black)

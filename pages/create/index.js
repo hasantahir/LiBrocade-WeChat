@@ -335,9 +335,9 @@ Page({
 
           img.onload = () => {
             try {
-              const iw = img.width || natW || 180;
-              const ih = img.height || natH || 180;
-              const maxSide = 180;
+              const iw = img.width || natW || 360;
+              const ih = img.height || natH || 360;
+              const maxSide = 360;
               const scale = Math.min(maxSide / iw, maxSide / ih, 1);
               const dw = Math.max(24, Math.round(iw * scale));
               const dh = Math.max(24, Math.round(ih * scale));
@@ -765,6 +765,12 @@ Page({
     if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     d.centreMode = 'figures';
     d.customLayout = this.data.weaveLayout || 'hero';
+    if (d.customLayout === 'hero') {
+      d.paneSeeds = false;
+      // Match loom fineness to high-resolution extracted friezes so feathers & stitches weave 1:1
+      if (trimmed.w >= 65 && (d.threadSize || 0.09) > 0.07) d.threadSize = 0.07;
+      else if (trimmed.w >= 45 && (d.threadSize || 0.09) > 0.08) d.threadSize = 0.08;
+    }
     d.figure = 'custom';
     d.figureSequence = ['custom', 'custom', 'custom', 'custom', 'custom'];
     d.ikat = false;

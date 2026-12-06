@@ -59,15 +59,65 @@ function isSameYarnShade(a, b) {
   const dist = Math.sqrt(rgbDistSq(a, b));
   if (dist < 0.15) return true;
   const sa = rgbSat(a), sb = rgbSat(b);
-  if (sa > 0.18 && sb > 0.18) {
+  if (sa > 0.11 && sb > 0.11) {
     const ha = rgbHueDeg(a), hb = rgbHueDeg(b);
     if (ha >= 0 && hb >= 0) {
       let dh = Math.abs(ha - hb);
       if (dh > 180) dh = 360 - dh;
-      if (dh < 26 && Math.abs(lum(a) - lum(b)) < 0.32) return true;
+      if ((dh < 6 && Math.abs(lum(a) - lum(b)) < 0.34) || (dh < 14 && Math.abs(lum(a) - lum(b)) < 0.24)) return true;
     }
   }
   return false;
+}
+
+/**
+ * Reject sunlit warp-rib highlights or shadowed valleys of the ground cloth itself
+ * (e.g. light indigo/teal warp sheen on a dark indigo/teal cloth) so cloth texture
+ * never steals a pattern yarn slot.
+ */
+function isGroundShade(candRgb, groundRgb) {
+  const dist = Math.sqrt(rgbDistSq(candRgb, groundRgb));
+  if (dist < 0.21) return true;
+  const sc = rgbSat(candRgb);
+  const sg = rgbSat(groundRgb);
+  const lumDiff = Math.abs(lum(candRgb) - lum(groundRgb));
+  if (sc > 0.07 && sg > 0.07) {
+    const hc = rgbHueDeg(candRgb);
+    const hg = rgbHueDeg(groundRgb);
+    if (hc >= 0 && hg >= 0) {
+      let dh = Math.abs(hc - hg);
+      if (dh > 180) dh = 360 - dh;
+      if (dh < 38 && lumDiff < 0.44) return true;
+    }
+  }
+  // Neutral / low-saturation sheen on a dark-neutral ground cloth
+  if (sc < 0.14 && sg < 0.22 && lumDiff < 0.36) return true;
+  return false;
+}
+
+/**
+ * Reject anti-aliased / shadowed transition pixels that lie nearly on the straight
+ * RGB line segment between the cloth ground and an already-selected yarn colour
+ * (e.g. cream-on-indigo edge blur #9F8D7F) so they never steal a yarn slot from a
+ * genuinely distinct second yarn (e.g. terracotta #C06E4F).
+ */
+function isGroundYarnBlend(candRgb, groundRgb, yarnRgb) {
+  const vx = yarnRgb[0] - groundRgb[0];
+  const vy = yarnRgb[1] - groundRgb[1];
+  const vz = yarnRgb[2] - groundRgb[2];
+  const lenSq = vx * vx + vy * vy + vz * vz;
+  if (lenSq < 1e-4) return false;
+  const wx = candRgb[0] - groundRgb[0];
+  const wy = candRgb[1] - groundRgb[1];
+  const wz = candRgb[2] - groundRgb[2];
+  const t = (wx * vx + wy * vy + wz * vz) / lenSq;
+  if (t < 0.15 || t > 0.88) return false;
+  const proj = [groundRgb[0] + t * vx, groundRgb[1] + t * vy, groundRgb[2] + t * vz];
+  const perp = Math.sqrt(rgbDistSq(candRgb, proj));
+  // A true linear blend between ground and yarn cannot be significantly more saturated than their interpolation
+  const projSat = rgbSat(proj);
+  const candSat = rgbSat(candRgb);
+  return perp < 0.058 && candSat <= projSat + 0.06;
 }
 
 /**
@@ -155,7 +205,8 @@ function analyzePhotoQuality(rgba, w, h, naturalW = 0, naturalH = 0) {
  */
 function extractColorScheme(rgba, w, h) {
   const bins = new Map();
-  const step = Math.max(1, Math.floor(Math.min(w, h) / 60));
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 96));
+  let totalInterior = 0;
 
   for (let y = 0; y < h; y += step) {
     for (let x = 0; x < w; x += step) {
@@ -169,11 +220,12 @@ function extractColorScheme(rgba, w, h) {
       const qg = Math.min(15, Math.floor(g * 16));
       const qb = Math.min(15, Math.floor(b * 16));
       const key = (qr << 8) | (qg << 4) | qb;
-      // Slight extra weight for edge pixels when estimating ground cloth
       const isEdge = x < w * 0.14 || x > w * 0.86 || y < h * 0.14 || y > h * 0.86;
+      const isInterior = x >= w * 0.06 && x <= w * 0.94 && y >= h * 0.08 && y <= h * 0.92;
+      if (isInterior) totalInterior++;
       let bObj = bins.get(key);
       if (!bObj) {
-        bObj = { sr: 0, sg: 0, sb: 0, cnt: 0, edgeCnt: 0 };
+        bObj = { sr: 0, sg: 0, sb: 0, cnt: 0, edgeCnt: 0, interiorCnt: 0 };
         bins.set(key, bObj);
       }
       bObj.sr += r;
@@ -181,6 +233,7 @@ function extractColorScheme(rgba, w, h) {
       bObj.sb += b;
       bObj.cnt++;
       if (isEdge) bObj.edgeCnt++;
+      if (isInterior) bObj.interiorCnt++;
     }
   }
 
@@ -190,6 +243,7 @@ function extractColorScheme(rgba, w, h) {
     clusters.push({
       rgb,
       cnt: bObj.cnt,
+      interiorCnt: bObj.interiorCnt,
       edgeScore: bObj.cnt + bObj.edgeCnt * 1.4,
       sat: rgbSat(rgb)
     });
@@ -207,13 +261,20 @@ function extractColorScheme(rgba, w, h) {
     };
   }
 
-  // Merge nearby bins into clean colour clusters (tight threshold avoids bleeding motif dye into dark ground)
+  // Merge nearby bins into clean colour clusters (keep distinct hues & saturated vs muted yarns separate)
   clusters.sort((a, b) => b.cnt - a.cnt);
   const merged = [];
   for (const cl of clusters) {
     let found = null;
     for (const m of merged) {
-      if (rgbDistSq(cl.rgb, m.rgb) < 0.011) { found = m; break; }
+      if (rgbDistSq(cl.rgb, m.rgb) < 0.0095 && Math.abs(cl.sat - m.sat) < 0.085) {
+        const bothChromatic = cl.sat > 0.11 && m.sat > 0.11;
+        if (!bothChromatic) { found = m; break; }
+        const h1 = rgbHueDeg(cl.rgb), h2 = rgbHueDeg(m.rgb);
+        let dh = (h1 >= 0 && h2 >= 0) ? Math.abs(h1 - h2) : 0;
+        if (dh > 180) dh = 360 - dh;
+        if (dh < 22) { found = m; break; }
+      }
     }
     if (found) {
       const tot = found.cnt + cl.cnt;
@@ -223,9 +284,10 @@ function extractColorScheme(rgba, w, h) {
         (found.rgb[2] * found.cnt + cl.rgb[2] * cl.cnt) / tot
       ];
       found.cnt = tot;
+      found.interiorCnt += cl.interiorCnt;
       found.edgeScore += cl.edgeScore;
       found.sat = rgbSat(found.rgb);
-    } else if (merged.length < 28) {
+    } else if (merged.length < 48) {
       merged.push({ ...cl });
     }
   }
@@ -235,20 +297,82 @@ function extractColorScheme(rgba, w, h) {
   const groundCluster = merged[0];
   const groundRgb = groundCluster.rgb;
 
-  // Pattern threads: pick up to 3 distinct colours with clear perceptual contrast against ground
+  // Pattern threads: greedy farthest-point chromatic selection (k-means++ style)
+  // Rejects ground highlights & extreme-corner paper scraps while finding subtle second yarns (terracotta, emerald)
+  const minInterior = Math.max(5, Math.floor(totalInterior * 0.006));
   const threadRgbs = [];
   const candidates = merged.slice(1).map((m) => {
     const distFromGround = Math.sqrt(rgbDistSq(m.rgb, groundRgb));
-    const prominence = Math.sqrt(m.cnt) * (0.65 + m.sat * 1.9) * distFromGround;
-    return { ...m, distFromGround, prominence };
-  }).filter((m) => m.distFromGround > 0.20 && (m.sat > 0.16 || m.distFromGround > 0.28));
+    const baseScore = Math.sqrt(Math.max(1, m.interiorCnt)) * (0.45 + m.sat * 3.4) * distFromGround;
+    return { ...m, distFromGround, baseScore };
+  }).filter((m) =>
+    m.interiorCnt >= minInterior &&
+    !isGroundShade(m.rgb, groundRgb) &&
+    m.distFromGround > 0.21 &&
+    (m.sat > 0.12 || m.distFromGround > 0.30)
+  );
 
-  candidates.sort((a, b) => b.prominence - a.prominence);
+  for (let slot = 0; slot < 3 && candidates.length > 0; slot++) {
+    let bestCand = null;
+    let bestScore = -1;
+    for (const cand of candidates) {
+      if (threadRgbs.some((t) => isSameYarnShade(t, cand.rgb) || isGroundYarnBlend(cand.rgb, groundRgb, t))) {
+        continue;
+      }
+      let minDist = 1.0;
+      if (threadRgbs.length > 0) {
+        minDist = Infinity;
+        for (const t of threadRgbs) {
+          const d = Math.sqrt(rgbDistSq(cand.rgb, t));
+          if (d < minDist) minDist = d;
+        }
+      }
+      const chromaBoost = slot > 0 ? (0.4 + cand.sat * 3.2) : 1.0;
+      const sc = cand.baseScore * minDist * chromaBoost;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestCand = cand;
+      }
+    }
+    if (!bestCand) break;
+    threadRgbs.push(bestCand.rgb);
+  }
 
-  for (const cand of candidates) {
-    if (threadRgbs.length >= 3) break;
-    const tooClose = threadRgbs.some((t) => isSameYarnShade(t, cand.rgb));
-    if (!tooClose) threadRgbs.push(cand.rgb);
+  // Refine each detected yarn prototype from its pure interior core pixels (prevents dark cloth bleed from graying yarns)
+  if (threadRgbs.length > 0) {
+    const acc = threadRgbs.map(() => ({ r: 0, g: 0, b: 0, w: 0 }));
+    for (let y = Math.floor(h * 0.06); y < Math.ceil(h * 0.94); y += step) {
+      for (let x = Math.floor(w * 0.06); x < Math.ceil(w * 0.94); x += step) {
+        const i = (y * w + x) * 4;
+        if (rgba[i + 3] < 80) continue;
+        const rgb = [rgba[i] / 255, rgba[i + 1] / 255, rgba[i + 2] / 255];
+        const dBg = Math.sqrt(rgbDistSq(rgb, groundRgb));
+        let bestK = -1, bestD = Infinity;
+        for (let k = 0; k < threadRgbs.length; k++) {
+          const d = Math.sqrt(rgbDistSq(rgb, threadRgbs[k]));
+          if (d < bestD) { bestD = d; bestK = k; }
+        }
+        if (bestK >= 0 && bestD < dBg * 0.72 && bestD < 0.15) {
+          const wt = (0.35 + rgbSat(rgb) * 3.5) * (0.45 + lum(rgb));
+          acc[bestK].r += rgb[0] * wt;
+          acc[bestK].g += rgb[1] * wt;
+          acc[bestK].b += rgb[2] * wt;
+          acc[bestK].w += wt;
+        }
+      }
+    }
+    for (let k = 0; k < threadRgbs.length; k++) {
+      if (acc[k].w > 3) {
+        threadRgbs[k] = [acc[k].r / acc[k].w, acc[k].g / acc[k].w, acc[k].b / acc[k].w];
+      }
+    }
+    // Post-refinement deduplication so highlight/shadow of the same yarn never occupy 2 slots
+    const dedup = [];
+    for (const t of threadRgbs) {
+      if (!dedup.some((u) => isSameYarnShade(u, t))) dedup.push(t);
+    }
+    threadRgbs.length = 0;
+    for (const t of dedup) threadRgbs.push(t);
   }
   const detectedThreadRgbs = threadRgbs.slice();
 
@@ -455,7 +579,7 @@ function evaluateMotifWeavability(grid) {
     level = 'warn';
     labelZh = '画面偏空 · 可调低抠背景阈值';
     labelEn = 'Very sparse — lower cutoff';
-  } else if (maxIsolated > 6 || maxColorsRow > 3) {
+  } else if (maxIsolated > Math.max(8, Math.round(bricks * 0.045)) || maxColorsRow > 3) {
     level = 'hint';
     labelZh = '细节偏碎 · 建议开启智能降噪';
     labelEn = 'Busy dots — try Despeckle';
@@ -623,9 +747,11 @@ function computeOtsuThreshold(dists) {
 }
 
 /**
- * Locate tight foreground bounding box inside a binary foreground mask, ignoring sparse edge dust.
+ * Locate tight foreground bounding box inside a binary foreground mask,
+ * ignoring sparse edge dust AND stripping solid horizontal framing stripes /
+ * beaded border bars touching the very top or bottom of a cropped textile frieze.
  */
-function findForegroundBounds(fgMask, w, h) {
+function findForegroundBounds(fgMask, w, h, stripEdgeBars = true) {
   const rowCnt = new Uint32Array(h);
   const colCnt = new Uint32Array(w);
   let totalFg = 0;
@@ -648,12 +774,74 @@ function findForegroundBounds(fgMask, w, h) {
   while (x0 < w - 1 && colCnt[x0] < minColPx) x0++;
   while (x1 > x0 && colCnt[x1] < minColPx) x1--;
 
+  // Strip solid full-width framing bars / beaded border strips touching the top or bottom edge
+  if (stripEdgeBars && (y1 - y0) >= 24) {
+    const spanH = y1 - y0 + 1;
+    const maxTopStrip = Math.floor(spanH * 0.16);
+    const maxBotStrip = Math.floor(spanH * 0.24);
+
+    // Check top edge for a solid horizontal border bar (>= 62% width) followed by a ground trough
+    let topBarEnd = -1;
+    for (let dy = 0; dy < maxTopStrip; dy++) {
+      if (rowCnt[y0 + dy] / w >= 0.62) topBarEnd = y0 + dy;
+      else if (topBarEnd >= 0) break;
+    }
+    if (topBarEnd >= y0) {
+      let trough = -1;
+      for (let y = topBarEnd + 1; y <= Math.min(y1 - 12, y0 + maxTopStrip + 4); y++) {
+        if (rowCnt[y] / w <= 0.44) { trough = y; break; }
+      }
+      if (trough > y0) y0 = trough;
+    }
+
+    // Check bottom edge for a solid horizontal border bar / beaded edge followed by a ground trough
+    let botBarStart = -1;
+    for (let dy = 0; dy < maxBotStrip; dy++) {
+      if (rowCnt[y1 - dy] / w >= 0.62) botBarStart = y1 - dy;
+      else if (botBarStart >= 0) break;
+    }
+    if (botBarStart >= 0 && botBarStart <= y1) {
+      let trough = -1;
+      for (let y = botBarStart - 1; y >= Math.max(y0 + 12, y1 - maxBotStrip - 4); y--) {
+        if (rowCnt[y] / w <= 0.44) { trough = y; break; }
+      }
+      if (trough >= y0 + 10) y1 = trough;
+    }
+    // Check left & right outer edges for thin white paper / crop border strips (<= 4% width)
+    const spanW = x1 - x0 + 1;
+    const maxSideStrip = Math.max(2, Math.floor(spanW * 0.04));
+    let leftBarEnd = -1;
+    for (let dx = 0; dx < maxSideStrip; dx++) {
+      if (colCnt[x0 + dx] / h >= 0.55) leftBarEnd = x0 + dx;
+      else if (leftBarEnd >= 0) break;
+    }
+    if (leftBarEnd >= x0) {
+      let trough = -1;
+      for (let x = leftBarEnd + 1; x <= Math.min(x1 - 12, x0 + maxSideStrip + 3); x++) {
+        if (colCnt[x] / h <= 0.35) { trough = x; break; }
+      }
+      if (trough > x0) x0 = trough;
+    }
+    let rightBarStart = -1;
+    for (let dx = 0; dx < maxSideStrip; dx++) {
+      if (colCnt[x1 - dx] / h >= 0.55) rightBarStart = x1 - dx;
+      else if (rightBarStart >= 0) break;
+    }
+    if (rightBarStart >= 0 && rightBarStart <= x1) {
+      let trough = -1;
+      for (let x = rightBarStart - 1; x >= Math.max(x0 + 12, x1 - maxSideStrip - 3); x--) {
+        if (colCnt[x] / h <= 0.35) { trough = x; break; }
+      }
+      if (trough >= x0 + 10) x1 = trough;
+    }
+  }
+
   const bw = x1 - x0 + 1;
   const bh = y1 - y0 + 1;
   if (bw < 4 || bh < 4) return { x0: 0, y0: 0, x1: w, y1: h };
 
-  const padX = Math.max(1, Math.round(bw * 0.04));
-  const padY = Math.max(1, Math.round(bh * 0.04));
+  const padX = Math.max(1, Math.round(bw * 0.015));
+  const padY = Math.max(1, Math.round(bh * 0.015));
   return {
     x0: Math.max(0, x0 - padX),
     y0: Math.max(0, y0 - padY),
@@ -665,12 +853,12 @@ function findForegroundBounds(fgMask, w, h) {
 /**
  * Convert an RGBA image into a clean Pinzi / Square brocade motif grid.
  * Uses perceptual redmean color distance + direct nearest-yarn prototype classification
- * against the image's extracted ground and yarn colours (so vivid magenta/red/blue/green
- * yarns on dark cloth AND dark-on-white sketches are both captured accurately),
- * followed by tight foreground auto-trim and foreground-coverage brick sampling.
+ * against the image's extracted ground and yarn colours, tight foreground & edge-bar
+ * auto-trim, full panoramic aspect-aware Pinzi sizing (up to 89 wide so wide friezes
+ * never collapse to 11 rows), and center-weighted anti-blobbing brick voting.
  */
 function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
-  const maxDim = clamp(opts.gridSize || 25, 11, 45);
+  const targetMinor = clamp(opts.gridSize || 29, 13, 55);
   const lattice = opts.lattice || 'pinzi';
   const pinzi = lattice === 'pinzi';
   const numColors = clamp(opts.numColors || 2, 1, 3);
@@ -699,8 +887,8 @@ function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
 
   if (useProtos) {
     // Slider 0.10..0.75 (0.32 neutral): higher cutoff requires closer match to yarn & further from ground
-    const bgFloor = clamp(0.10 + (cutoff - 0.32) * 0.34, 0.05, 0.34);
-    const fgBias = clamp(0.95 + (cutoff - 0.32) * 1.15, 0.55, 1.55);
+    const bgFloor = clamp(0.14 + (cutoff - 0.32) * 0.36, 0.06, 0.38);
+    const fgBias = clamp(1.04 + (cutoff - 0.32) * 1.20, 0.60, 1.65);
 
     for (let i = 0; i < nPx; i++) {
       const p = i * 4;
@@ -742,56 +930,83 @@ function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
     }
   }
 
-  // 2. Tight foreground auto-crop so blank paper/cloth margins don't crush the motif
-  const bounds = autoTrim ? findForegroundBounds(fgMask, imgW, imgH) : { x0: 0, y0: 0, x1: imgW, y1: imgH };
+  // 2. Tight foreground auto-crop (and edge border bar stripping for woven friezes)
+  const bounds = autoTrim
+    ? findForegroundBounds(fgMask, imgW, imgH, useProtos)
+    : { x0: 0, y0: 0, x1: imgW, y1: imgH };
   const bw = Math.max(4, bounds.x1 - bounds.x0);
   const bh = Math.max(4, bounds.y1 - bounds.y0);
 
-  // 3. Aspect-aware output stitch grid (odd width for clean Pinzi symmetry)
-  let gridW = maxDim;
-  let gridH = maxDim;
+  // Measure overall foreground density inside bounds (sparse line-art vs dense woven cloth)
+  let fgInBounds = 0;
+  for (let y = bounds.y0; y < bounds.y1; y++) {
+    for (let x = bounds.x0; x < bounds.x1; x++) {
+      if (fgMask[y * imgW + x]) fgInBounds++;
+    }
+  }
+  const fgDensity = fgInBounds / Math.max(1, bw * bh);
+
+  // 3. Panoramic aspect-aware stitch grid: preserve minor-axis detail (never crush wide friezes to 11 rows!)
+  let gridW = targetMinor;
+  let gridH = targetMinor;
   if (preserveAspect) {
     const aspect = bw / bh;
     if (aspect > 1.12) {
-      gridW = maxDim;
-      gridH = Math.max(9, Math.round(maxDim / Math.min(aspect, 2.8)));
+      const clampedAsp = Math.min(aspect, 3.8);
+      gridW = Math.min(89, Math.round(targetMinor * clampedAsp));
+      gridH = Math.max(15, Math.min(55, Math.round(gridW / clampedAsp)));
     } else if (aspect < 0.89) {
-      gridH = maxDim;
-      gridW = Math.max(9, Math.round(maxDim * Math.max(aspect, 0.38)));
+      const clampedAsp = Math.max(aspect, 0.30);
+      gridH = Math.min(75, Math.round(targetMinor / clampedAsp));
+      gridW = Math.max(15, Math.min(55, Math.round(gridH * clampedAsp)));
     }
   }
-  if ((gridW & 1) === 0) gridW = Math.min(45, gridW + 1);
-  if ((gridH & 1) === 0) gridH = Math.min(45, gridH + 1);
+  if ((gridW & 1) === 0) gridW = Math.min(89, gridW + 1);
+  if ((gridH & 1) === 0) gridH = Math.min(75, gridH + 1);
 
-  // Coverage threshold per Pinzi brick cell
-  const minCoverage = clamp(0.24 + (cutoff - 0.32) * 0.45, 0.10, 0.60);
+  // Center-weighted anti-blobbing coverage threshold:
+  // Sparse ink drawings (<16% fg) keep thin strokes; woven brocades (~25-65% fg) keep feather gaps crisp!
+  const baseCov = fgDensity < 0.16 ? 0.24 : 0.44;
+  const minCoverage = clamp(baseCov + (cutoff - 0.32) * 0.55, 0.14, 0.72);
   const rows = [];
 
   for (let r = 0; r < gridH; r++) {
     const off = pinzi ? 0.5 * (r & 1) : 0;
     const maxC = (pinzi && (r & 1) === 1) ? (gridW - 1) : gridW;
-    const y0 = bounds.y0 + Math.floor(((gridH - 1 - r) / gridH) * bh);
-    const y1 = Math.min(bounds.y1, Math.max(y0 + 1, bounds.y0 + Math.floor(((gridH - r) / gridH) * bh)));
+    const fy0 = bounds.y0 + ((gridH - 1 - r) / gridH) * bh;
+    const fy1 = bounds.y0 + ((gridH - r) / gridH) * bh;
+    const y0 = Math.max(bounds.y0, Math.floor(fy0));
+    const y1 = Math.min(bounds.y1, Math.max(y0 + 1, Math.ceil(fy1)));
+    const cy = 0.5 * (fy0 + fy1);
+    const halfH = Math.max(0.5, 0.5 * (fy1 - fy0));
     const row = new Uint8Array(gridW);
 
     for (let c = 0; c < maxC; c++) {
-      const x0 = Math.max(bounds.x0, bounds.x0 + Math.floor(((c + off) / gridW) * bw));
-      const x1 = Math.min(bounds.x1, Math.max(x0 + 1, bounds.x0 + Math.floor(((c + 1 + off) / gridW) * bw)));
+      const fx0 = bounds.x0 + ((c + off) / gridW) * bw;
+      const fx1 = bounds.x0 + ((c + 1 + off) / gridW) * bw;
+      const x0 = Math.max(bounds.x0, Math.floor(fx0));
+      const x1 = Math.min(bounds.x1, Math.max(x0 + 1, Math.ceil(fx1)));
+      const cx = 0.5 * (fx0 + fx1);
+      const halfW = Math.max(0.5, 0.5 * (fx1 - fx0));
 
-      let fgCnt = 0, totCnt = 0;
+      let fgWt = 0, totWt = 0;
       const slotVotes = [0, 0, 0, 0];
       for (let y = y0; y < y1; y++) {
+        const dy = Math.abs((y + 0.5) - cy) / halfH;
+        const wy = Math.max(0.25, 1.45 - 0.95 * dy);
         for (let x = x0; x < x1; x++) {
+          const dx = Math.abs((x + 0.5) - cx) / halfW;
+          const wt = wy * Math.max(0.25, 1.45 - 0.95 * dx);
           const idx = y * imgW + x;
-          totCnt++;
+          totWt += wt;
           if (fgMask[idx]) {
-            fgCnt++;
-            slotVotes[pxSlot[idx] || 1]++;
+            fgWt += wt;
+            slotVotes[pxSlot[idx] || 1] += wt;
           }
         }
       }
 
-      if (totCnt > 0 && (fgCnt / totCnt) >= minCoverage) {
+      if (totWt > 0 && (fgWt / totWt) >= minCoverage) {
         if (numColors === 1) {
           row[c] = 1;
         } else {

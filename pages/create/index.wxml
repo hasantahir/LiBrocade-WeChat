@@ -143,10 +143,10 @@
         <view class="ctrl-row" wx:if="{{sourceKind === 'image'}}">
           <text class="ctrl-label">{{zh ? '精细度' : 'Detail'}}</text>
           <view class="row">
-            <view class="pill sm-pill {{gridSize === 17 ? 'pill-active' : ''}}" data-val="17" catchtap="onSetGridSize">17针</view>
-            <view class="pill sm-pill {{gridSize === 25 ? 'pill-active' : ''}}" data-val="25" catchtap="onSetGridSize">25针</view>
-            <view class="pill sm-pill {{gridSize === 33 ? 'pill-active' : ''}}" data-val="33" catchtap="onSetGridSize">33针</view>
-            <view class="pill sm-pill {{gridSize === 41 ? 'pill-active' : ''}}" data-val="41" catchtap="onSetGridSize">41针</view>
+            <view class="pill sm-pill {{gridSize === 19 ? 'pill-active' : ''}}" data-val="19" catchtap="onSetGridSize">19行</view>
+            <view class="pill sm-pill {{gridSize === 29 ? 'pill-active' : ''}}" data-val="29" catchtap="onSetGridSize">29行</view>
+            <view class="pill sm-pill {{gridSize === 39 ? 'pill-active' : ''}}" data-val="39" catchtap="onSetGridSize">39行</view>
+            <view class="pill sm-pill {{gridSize === 51 ? 'pill-active' : ''}}" data-val="51" catchtap="onSetGridSize">51行</view>
           </view>
         </view>
 

@@ -636,6 +636,88 @@ function recordingCtx() {
       `yarns=${scheme.detectedThreadRgbs.length}, y1=${y1}, y2=${y2}, y3=${y3}, level=${stats.level}`);
   }
 
+  // 8f. Wide panoramic 3.2:1 brocade frieze (cream striped wings + terracotta mountain on textured indigo)
+  {
+    const FW = 320, FH = 100;
+    const frieze = new Uint8ClampedArray(FW * FH * 4);
+    for (let y = 0; y < FH; y++) {
+      for (let x = 0; x < FW; x++) {
+        const p = (y * FW + x) * 4;
+        // Dark indigo ground with sunlit lighter-blue warp ribs (must NOT steal a yarn slot!)
+        const sunlit = (x % 4 === 0) ? 1 : 0;
+        frieze[p] = sunlit ? 78 : 26;
+        frieze[p + 1] = sunlit ? 104 : 52;
+        frieze[p + 2] = sunlit ? 136 : 82;
+        frieze[p + 3] = 255;
+      }
+    }
+    const dot = (x, y, r, g, b) => {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && xx < FW && yy >= 0 && yy < FH) {
+            const p = (yy * FW + xx) * 4;
+            frieze[p] = r; frieze[p + 1] = g; frieze[p + 2] = b;
+          }
+        }
+      }
+    };
+    // Left & right confronting cream birds with 5 separated diagonal wing feathers
+    for (const side of [0, 1]) {
+      for (let f = 0; f < 5; f++) {
+        for (let t = 0; t < 44; t++) {
+          const bx = side === 0 ? (24 + f * 12 + Math.round(t * 0.7)) : (FW - 1 - (24 + f * 12 + Math.round(t * 0.7)));
+          const by = 14 + t;
+          dot(bx, by, 218, 204, 180);
+        }
+      }
+    }
+    // Central terracotta stepped triangle (#C47458)
+    for (let y = 18; y < 86; y++) {
+      const half = Math.round(((y - 18) / 68) * 44);
+      for (const sx of [160 - half, 160 + half]) dot(sx, y, 196, 116, 88);
+      if (y > 38) {
+        const inner = Math.round(((y - 38) / 48) * 24);
+        for (const sx of [160 - inner, 160 + inner]) dot(sx, y, 196, 116, 88);
+      }
+    }
+
+    const sc = importer.extractColorScheme(frieze, FW, FH);
+    const fm = importer.rgbaToMotif(frieze, FW, FH, {
+      gridSize: 29, lattice: 'pinzi', numColors: sc.detectedThreadRgbs.length,
+      cutoff: 0.32, autoTrim: true, preserveAspect: true, mirrorX: false, despeckle: false,
+      knownGroundRgb: sc.groundRgb, knownThreadRgbs: sc.detectedThreadRgbs
+    });
+    // Check feather separation: horizontal transitions across left wing rows (not a single solid blob!)
+    let transitions = 0;
+    for (let r = Math.floor(fm.h * 0.3); r < Math.floor(fm.h * 0.75); r++) {
+      for (let c = 1; c < Math.floor(fm.w * 0.36); c++) {
+        if ((fm.rows[r][c] > 0) !== (fm.rows[r][c - 1] > 0)) transitions++;
+      }
+    }
+    check('panoramic 3.2:1 frieze preserves high Pinzi resolution, open feather gaps & rejects blue cloth sheen',
+      sc.detectedThreadRgbs.length === 2 && fm.w >= 75 && fm.h >= 21 && transitions >= 40,
+      `yarns=${sc.detectedThreadRgbs.length}, grid=${fm.w}x${fm.h}, transitions=${transitions}`);
+  }
+
+  // 8g. Fast interactive gesture rendering & Print-HD PNG export (2400x3000)
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wTest = app.buildCurrentWoven();
+    const fastCtx = recordingCtx();
+    const hqCtx = recordingCtx();
+    const layoutInfo = renderer.renderCloth(fastCtx, wTest, 390, 760, { mode: 'face', zoomLevel: 'full', interactive: true });
+    renderer.renderPostcard(hqCtx, wTest, 2400, 3000, 'Peace & Joy', 'Li Studio', 'charcoal', '#164A6C', { highQuality: true });
+    const studioSrc = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    check('interactive gesture fast-path & 2400x3000 HD PNG export render cleanly',
+      typeof layoutInfo.baseCenterY === 'number' &&
+      hqCtx.calls.length > fastCtx.calls.length &&
+      studioSrc.indexOf('blitGestureFrame') >= 0 &&
+      studioSrc.indexOf('2400') >= 0 &&
+      studioSrc.indexOf('3000') >= 0,
+      `fastOps=${fastCtx.calls.length}, hqOps=${hqCtx.calls.length}`);
+  }
+
   setDesign({});
 }
 

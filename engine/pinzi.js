@@ -629,14 +629,17 @@ function composePanel(state, customMotif) {
   const cLo = applyMultiStripeSelvedge(warpCol, warpDyed, nc, nr, selSlots, selW);
   const cHi = nc - cLo;
 
-  const figOffset = Math.floor(rng() * figSlots.length);
+  const figOffset = state.palette === 'photo' ? 0 : Math.floor(rng() * figSlots.length);
   const fCol = (k) => figSlots[mod(figOffset + k, figSlots.length)];
   const bCol = (k) => bandSlots[mod(k, bandSlots.length)];
 
   const stampFitted = (figId, cx, cy, maxW, maxH, slots, flipX = false) => {
     let m = (figId === 'custom' && customMotif) ? customMotif : getFigure(figId);
     const sc = Math.min(maxW / Math.max(8, m.w), maxH / Math.max(8, m.h));
-    m = resampleMotif(m, sc);
+    // Preserve exact 1:1 stitches on high-res custom motifs when scale is already near 1.0
+    if (!(figId === 'custom' && Math.abs(sc - 1.0) < 0.14)) {
+      m = resampleMotif(m, sc);
+    }
     stampMotif(grid, nc, nr, m, cx, cy, slots, {
       lattice, flipX, skewTest: state.skewTest
     });
@@ -1148,7 +1151,7 @@ function composePanel(state, customMotif) {
         const cx = Math.round(cLo + cellW * (k + 0.5));
         const isRightHalf = !isHeroCustom && k >= Math.floor((nCells + 1) / 2);
         const useAlt = (k & 1) === 1;
-        const fillW = isHeroCustom ? cellW * 0.92 : cellW * 0.88;
+        const fillW = isHeroCustom ? cellW * 0.96 : cellW * 0.88;
         const fillH = isHeroCustom ? paneH * 0.95 : paneH * 0.92;
         stampFitted(figId, cx, paneMidY, fillW, fillH, useAlt ? slotSetAlt : slotSet, !!(state.symmetryLR && isRightHalf));
         figureCells.push({

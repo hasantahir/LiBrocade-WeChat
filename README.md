@@ -1,4 +1,4 @@
-# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.3.3)
+# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.3.4)
 
 Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D port of `librocade` v3.1.3 featuring **authentic Hainan Li brocade heritage cloths & 21 documented figures**, **Pinzi (`品字斜格`) loom skeleton & interactive Pinzi-vs-Skew comparison**, **Row-by-Row Weaver's Companion Draft**, **Zoomable Pinzi Doodle Pad (up to 61×61 with auto-trim & hero fill)**, **Adaptive On-Device Photo/Motif Recognition**, **Visual Motif Thumbnails & Tap-on-Cloth Slot Picking**, **Elder/Artisan Care Mode (`大字关怀模式`)**, **Interruption-Safe On-Device Auto-Save**, **Bespoke 5:4 WeChat Chat Share Cards**, and **6-Format Serverless Export**.
 

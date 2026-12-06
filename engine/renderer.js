@@ -549,7 +549,11 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   }
 
   const maxRow = Math.max(0, Math.min(nr, Math.ceil(nr * revealRatio)));
-  const detail = P >= 5.2 ? 3 : (P >= 1.8 ? 2 : 1);
+  const isInteractive = !!opts.interactive;
+  const isHighQuality = !!opts.highQuality;
+  const detail = isInteractive
+    ? (P >= 2.2 ? 2 : 1)
+    : (isHighQuality ? (P >= 2.6 ? 3 : 2) : (P >= 5.2 ? 3 : (P >= 1.8 ? 2 : 1)));
   const yarns = detail >= 2;
 
   // Exact viewport culling bounds in cloth coordinates (handles both 0 deg and 90 deg rotation!)
@@ -715,7 +719,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
     const gcol = colours[gground[run.a * nr + run.r] || 1];
     addBucket(yshadow, mixScalar(gcol, 0, 0.34), [x0, yc - 0.14 * hh, x1, yc - 0.14 * hh]);
-    if (P >= 3.4) {
+    if (!isInteractive && (isHighQuality ? P >= 2.4 : P >= 3.4)) {
       addBucket(yrim, mixScalar(base, 0, isEmbroidery ? 0.14 : 0.19), [x0, yc - 0.04 * hh, x1, yc - 0.04 * hh]);
       addBucket(ybody, base, [x0, yc + 0.05 * hh, x1, yc + 0.05 * hh]);
       addBucket(ycrown, mixScalar(base, 1, isEmbroidery ? 0.18 : 0.09), [x0, yc + 0.17 * hh, x1, yc + 0.17 * hh]);
@@ -852,7 +856,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       h: Math.abs(p2.y - p1.y)
     };
   });
-  return { cellRects };
+  return { cellRects, baseCenterY: centerY - panY };
 }
 
 /**
@@ -1100,7 +1104,7 @@ function renderDraftCompare(ctx, wovenPinzi, wovenSkew, width, height, opts = {}
 /**
  * Render HD phone wallpaper with user-selectable export background.
  */
-function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth') {
+function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth', opts = {}) {
   ctx.save();
   const theme = drawExportBackdrop(ctx, width, height, bgStyle || 'cloth', paletteHex || '#164A6C');
   ctx.save();
@@ -1111,6 +1115,7 @@ function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth
     fringe: true,
     autoRotateLandscape: false,
     bgStyle: 'transparent',
+    highQuality: !!opts.highQuality,
     pad: Math.round(width * 0.045)
   });
   ctx.restore();
@@ -1127,7 +1132,7 @@ function renderWallpaper(ctx, woven, width, height, paletteHex, bgStyle = 'cloth
 /**
  * Render HD Gift Postcard with custom user text, custom subtitle, and selectable export background.
  */
-function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgStyle = 'paper', clothGroundHex = '#164A6C') {
+function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgStyle = 'paper', clothGroundHex = '#164A6C', opts = {}) {
   ctx.save();
   const theme = drawExportBackdrop(ctx, width, height, bgStyle || 'paper', clothGroundHex);
   const m = Math.round(width * 0.04);
@@ -1148,6 +1153,7 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
     fringe: true,
     autoRotateLandscape: false,
     bgStyle: 'transparent',
+    highQuality: !!opts.highQuality,
     pad: Math.max(6, Math.round(width * 0.01))
   });
   ctx.restore();
@@ -1208,6 +1214,7 @@ function renderShareCard(ctx, woven, width, height, opts = {}) {
     fringe: true,
     autoRotateLandscape: false,
     bgStyle: 'transparent',
+    highQuality: !!opts.highQuality,
     pad: Math.max(4, Math.round(width * 0.012))
   });
   ctx.restore();
