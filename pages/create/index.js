@@ -24,6 +24,7 @@ const MAX_DOODLE_UNDO = 20;
 Page({
   data: {
     zh: true,
+    careMode: false,
     navTop: 48,
     navHeight: 32,
     navRightPad: 100,
@@ -89,7 +90,7 @@ Page({
   canvasCache: null,
   doodleSaveTimer: null,
 
-  onLoad() {
+  onLoad(query) {
     if (wx.showShareMenu) {
       wx.showShareMenu({
         withShareTicket: true,
@@ -100,9 +101,11 @@ Page({
     this.doodleUndoStack = [];
 
     const savedDoodle = storage.loadDoodleDraft();
-    const initialTab = (savedDoodle && savedDoodle.activeTab) || 'upload';
+    const reqTab = query && (query.tab === 'doodle' || query.tab === 'upload') ? query.tab : '';
+    const initialTab = reqTab || (savedDoodle && savedDoodle.activeTab) || 'upload';
 
     this.setData({
+      careMode: !!app.globalData.careMode,
       navTop: app.globalData.navTop,
       navHeight: app.globalData.navHeight,
       navRightPad: app.globalData.navRightPad,
@@ -126,6 +129,7 @@ Page({
     const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
     this.setData({
       zh: app.globalData.lang === 'zh',
+      careMode: !!app.globalData.careMode,
       brushColors: [pal.paneGround, pal.threads[0], pal.threads[1], pal.threads[2] || pal.threads[0]]
     }, () => {
       if (this.data.activeTab === 'upload') this.recomputeUpload();

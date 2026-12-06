@@ -4,15 +4,17 @@ const app = getApp();
 const { PALETTES, PALETTE_LIST } = require('../../engine/palettes');
 const {
   CENTRE_MODES, FIGURE_CATEGORIES, FIGURE_META, FIGURE_LIST,
-  getFigure, BANDS, STORIES, BLESSINGS, SUBTITLE_PRESETS
+  getFigure, getMotifCulture, BANDS, STORIES, BLESSINGS, SUBTITLE_PRESETS
 } = require('../../engine/motifs');
 const {
   composeSingleMotif, weavePanel,
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
 const {
-  renderCloth, renderDraft, renderWallpaper, renderPostcard, renderShareCard
+  renderCloth, renderDraft, renderDraftCompare,
+  renderWallpaper, renderPostcard, renderShareCard
 } = require('../../engine/renderer');
+const { renderMotifThumb } = require('../../engine/thumb');
 const storage = require('../../engine/storage');
 
 const CORE_PALETTE_IDS = ['hainan_indigo', 'hainan_ochre', 'hainan_forest', 'hainan_festival', 'madder', 'porcelain'];
@@ -47,9 +49,56 @@ function resolveSubtitlePreset(presetId, zh) {
   return zh ? p.zh : p.en;
 }
 
+function classifyScreening(screening, technique, zh) {
+  if (technique === 'embroidery') {
+    return {
+      level: 'good',
+      label: zh ? '双面绣 · 正反同纹' : 'Double-Face · Identical Back'
+    };
+  }
+  if (technique === 'ikat') {
+    return {
+      level: 'good',
+      label: zh ? '经纱扎染 · 平纹织造' : 'Warp Ikat · Plain Weave'
+    };
+  }
+  const s = screening || { sheds: 0, longest: 3, colours: 2 };
+  if (s.colours <= 3 && s.sheds <= 36 && s.longest <= 4) {
+    return { level: 'good', label: zh ? '✓ 适合手工踞腰织造' : '✓ Hand-Loom Friendly' };
+  }
+  if (s.colours <= 4 && s.sheds <= 72) {
+    return { level: 'moderate', label: zh ? '● 中等复杂花本' : '● Moderate Pattern Rods' };
+  }
+  return { level: 'complex', label: zh ? '▲ 高复杂度花本' : '▲ Complex Multi-Rod Cloth' };
+}
+
+function computeDraftRowSummary(woven, rowIdx, zh) {
+  if (!woven || !woven.panel) return '';
+  const { panel, rodOfRow } = woven;
+  const { nc, nr, grid, isGround } = panel;
+  const r = Math.max(0, Math.min(nr - 1, rowIdx));
+  let lifts = 0;
+  const colors = new Set();
+  for (let c = 0; c < nc; c++) {
+    const ci = grid[c * nr + r];
+    if (ci > 0 && !isGround[ci]) {
+      lifts++;
+      colors.add(ci);
+    }
+  }
+  const rod = rodOfRow[r] || 0;
+  if (lifts === 0) {
+    return zh ? '平纹地纬（无需挑花）' : 'Plain ground pick (no lifts)';
+  }
+  return zh
+    ? `挑花杆 #${rod} · 挑起 ${lifts} 针 · ${colors.size} 色`
+    : `Rod #${rod} · ${lifts} lifts · ${colors.size} yarn${colors.size > 1 ? 's' : ''}`;
+}
+
 Page({
   data: {
     zh: true,
+    careMode: false,
     canvasReady: false,
     navTop: 48,
     navHeight: 32,
@@ -63,6 +112,10 @@ Page({
     viewMode: 'face',
     zoomLevel: 'full',
     draftMode: 'pinzi',
+    draftStepMode: false,
+    draftActiveRow: 0,
+    draftTotalRows: 19,
+    draftRowSummary: '',
     activeSheet: '',
     sheetTitle: '',
     craftTab: 'format',
@@ -74,13 +127,15 @@ Page({
     centreModes: CENTRE_MODES,
     centreLabel: '纹样列',
     centreDesc: '',
+    techniqueLabel: '踞腰织锦',
     activeSlot: -1, // -1 = All slots, 0..n-1 = specific middle-pane cell
     slotItems: [],
     activeSlotFigure: 'coconut',
+    motifCulture: getMotifCulture('deer'),
     categories: FIGURE_CATEGORIES,
     activeCategory: 'heritage',
     recentMotifItems: [],
-    visibleFigures: FIGURE_CATEGORIES[0].figures,
+    visibleFigures: [],
     displayedPalettes: [],
     totalPaletteCount: PALETTE_LIST.length,
     showAllPalettes: false,
@@ -99,12 +154,15 @@ Page({
     sharingImg: false,
     hasCustomMotif: false,
     customMotifName: '我的纹样',
+    customMotifThumb: '',
     formatLabel: '标准锦片',
     sepLabel: '菱形',
     threadSliderVal: 10,
     threadSizeText: '0.10 cm',
     resolutionText: '104×64 针',
-    screening: { sheds: 0, longest: 5, colours: 3 }
+    screening: { sheds: 0, longest: 5, colours: 3 },
+    screeningLevel: 'good',
+    screeningLevelLabel: '✓ 适合手工踞腰织造'
   },
 
   canvasNode: null,
@@ -119,10 +177,12 @@ Page({
   pinchStartDist: 0,
   pinchStartScale: 1.0,
   lastTapTime: 0,
-  manualRotate: null, // null = auto (rotate tall cloths in landscape), true/false = user override
+  manualRotate: null,
   animTimer: null,
   rafPending: false,
   lastWoven: null,
+  lastDraftWoven: null,
+  cellRects: [],
   mixIdx: 0,
   undoStack: [],
   shareImageUrl: '',
@@ -173,6 +233,7 @@ Page({
     this.setData({
       ...nav,
       zh,
+      careMode: !!app.globalData.careMode,
       stories: enrichedStories,
       viewMode: ui.viewMode || 'face',
       zoomLevel: ui.zoomLevel || 'full',
@@ -189,7 +250,7 @@ Page({
 
   onShow() {
     const nav = app.computeNavMetrics();
-    const patch = { ...nav };
+    const patch = { ...nav, careMode: !!app.globalData.careMode };
     if (app.globalData.pendingStudioMode) {
       patch.viewMode = app.globalData.pendingStudioMode;
       app.globalData.pendingStudioMode = '';
@@ -284,9 +345,6 @@ Page({
     this.setData({ showSharedBanner: false });
   },
 
-  /**
-   * Handle portrait <-> landscape rotation and iPad/foldable window resizing cleanly.
-   */
   onResize(res) {
     const nav = app.computeNavMetrics(res);
     this.panX = 0;
@@ -330,6 +388,13 @@ Page({
     return meta ? (zh ? meta.nameZh : meta.nameEn) : figId;
   },
 
+  decorateFiguresWithThumbs(list, pal) {
+    return (list || []).map((item) => ({
+      ...item,
+      thumb: renderMotifThumb(item.id, getFigure(item.id), pal, 28)
+    }));
+  },
+
   buildRecentMotifItems() {
     const ids = storage.loadRecentMotifs();
     return ids
@@ -352,17 +417,19 @@ Page({
 
     const recentMotifItems = this.buildRecentMotifItems();
     let catId = this.data.activeCategory;
-    let visibleFigures = [];
+    let rawFigures = [];
     if (catId === 'recent' && recentMotifItems.length > 0) {
-      visibleFigures = recentMotifItems;
+      rawFigures = recentMotifItems;
     } else {
       if (activeSlotFigure && activeSlotFigure !== 'custom' && FIGURE_META[activeSlotFigure] && catId !== 'recent') {
         catId = FIGURE_META[activeSlotFigure].category;
       }
       const catObj = FIGURE_CATEGORIES.find((c) => c.id === catId) || FIGURE_CATEGORIES[0];
       catId = catObj.id;
-      visibleFigures = catObj.figures;
+      rawFigures = catObj.figures;
     }
+    const visibleFigures = this.decorateFiguresWithThumbs(rawFigures, pal);
+    const customMotifThumb = cm ? renderMotifThumb('custom', cm, pal, 28) : '';
 
     const displayedPalettes = this.data.showAllPalettes
       ? PALETTE_LIST
@@ -372,17 +439,23 @@ Page({
     const sepMapZh = { diamonds: '菱形', stripes: '经条', none: '无' };
     const sepMapEn = { diamonds: 'Diamonds', stripes: 'Stripes', none: 'None' };
     const sep = d.separator || 'diamonds';
+    const tech = d.technique || (d.centreMode === 'ikat' ? 'ikat' : 'brocade');
+    const techMapZh = { brocade: '踞腰织锦', ikat: '美孚扎染', embroidery: '润黎双面绣' };
+    const techMapEn = { brocade: 'Backstrap', ikat: 'Meifu Ikat', embroidery: 'Run Embroider' };
     const recentDesigns = storage.loadRecentDesigns();
 
     this.setData({
       zh,
-      design: { ...d, figureSequence: seq.slice() },
+      careMode: !!app.globalData.careMode,
+      design: { ...d, technique: tech, figureSequence: seq.slice() },
       activeGroundHex: pal.ground,
       activeThreadHex: pal.threads[0],
       centreLabel: zh ? cmObj.nameZh : cmObj.nameEn,
       centreDesc: zh ? cmObj.descZh : cmObj.descEn,
+      techniqueLabel: zh ? techMapZh[tech] : techMapEn[tech],
       activeSlot,
       activeSlotFigure,
+      motifCulture: getMotifCulture(activeSlotFigure),
       slotItems: seq.map((fid) => ({ id: fid, label: this.getMotifShortName(fid, zh) })),
       activeCategory: catId,
       recentMotifItems,
@@ -392,6 +465,7 @@ Page({
       recentDesigns,
       hasCustomMotif: !!cm,
       customMotifName: cm ? (zh ? (cm.nameZh || '我的纹样') : (cm.nameEn || 'My Motif')) : '',
+      customMotifThumb,
       formatLabel: zh ? spec.formatZh : spec.formatEn,
       sepLabel: zh ? sepMapZh[sep] : sepMapEn[sep],
       threadSliderVal: Math.round(spec.threadSize * 100),
@@ -437,15 +511,43 @@ Page({
         const dpr = this.canvasDpr || 2;
         const w = this.canvasW;
         const h = this.canvasH;
-        const { viewMode, zoomLevel, draftMode } = this.data;
+        const { viewMode, zoomLevel, draftMode, draftStepMode, activeSheet, activeSlot, zh } = this.data;
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
 
         if (viewMode === 'draft') {
           const d = app.globalData.design;
-          const activeFig = (d.figureSequence && d.figureSequence[0]) || d.figure || 'coconut';
-          if (d.centreMode === 'figures') {
+          const activeFig = (d.figureSequence && d.figureSequence[activeSlot >= 0 ? activeSlot : 0]) || d.figure || 'coconut';
+          const useSingleMotif = d.centreMode === 'figures' || draftMode === 'compare';
+
+          if (draftMode === 'compare') {
+            const motif = (activeFig === 'custom' && app.globalData.customMotif)
+              ? app.globalData.customMotif
+              : getFigure(activeFig);
+            const tilePinzi = composeSingleMotif(motif, d.palette, { lattice: 'pinzi', skewTest: false, pad: 2, seed: d.seed });
+            const tileSkew = composeSingleMotif(motif, d.palette, { lattice: 'pinzi', skewTest: true, pad: 2, seed: d.seed });
+            const wovenP = weavePanel(tilePinzi, { maxFloat: 5, tiePattern: 'twill' });
+            const wovenS = weavePanel(tileSkew, { maxFloat: 5, tiePattern: 'twill' });
+            const totalRows = wovenP.panel.nr;
+            const activeRow = draftStepMode ? Math.max(0, Math.min(totalRows - 1, this.data.draftActiveRow)) : -1;
+            renderDraftCompare(ctx, wovenP, wovenS, w, h, { zh, activeRow });
+            this.lastDraftWoven = wovenP;
+            const sc = classifyScreening(wovenP.screening, d.technique, zh);
+            this.setData({
+              canvasReady: true,
+              screening: wovenP.screening,
+              screeningLevel: sc.level,
+              screeningLevelLabel: sc.label,
+              draftTotalRows: totalRows,
+              draftActiveRow: activeRow >= 0 ? activeRow : this.data.draftActiveRow,
+              draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenP, activeRow, zh) : ''
+            });
+            return;
+          }
+
+          let wovenDraft;
+          if (useSingleMotif) {
             const motif = (activeFig === 'custom' && app.globalData.customMotif)
               ? app.globalData.customMotif
               : getFigure(activeFig);
@@ -455,29 +557,33 @@ Page({
               pad: 2,
               seed: d.seed
             });
-            const wovenTile = weavePanel(tile, { maxFloat: 5, tiePattern: 'twill' });
-            renderDraft(ctx, wovenTile, w, h, {
-              draftMode,
-              guides: 8,
-              highlightPinzi: draftMode === 'pinzi'
-            });
-            const patch = { screening: wovenTile.screening };
-            if (!this.data.canvasReady) patch.canvasReady = true;
-            this.setData(patch);
+            wovenDraft = weavePanel(tile, { maxFloat: 5, tiePattern: 'twill' });
           } else {
-            const wovenField = app.buildCurrentWoven({
+            wovenDraft = app.buildCurrentWoven({
               lattice: draftMode === 'square' ? 'square' : 'pinzi',
               skewTest: draftMode === 'skewed'
             });
-            renderDraft(ctx, wovenField, w, h, {
-              draftMode,
-              guides: 8,
-              highlightPinzi: false
-            });
-            const patch = { screening: wovenField.screening };
-            if (!this.data.canvasReady) patch.canvasReady = true;
-            this.setData(patch);
           }
+
+          const totalRows = wovenDraft.panel.nr;
+          const activeRow = draftStepMode ? Math.max(0, Math.min(totalRows - 1, this.data.draftActiveRow)) : -1;
+          renderDraft(ctx, wovenDraft, w, h, {
+            draftMode,
+            guides: 8,
+            highlightPinzi: draftMode === 'pinzi' && !draftStepMode && useSingleMotif,
+            activeRow
+          });
+          this.lastDraftWoven = wovenDraft;
+          const sc = classifyScreening(wovenDraft.screening, d.technique, zh);
+          this.setData({
+            canvasReady: true,
+            screening: wovenDraft.screening,
+            screeningLevel: sc.level,
+            screeningLevelLabel: sc.label,
+            draftTotalRows: totalRows,
+            draftActiveRow: activeRow >= 0 ? activeRow : Math.min(this.data.draftActiveRow, totalRows - 1),
+            draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenDraft, activeRow, zh) : ''
+          });
           return;
         }
 
@@ -489,8 +595,9 @@ Page({
         const spanH = woven.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
         const autoRot = isLand && (spanH > spanW);
         const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
+        const highlightSlot = (activeSheet === 'motif' && app.globalData.design.centreMode === 'figures') ? activeSlot : -1;
 
-        renderCloth(ctx, woven, w, h, {
+        const layout = renderCloth(ctx, woven, w, h, {
           mode: viewMode,
           zoomLevel,
           rotate90,
@@ -498,16 +605,21 @@ Page({
           fringe: zoomLevel === 'full' && this.userScale <= 1.25,
           revealRatio,
           panX: this.panX,
-          panY: this.panY
+          panY: this.panY,
+          highlightSlot
         });
+        this.cellRects = (layout && layout.cellRects) || [];
 
         const patch = {};
         if (!this.data.canvasReady) patch.canvasReady = true;
         if (this.data.isRotated !== rotate90) {
-          patch.screening = woven.screening;
           patch.isRotated = rotate90;
-        } else if (this.lastWoven !== woven) {
+        }
+        if (this.lastWoven !== woven) {
+          const sc = classifyScreening(woven.screening, app.globalData.design.technique, zh);
           patch.screening = woven.screening;
+          patch.screeningLevel = sc.level;
+          patch.screeningLevelLabel = sc.label;
         }
         if (Object.keys(patch).length > 0) this.setData(patch);
 
@@ -553,7 +665,7 @@ Page({
         const canvas = res[0].node;
         const ctx = canvas.getContext('2d');
         const outW = 600;
-        const outH = 480; // exact 5:4 WeChat chat card ratio
+        const outH = 480;
         canvas.width = outW;
         canvas.height = outH;
         const woven = app.buildCurrentWoven();
@@ -580,7 +692,7 @@ Page({
     });
   },
 
-  // -------------------- NAVIGATION & SHEETS --------------------
+  // -------------------- NAVIGATION, SHEETS & TAP-ON-CLOTH SLOT PICKING --------------------
 
   onToggleLang() {
     app.haptic();
@@ -596,6 +708,7 @@ Page({
     }
     if (Object.keys(patch).length > 0) this.setData(patch);
     this.syncState();
+    this.redraw(1);
     this.scheduleShareCardRender();
     this.queuePersist();
     if (this.data.activeSheet) {
@@ -606,13 +719,25 @@ Page({
     }
   },
 
+  onToggleCareMode() {
+    app.haptic('medium');
+    const next = app.toggleCareMode();
+    this.setData({ careMode: next });
+    wx.showToast({
+      title: next
+        ? (this.data.zh ? '已开启大字关怀模式' : 'Care large-text mode ON')
+        : (this.data.zh ? '已切回标准字号' : 'Standard text size'),
+      icon: 'none'
+    });
+  },
+
   getSheetTitle(key) {
     const zh = app.globalData.lang === 'zh';
     const map = {
       style:  zh ? '精选风格 · 一键套用' : 'Curated Styles',
       motif:  zh ? '中心织面 · 纹样与满地锦纹' : 'Middle Pane · Motifs & Fields',
       yarn:   zh ? '纱线配色' : 'Yarn Palettes',
-      craft:  zh ? '幅面、粗细与工艺' : 'Format, Gauge & Craft',
+      craft:  zh ? '流派、幅面与工艺' : 'Craft, Format & Gauge',
       export: zh ? '分享卡片与导出' : 'Share & Export'
     };
     return map[key] || '';
@@ -624,7 +749,9 @@ Page({
     if (key === 'style') {
       this.setData({ recentDesigns: storage.loadRecentDesigns() });
     }
-    this.setData({ activeSheet: key, sheetTitle: this.getSheetTitle(key) });
+    this.setData({ activeSheet: key, sheetTitle: this.getSheetTitle(key) }, () => {
+      if (key === 'motif') this.redraw(1);
+    });
   },
 
   onOpenExport() {
@@ -655,14 +782,48 @@ Page({
   },
 
   onCloseSheet() {
-    this.setData({ activeSheet: '' });
+    const wasMotif = this.data.activeSheet === 'motif';
+    this.setData({ activeSheet: '' }, () => {
+      if (wasMotif) this.redraw(1);
+    });
   },
 
-  onTapCanvas() {
+  hitTestCell(x, y) {
+    const rects = this.cellRects || [];
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
+    }
+    return null;
+  },
+
+  onTapCanvas(e) {
+    const tx = e && e.detail ? e.detail.x : -1;
+    const ty = e && e.detail ? e.detail.y : -1;
+
+    // Direct Tap-on-Cloth Slot Picking when Motif sheet is open!
+    if (this.data.activeSheet === 'motif' && app.globalData.design.centreMode === 'figures' && this.data.viewMode === 'face') {
+      const hit = this.hitTestCell(tx, ty);
+      if (hit) {
+        app.haptic('medium');
+        this.setData({ activeSlot: hit.slot }, () => {
+          this.syncState();
+          this.redraw(1);
+        });
+        wx.showToast({
+          title: this.data.zh ? `已选中第 ${hit.slot + 1} 格纹样` : `Slot ${hit.slot + 1} selected`,
+          icon: 'none',
+          duration: 1100
+        });
+        return;
+      }
+    }
+
     if (this.data.activeSheet) {
       this.onCloseSheet();
       return;
     }
+
     const now = Date.now();
     if (now - this.lastTapTime < 280) {
       app.haptic();
@@ -674,7 +835,27 @@ Page({
     this.lastTapTime = now;
   },
 
-  // -------------------- CANVAS CONTROLS & PINCH-TO-ZOOM --------------------
+  /**
+   * Long-press any motif cell directly on the cloth to open the Motif picker on that exact slot!
+   */
+  onLongPressCanvas(e) {
+    if (this.data.viewMode !== 'face' || app.globalData.design.centreMode !== 'figures') return;
+    const tx = e && e.detail ? e.detail.x : -1;
+    const ty = e && e.detail ? e.detail.y : -1;
+    const hit = this.hitTestCell(tx, ty);
+    if (!hit) return;
+    app.haptic('medium');
+    this.setData({
+      activeSlot: hit.slot,
+      activeSheet: 'motif',
+      sheetTitle: this.getSheetTitle('motif')
+    }, () => {
+      this.syncState();
+      this.redraw(1);
+    });
+  },
+
+  // -------------------- CANVAS CONTROLS & ROW-BY-ROW DRAFT STEPPER --------------------
 
   onToggleRotate() {
     app.haptic();
@@ -721,6 +902,23 @@ Page({
     this.setData({ draftMode: e.currentTarget.dataset.dmode }, () => this.redraw(1));
   },
 
+  onToggleDraftStep() {
+    app.haptic();
+    const next = !this.data.draftStepMode;
+    this.setData({
+      draftStepMode: next,
+      draftActiveRow: next ? Math.min(this.data.draftActiveRow, Math.max(0, this.data.draftTotalRows - 1)) : 0
+    }, () => this.redraw(1));
+  },
+
+  onStepDraftRow(e) {
+    app.haptic();
+    const delta = Number(e.currentTarget.dataset.delta) || 0;
+    const total = Math.max(1, this.data.draftTotalRows || 1);
+    const nextRow = (this.data.draftActiveRow + delta + total) % total;
+    this.setData({ draftActiveRow: nextRow }, () => this.redraw(1));
+  },
+
   onCanvasTouchStart(e) {
     if (!e.touches) return;
     if (e.touches.length === 2) {
@@ -757,7 +955,33 @@ Page({
     this.pinchStartDist = 0;
   },
 
-  // -------------------- MIDDLE PANE & DESIGN ACTIONS --------------------
+  // -------------------- MIDDLE PANE, DIALECT CRAFT & DESIGN ACTIONS --------------------
+
+  onSelectTechnique(e) {
+    app.haptic('medium');
+    this.pushUndoSnapshot();
+    const tech = e.currentTarget.dataset.tech;
+    const d = app.globalData.design;
+    d.technique = tech;
+    if (tech === 'embroidery') {
+      d.lattice = 'square';
+      d.ikat = false;
+      if (d.centreMode === 'ikat') d.centreMode = 'figures';
+      if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
+    } else if (tech === 'ikat') {
+      d.lattice = 'pinzi';
+      d.centreMode = 'ikat';
+      d.ikat = true;
+      if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
+    } else {
+      d.lattice = 'pinzi';
+      d.ikat = false;
+      if (d.centreMode === 'ikat') d.centreMode = 'figures';
+    }
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist(true);
+  },
 
   onSelectCentreMode(e) {
     app.haptic();
@@ -769,6 +993,8 @@ Page({
     }
     d.centreMode = mode;
     d.ikat = mode === 'ikat';
+    if (mode === 'ikat') d.technique = 'ikat';
+    else if (d.technique === 'ikat') d.technique = 'brocade';
     this.syncState();
     this.redraw(1);
     this.queuePersist();
@@ -777,7 +1003,10 @@ Page({
   onSelectSlot(e) {
     app.haptic();
     const slot = Number(e.currentTarget.dataset.slot);
-    this.setData({ activeSlot: slot }, () => this.syncState());
+    this.setData({ activeSlot: slot }, () => {
+      this.syncState();
+      this.redraw(1);
+    });
   },
 
   onMixMotifs() {
@@ -789,6 +1018,7 @@ Page({
     const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
     d.centreMode = 'figures';
     d.ikat = false;
+    if (d.technique === 'ikat') d.technique = 'brocade';
     d.figureSequence = Array.from({ length: spec.cells }, (_, i) => preset[i % preset.length]);
     d.figure = d.figureSequence[0];
     this.syncState();
@@ -870,6 +1100,7 @@ Page({
     app.globalData.design = {
       ...app.globalData.design,
       format: 'panel',
+      technique: cfg.technique || (cfg.ikat ? 'ikat' : 'brocade'),
       centreMode: cfg.ikat ? 'ikat' : 'figures',
       paneSeeds: false,
       separator: 'diamonds',
@@ -890,13 +1121,21 @@ Page({
   onSelectCategory(e) {
     app.haptic();
     const id = e.currentTarget.dataset.id;
+    const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
     if (id === 'recent') {
       const items = this.buildRecentMotifItems();
-      this.setData({ activeCategory: 'recent', recentMotifItems: items, visibleFigures: items });
+      this.setData({
+        activeCategory: 'recent',
+        recentMotifItems: items,
+        visibleFigures: this.decorateFiguresWithThumbs(items, pal)
+      });
       return;
     }
     const cat = FIGURE_CATEGORIES.find((c) => c.id === id) || FIGURE_CATEGORIES[0];
-    this.setData({ activeCategory: cat.id, visibleFigures: cat.figures });
+    this.setData({
+      activeCategory: cat.id,
+      visibleFigures: this.decorateFiguresWithThumbs(cat.figures, pal)
+    });
   },
 
   onSelectFigure(e) {
@@ -910,6 +1149,7 @@ Page({
     const seq = app.ensureFigureSequence(d);
     d.centreMode = 'figures';
     d.ikat = false;
+    if (d.technique === 'ikat') d.technique = 'brocade';
     if (this.data.activeSlot >= 0 && this.data.activeSlot < seq.length) {
       seq[this.data.activeSlot] = fid;
     } else {
@@ -985,7 +1225,6 @@ Page({
     app.globalData.design.threadSize = rounded;
 
     if (deferredRedraw) {
-      // Immediate numeric readout for perceived speed; throttle expensive cloth reweave
       const spec = app.getThreadSpec(rounded, app.globalData.design.format, app.globalData.design.lattice);
       const zh = this.data.zh;
       this.setData({
@@ -1029,8 +1268,12 @@ Page({
     this.pushUndoSnapshot();
     const key = e.currentTarget.dataset.key;
     const d = app.globalData.design;
-    if (key === 'lattice') d.lattice = d.lattice === 'pinzi' ? 'square' : 'pinzi';
-    else d[key] = !d[key];
+    if (key === 'lattice') {
+      if (d.technique === 'embroidery') d.technique = 'brocade';
+      d.lattice = d.lattice === 'pinzi' ? 'square' : 'pinzi';
+    } else {
+      d[key] = !d[key];
+    }
     this.syncState();
     this.redraw(1);
     this.queuePersist();
@@ -1064,11 +1307,18 @@ Page({
     }, 30);
   },
 
-  onGoCreate() {
+  onGoDoodle() {
     app.haptic();
     this.flushPersist(false);
     this.setData({ activeSheet: '' });
-    wx.navigateTo({ url: '/pages/create/index' });
+    wx.navigateTo({ url: '/pages/create/index?tab=doodle' });
+  },
+
+  onGoPhoto() {
+    app.haptic();
+    this.flushPersist(false);
+    this.setData({ activeSheet: '' });
+    wx.navigateTo({ url: '/pages/create/index?tab=upload' });
   },
 
   // -------------------- EXPORT & ZERO-TYPING SHARE SUITE --------------------
@@ -1235,9 +1485,6 @@ Page({
     });
   },
 
-  /**
-   * Native WeChat full-screen image preview on thumbnail tap (supports native pinch & long-press save).
-   */
   onPreviewExportImage() {
     app.haptic();
     this.renderHdTempFile((filePath) => {
@@ -1249,10 +1496,6 @@ Page({
     });
   },
 
-  /**
-   * Native WeChat Share Image Menu (zero upfront album-permission wall: user can send directly to
-   * a chat, favorite, or save to album from WeChat's built-in sheet).
-   */
   onQuickShareImage() {
     if (this.data.sharingImg) return;
     app.haptic();

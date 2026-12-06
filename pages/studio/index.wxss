@@ -76,107 +76,106 @@
   font-weight: 500;
 }
 
-/* Floating Top Navigation Bar */
+/* Floating Top Navigation Bar — physical px aligned with WeChat capsule, guaranteed zero overflow */
 .top-bar {
   position: fixed;
-  left: 24rpx;
-  right: 0;
+  left: 12px;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   z-index: 30;
 }
 
 .top-actions {
-  gap: 10rpx;
+  gap: 6px;
+  height: 100%;
+  flex-shrink: 0;
 }
 
 .nav-pill {
   height: 100%;
-  padding: 0 22rpx;
-  border-radius: 999rpx;
-  display: flex;
+  padding: 0 11px;
+  border-radius: 999px;
+  display: inline-flex;
   flex-direction: row;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .nav-brand {
-  font-size: 26rpx;
+  font-size: 13px;
   font-weight: 700;
   color: #161C26;
-  letter-spacing: 0.5rpx;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
 }
 
 .nav-divider {
-  width: 2rpx;
-  height: 22rpx;
+  width: 1px;
+  height: 12px;
   background: rgba(22, 28, 38, 0.16);
-  margin: 0 12rpx;
+  margin: 0 7px;
+  flex-shrink: 0;
 }
 
 .nav-action {
-  font-size: 22rpx;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   color: #B7473A;
+  white-space: nowrap;
 }
 
 .icon-pill {
-  width: 62rpx;
-  height: 62rpx;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 27rpx;
+  font-size: 14px;
   color: #161C26;
-}
-
-.share-pill {
-  height: 62rpx;
-  padding: 0 18rpx;
-  border-radius: 999rpx;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  font-size: 23rpx;
-  font-weight: 600;
-  color: #068945;
+  flex-shrink: 0;
 }
 
 .wechat-dot {
-  width: 14rpx;
-  height: 14rpx;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #07C160;
-  margin-right: 8rpx;
+  margin-right: 5px;
+  flex-shrink: 0;
 }
 
 .export-pill {
-  height: 62rpx;
-  padding: 0 22rpx;
-  border-radius: 999rpx;
-  display: flex;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 23rpx;
+  font-size: 12px;
   font-weight: 600;
   color: #161C26;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-/* Shared-Arrival Banner */
+/* Shared-Arrival Banner (physical px to match navTop + navHeight) */
 .shared-banner {
   position: fixed;
-  left: 24rpx;
-  right: 24rpx;
-  height: 68rpx;
-  padding: 0 20rpx;
-  border-radius: 999rpx;
+  left: 12px;
+  right: 12px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   z-index: 26;
 }
 
@@ -186,7 +185,7 @@
 }
 
 .shared-banner-txt {
-  font-size: 22rpx;
+  font-size: 12px;
   font-weight: 600;
   color: #161C26;
   overflow: hidden;
@@ -195,23 +194,24 @@
 }
 
 .shared-banner-actions {
-  gap: 14rpx;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .shared-restore-btn {
-  font-size: 21rpx;
+  font-size: 11px;
   font-weight: 700;
   color: #B7473A;
-  padding: 6rpx 14rpx;
-  border-radius: 999rpx;
+  padding: 3px 8px;
+  border-radius: 999px;
   background: rgba(183, 71, 58, 0.12);
+  white-space: nowrap;
 }
 
 .shared-close-btn {
-  font-size: 22rpx;
+  font-size: 12px;
   color: #6B7280;
-  padding: 4rpx 6rpx;
+  padding: 2px 4px;
 }
 
 .pill-press {
@@ -219,7 +219,59 @@
   opacity: 0.85;
 }
 
-/* Contextual Canvas Floating Buttons */
+/* Bottom-Left Quick Create (1-Tap Pinzi Doodle & Photo) + 1-Tap WeChat Share */
+.canvas-left-stack {
+  position: fixed;
+  left: 24rpx;
+  bottom: calc(176rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12rpx;
+  z-index: 20;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.doodle-fab {
+  padding: 13rpx 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #C74F40 0%, #9E3429 100%);
+  color: #FFFDF9;
+  border: 1.5rpx solid rgba(255, 255, 255, 0.32);
+  font-size: 23rpx;
+  font-weight: 700;
+  box-shadow: 0 8rpx 22rpx rgba(183, 71, 58, 0.30);
+  white-space: nowrap;
+}
+
+.left-sub-row {
+  gap: 10rpx;
+}
+
+.left-mini-btn {
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #161C26;
+  white-space: nowrap;
+}
+
+.left-share-btn {
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #068945;
+  white-space: nowrap;
+}
+
+/* Contextual Canvas Floating Buttons (Right Edge) */
 .canvas-float-stack {
   position: fixed;
   right: 24rpx;
@@ -243,6 +295,7 @@
   font-size: 22rpx;
   font-weight: 600;
   text-align: center;
+  white-space: nowrap;
 }
 
 .float-btn-active {
@@ -250,29 +303,96 @@
   color: #FFFDF9 !important;
 }
 
-/* Draft sub-toggle bar */
-.draft-float-bar {
+/* Draft Controls + Row-by-Row Weaver's Companion Bar */
+.draft-controls-wrap {
   position: fixed;
   left: 24rpx;
+  right: 164rpx;
   bottom: calc(176rpx + env(safe-area-inset-bottom));
   display: flex;
-  flex-direction: row;
-  padding: 6rpx;
-  border-radius: 999rpx;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10rpx;
   z-index: 20;
 }
 
-.draft-opt {
-  padding: 10rpx 20rpx;
+.row-stepper-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8rpx 10rpx;
   border-radius: 999rpx;
+}
+
+.stepper-arrow {
+  width: 54rpx;
+  height: 54rpx;
+  border-radius: 50%;
+  background: #161C26;
+  color: #FFFDF9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 22rpx;
+  flex-shrink: 0;
+}
+
+.stepper-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 10rpx;
+  min-width: 0;
+}
+
+.stepper-main {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #B7473A;
+}
+
+.stepper-sub {
+  font-size: 19rpx;
+  color: #374151;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.draft-float-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 5rpx;
+  border-radius: 999rpx;
+}
+
+.draft-opt {
+  padding: 9rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
   color: #4B5563;
+  white-space: nowrap;
 }
 
 .draft-opt-active {
   background: #161C26;
   color: #FFFDF9;
   font-weight: 600;
+}
+
+.draft-opt-step {
+  color: #B7473A;
+  font-weight: 600;
+}
+
+.draft-opt-step-on {
+  background: #B7473A;
+  color: #FFFDF9;
 }
 
 /* Floating Bottom Dock */
@@ -530,38 +650,87 @@
   font-style: italic;
 }
 
-/* Motif Sheet */
-.import-banner {
+/* Motif Sheet: Split Doodle/Photo Row, Provenance Strip & Visual Motif Thumbnails */
+.create-split-row {
+  display: flex;
+  flex-direction: row;
+  gap: 12rpx;
+  margin-bottom: 10rpx;
+}
+
+.create-split-btn {
+  flex: 1;
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: space-between;
-  background: linear-gradient(135deg, #1E324F 0%, #2C5A80 100%);
+  justify-content: center;
+  padding: 13rpx 12rpx;
+  border-radius: 18rpx;
   color: #FFFDF9;
-  border-radius: 20rpx;
-  padding: 14rpx 20rpx;
-  margin-bottom: 12rpx;
-}
-
-.import-ico {
-  font-size: 30rpx;
-  margin-right: 12rpx;
-}
-
-.import-title {
-  font-size: 24rpx;
   font-weight: 700;
 }
 
-.import-sub {
-  font-size: 19rpx;
-  color: rgba(255, 253, 249, 0.78);
-  margin-top: 2rpx;
+.create-split-doodle {
+  background: linear-gradient(135deg, #C74F40 0%, #9E3429 100%);
 }
 
-.import-arrow {
-  font-size: 36rpx;
-  color: rgba(255, 253, 249, 0.8);
+.create-split-photo {
+  background: linear-gradient(135deg, #1E324F 0%, #2C5A80 100%);
+}
+
+.create-split-ico {
+  font-size: 26rpx;
+  margin-right: 8rpx;
+}
+
+.create-split-lbl {
+  font-size: 23rpx;
+}
+
+.culture-strip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 14rpx;
+  background: rgba(22, 28, 38, 0.045);
+  margin-bottom: 10rpx;
+}
+
+.culture-badge {
+  font-size: 18rpx;
+  font-weight: 700;
+  padding: 3rpx 10rpx;
+  border-radius: 999rpx;
+  flex-shrink: 0;
+}
+
+.culture-tier-heritage {
+  background: rgba(28, 107, 63, 0.14);
+  color: #1C6B3F;
+}
+
+.culture-tier-newstyle {
+  background: rgba(180, 120, 28, 0.16);
+  color: #8A5A0A;
+}
+
+.culture-tier-experimental {
+  background: rgba(75, 85, 99, 0.14);
+  color: #374151;
+}
+
+.culture-tier-custom {
+  background: rgba(183, 71, 58, 0.14);
+  color: #A6362A;
+}
+
+.culture-note {
+  font-size: 20rpx;
+  color: #374151;
+  flex: 1;
+  line-height: 1.35;
 }
 
 .cat-scroll {
@@ -590,8 +759,53 @@
   font-weight: 600;
 }
 
+.motif-thumb-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 10rpx;
+  padding-bottom: 8rpx;
+}
+
+.motif-thumb-card {
+  width: calc(25% - 8rpx);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10rpx 6rpx 8rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 2rpx solid rgba(22, 28, 38, 0.08);
+}
+
+.motif-thumb-active {
+  background: rgba(183, 71, 58, 0.10);
+  border-color: #B7473A;
+  box-shadow: 0 4rpx 12rpx rgba(183, 71, 58, 0.18);
+}
+
+.motif-thumb-img {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 10rpx;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.motif-thumb-name {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #161C26;
+  margin-top: 6rpx;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
 .motif-list-scroll {
-  max-height: 26vh;
+  max-height: 25vh;
 }
 
 .chip-wrap {
@@ -670,6 +884,37 @@
   color: #4B5563;
 }
 
+.screening-badge {
+  font-size: 20rpx;
+  font-weight: 700;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+}
+
+.screening-good {
+  background: rgba(28, 107, 63, 0.14);
+  color: #1C6B3F;
+}
+
+.screening-moderate {
+  background: rgba(180, 120, 28, 0.16);
+  color: #8A5A0A;
+}
+
+.screening-complex {
+  background: rgba(183, 71, 58, 0.14);
+  color: #A6362A;
+}
+
+.screening-disclaimer {
+  font-size: 19rpx;
+  color: #6B7280;
+}
+
+.export-full-btn {
+  width: 100% !important;
+}
+
 .privacy-note {
   font-size: 20rpx;
   color: #6B7280;
@@ -693,16 +938,20 @@
   height: 480px;
 }
 
-/* Live Thread Gauge Pill & Craft Slider Box */
+/* Live Thread Gauge Pill & Craft Slider Box (physical px aligned to top-bar) */
 .gauge-badge {
   position: fixed;
-  left: 24rpx;
-  padding: 8rpx 20rpx;
-  border-radius: 999rpx;
-  font-size: 20rpx;
+  left: 12px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11px;
   font-weight: 600;
   color: #374151;
   z-index: 20;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gauge-box {
@@ -1381,4 +1630,153 @@
 
 .is-landscape .privacy-note {
   font-size: 10px;
+}
+
+.is-landscape .canvas-left-stack {
+  left: 14px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  gap: 6px;
+}
+
+.is-landscape .doodle-fab {
+  padding: 6px 12px;
+  font-size: 11px;
+}
+
+.is-landscape .left-mini-btn,
+.is-landscape .left-share-btn {
+  padding: 5px 10px;
+  font-size: 10px;
+}
+
+.is-landscape .draft-controls-wrap {
+  left: 14px;
+  right: 110px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  gap: 5px;
+}
+
+.is-landscape .stepper-arrow {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+}
+
+.is-landscape .stepper-main {
+  font-size: 11px;
+}
+
+.is-landscape .stepper-sub {
+  font-size: 10px;
+}
+
+.is-landscape .create-split-btn {
+  padding: 7px 8px;
+  border-radius: 10px;
+}
+
+.is-landscape .create-split-ico {
+  font-size: 13px;
+}
+
+.is-landscape .create-split-lbl {
+  font-size: 11px;
+}
+
+.is-landscape .culture-badge,
+.is-landscape .culture-note {
+  font-size: 10px;
+}
+
+.is-landscape .motif-thumb-card {
+  width: calc(20% - 5px);
+  padding: 5px 3px 4px;
+  border-radius: 10px;
+}
+
+.is-landscape .motif-thumb-img {
+  width: 30px;
+  height: 30px;
+}
+
+.is-landscape .motif-thumb-name {
+  font-size: 10px;
+  margin-top: 3px;
+}
+
+/* ==================== ELDER / ARTISAN CARE MODE OVERRIDES ==================== */
+.care-mode .dock-lbl {
+  font-size: 26rpx;
+  color: #0B0F17;
+}
+.care-mode .dock-ico {
+  font-size: 42rpx;
+}
+.care-mode .float-btn {
+  padding: 16rpx 26rpx;
+  font-size: 26rpx;
+}
+.care-mode .doodle-fab {
+  padding: 16rpx 26rpx;
+  font-size: 27rpx;
+}
+.care-mode .left-mini-btn,
+.care-mode .left-share-btn {
+  padding: 13rpx 22rpx;
+  font-size: 25rpx;
+}
+.care-mode .sheet-title {
+  font-size: 36rpx;
+}
+.care-mode .sub-label,
+.care-mode .mini-label {
+  font-size: 27rpx;
+  color: #1F2937;
+}
+.care-mode .gauge-pill,
+.care-mode .cat-pill,
+.care-mode .mode-pill,
+.care-mode .slot-pill,
+.care-mode .seg-item {
+  font-size: 26rpx;
+  padding: 12rpx 18rpx;
+}
+.care-mode .motif-thumb-card {
+  width: calc(33.33% - 8rpx);
+  padding: 12rpx 8rpx;
+}
+.care-mode .motif-thumb-img {
+  width: 76rpx;
+  height: 76rpx;
+}
+.care-mode .motif-thumb-name {
+  font-size: 24rpx;
+}
+.care-mode .culture-badge {
+  font-size: 22rpx;
+}
+.care-mode .culture-note {
+  font-size: 24rpx;
+  color: #111827;
+}
+.care-mode .style-name {
+  font-size: 30rpx;
+}
+.care-mode .style-sub {
+  font-size: 24rpx;
+  color: #374151;
+}
+.care-mode .yarn-name {
+  font-size: 26rpx;
+}
+.care-mode .stepper-arrow {
+  width: 66rpx;
+  height: 66rpx;
+  font-size: 28rpx;
+}
+.care-mode .stepper-main {
+  font-size: 27rpx;
+}
+.care-mode .stepper-sub {
+  font-size: 23rpx;
 }

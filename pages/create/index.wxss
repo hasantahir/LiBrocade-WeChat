@@ -675,3 +675,28 @@
 .create-root.is-landscape .draft-auto-note {
   font-size: 10px;
 }
+
+/* Care Mode overrides on Create / Pinzi Doodle page */
+.care-mode .section-title {
+  font-size: 34rpx;
+}
+.care-mode .subtab {
+  font-size: 30rpx;
+  padding: 18rpx 0;
+}
+.care-mode .pill {
+  font-size: 26rpx;
+  padding: 14rpx 24rpx;
+}
+.care-mode .upload-label {
+  font-size: 27rpx;
+}
+.care-mode .upload-sub,
+.care-mode .preview-cap,
+.care-mode .draft-auto-note {
+  font-size: 24rpx;
+}
+.care-mode .brush-dot {
+  width: 68rpx;
+  height: 68rpx;
+}

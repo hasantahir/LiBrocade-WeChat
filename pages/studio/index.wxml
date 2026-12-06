@@ -1,10 +1,11 @@
-<view class="studio-root {{isLandscape ? 'is-landscape' : ''}}">
+<view class="studio-root {{isLandscape ? 'is-landscape' : ''}} {{careMode ? 'care-mode' : ''}}">
   <!-- Full-Bleed Interactive Brocade Canvas -->
   <canvas
     type="2d"
     id="studioCanvas"
     class="full-canvas"
     bindtap="onTapCanvas"
+    bindlongpress="onLongPressCanvas"
     bindtouchstart="onCanvasTouchStart"
     bindtouchmove="onCanvasTouchMove"
     bindtouchend="onCanvasTouchEnd"
@@ -24,8 +25,8 @@
     </view>
   </view>
 
-  <!-- Floating Top Glass Navigation Bar -->
-  <view class="top-bar" style="top: {{navTop}}px; height: {{navHeight}}px; padding-right: {{navRightPad}}px;">
+  <!-- Floating Top Glass Navigation Bar (strictly bounded left of WeChat capsule — never overflows) -->
+  <view class="top-bar" style="top: {{navTop}}px; height: {{navHeight}}px; right: {{navRightPad}}px;">
     <view class="glass nav-pill">
       <text class="nav-brand">{{zh ? '织锦小工坊' : 'Li Brocade'}}</text>
       <view class="nav-divider"></view>
@@ -35,10 +36,6 @@
     <view class="row top-actions">
       <view wx:if="{{canUndo}}" class="glass icon-pill" catchtap="onUndo" hover-class="pill-press" aria-label="Undo">↩</view>
       <view class="glass icon-pill" catchtap="onSurprise" hover-class="pill-press" aria-label="Surprise">🎲</view>
-      <button class="glass share-pill" open-type="share" hover-class="pill-press">
-        <view class="wechat-dot"></view>
-        <text>{{zh ? '转发' : 'Share'}}</text>
-      </button>
       <view class="glass export-pill" catchtap="onOpenExport" hover-class="pill-press">
         <text>{{zh ? '导出' : 'Export'}}</text>
       </view>
@@ -46,29 +43,45 @@
   </view>
 
   <!-- Shared-Arrival Context Strip (shown when opened from a friend's WeChat chat card) -->
-  <view wx:if="{{showSharedBanner && !activeSheet}}" class="glass shared-banner" style="top: {{navTop + navHeight + 10}}px;">
+  <view wx:if="{{showSharedBanner && !activeSheet}}" class="glass shared-banner" style="top: {{navTop + navHeight + 8}}px;">
     <view class="row shared-banner-left">
-      <text class="shared-banner-txt">{{zh ? '✨ 好友分享的黎锦 · 点底部可直接改版' : '✨ Shared Brocade · Tap below to remix'}}</text>
+      <text class="shared-banner-txt">{{zh ? '✨ 好友分享的黎锦 · 点底部可改版' : '✨ Shared Brocade · Tap below to remix'}}</text>
     </view>
     <view class="row shared-banner-actions">
-      <text wx:if="{{hasPreviousDraft}}" class="shared-restore-btn" catchtap="onRestorePreviousDraft">{{zh ? '回到我的草稿' : 'My Draft'}}</text>
+      <text wx:if="{{hasPreviousDraft}}" class="shared-restore-btn" catchtap="onRestorePreviousDraft">{{zh ? '我的草稿' : 'My Draft'}}</text>
       <text class="shared-close-btn" catchtap="onDismissSharedBanner">✕</text>
     </view>
   </view>
 
-  <!-- Live Format, Centre Mode, Thread Gauge & Resolution Pill -->
+  <!-- Live Format, Technique, Thread Gauge Pill -->
   <view
     wx:if="{{!activeSheet}}"
     class="glass gauge-badge"
-    style="top: {{navTop + navHeight + (showSharedBanner ? 54 : 10)}}px;"
+    style="top: {{navTop + navHeight + (showSharedBanner ? 50 : 8)}}px;"
     data-sheet="craft"
     catchtap="onOpenSheet"
     hover-class="pill-press"
   >
-    <text>{{formatLabel}} · {{centreLabel}} · {{threadSizeText}}</text>
+    <text>{{formatLabel}} · {{techniqueLabel}} · {{threadSizeText}}</text>
   </view>
 
-  <!-- Floating Contextual Canvas Controls -->
+  <!-- Bottom-Left Quick Create (1-Tap Pinzi Doodle & Photo) + 1-Tap WeChat Share -->
+  <view wx:if="{{viewMode !== 'draft'}}" class="canvas-left-stack {{activeSheet ? 'stack-hidden' : ''}}">
+    <view class="glass doodle-fab" catchtap="onGoDoodle" hover-class="pill-press">
+      <text>✏️ {{zh ? '品字手绘' : 'Pinzi Draw'}}</text>
+    </view>
+    <view class="row left-sub-row">
+      <view class="glass left-mini-btn" catchtap="onGoPhoto" hover-class="pill-press">
+        <text>📷 {{zh ? '拍照' : 'Photo'}}</text>
+      </view>
+      <button class="glass left-share-btn" open-type="share" hover-class="pill-press">
+        <view class="wechat-dot"></view>
+        <text>{{zh ? '转发' : 'Share'}}</text>
+      </button>
+    </view>
+  </view>
+
+  <!-- Floating Contextual Canvas Controls (Right Edge) -->
   <view class="canvas-float-stack {{activeSheet ? 'stack-hidden' : ''}}">
     <view class="glass-dark float-btn {{isRotated ? 'float-btn-active' : ''}}" catchtap="onToggleRotate" hover-class="pill-press">
       <text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
@@ -84,11 +97,26 @@
     </view>
   </view>
 
-  <!-- Draft Sub-Switch Bar -->
-  <view wx:if="{{viewMode === 'draft' && !activeSheet}}" class="glass draft-float-bar">
-    <view class="draft-opt {{draftMode === 'pinzi' ? 'draft-opt-active' : ''}}" data-dmode="pinzi" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '品字织稿' : 'Pinzi'}}</view>
-    <view class="draft-opt {{draftMode === 'square' ? 'draft-opt-active' : ''}}" data-dmode="square" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '方格稿' : 'Square'}}</view>
-    <view class="draft-opt {{draftMode === 'skewed' ? 'draft-opt-active' : ''}}" data-dmode="skewed" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '未对齐' : 'Skew'}}</view>
+  <!-- Draft Mode Switcher + Row-by-Row Weaver's Companion Bar -->
+  <view wx:if="{{viewMode === 'draft' && !activeSheet}}" class="draft-controls-wrap">
+    <!-- Row-by-Row Stepper (Weaver's Companion Mode) -->
+    <view wx:if="{{draftStepMode}}" class="glass row-stepper-bar">
+      <view class="stepper-arrow" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">◀</view>
+      <view class="stepper-info">
+        <text class="stepper-main">{{zh ? '第 ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' 纬' : 'Pick ' + (draftActiveRow + 1) + '/' + draftTotalRows}}</text>
+        <text class="stepper-sub">{{draftRowSummary}}</text>
+      </view>
+      <view class="stepper-arrow" data-delta="1" catchtap="onStepDraftRow" hover-class="pill-press">▶</view>
+    </view>
+
+    <!-- Mode Bar: Pinzi | Compare (品字 vs 未对齐) | Square | Skew | Stepper Toggle -->
+    <view class="glass draft-float-bar">
+      <view class="draft-opt {{draftMode === 'pinzi' ? 'draft-opt-active' : ''}}" data-dmode="pinzi" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '品字稿' : 'Pinzi'}}</view>
+      <view class="draft-opt {{draftMode === 'compare' ? 'draft-opt-active' : ''}}" data-dmode="compare" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '对照' : 'Compare'}}</view>
+      <view class="draft-opt {{draftMode === 'square' ? 'draft-opt-active' : ''}}" data-dmode="square" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '方格' : 'Square'}}</view>
+      <view class="draft-opt {{draftMode === 'skewed' ? 'draft-opt-active' : ''}}" data-dmode="skewed" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '未对齐' : 'Skew'}}</view>
+      <view class="draft-opt draft-opt-step {{draftStepMode ? 'draft-opt-step-on' : ''}}" catchtap="onToggleDraftStep" hover-class="pill-press">{{draftStepMode ? (zh ? '全稿' : 'All') : (zh ? '逐纬' : 'Step')}}</view>
+    </view>
   </view>
 
   <!-- ==================== FLOATING BOTTOM DOCK (4 Flat Tabs) ==================== -->
@@ -169,10 +197,10 @@
         </view>
       </scroll-view>
 
-      <!-- 2. MIDDLE PANE SHEET (7 Centre Modes + Zero-Typing Recent Motifs) -->
+      <!-- 2. MIDDLE PANE SHEET (9 Centre Modes + Visual Motif Thumbnails + Provenance + Direct Doodle/Photo) -->
       <view wx:if="{{activeSheet === 'motif'}}" class="sheet-body-flex">
-        <!-- Middle Pane Mode Strip -->
-        <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 12rpx;">
+        <!-- Middle Pane Mode Strip (includes Heritage Crosses & Warp Stripes) -->
+        <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 10rpx;">
           <view class="cat-row">
             <view
               class="mode-pill {{design.centreMode === item.id ? 'mode-pill-active' : ''}}"
@@ -187,9 +215,9 @@
           </view>
         </scroll-view>
 
-        <!-- MODE A: Multi-Motif Sequence Picker -->
+        <!-- MODE A: Multi-Motif Sequence Picker with Visual Thumbnails -->
         <view wx:if="{{design.centreMode === 'figures'}}">
-          <!-- Multi-Motif Slot Bar -->
+          <!-- Multi-Motif Slot Bar (+ Tap-on-Cloth indicator) -->
           <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 10rpx;">
             <view class="cat-row">
               <view class="slot-pill {{activeSlot === -1 ? 'slot-pill-active' : ''}}" data-slot="-1" catchtap="onSelectSlot" hover-class="pill-press">
@@ -212,16 +240,22 @@
             </view>
           </scroll-view>
 
-          <!-- Compact Import Photo / Pinzi Draw Row -->
-          <view class="import-banner" catchtap="onGoCreate" hover-class="pill-press">
-            <view class="row">
-              <text class="import-ico">📷</text>
-              <view>
-                <view class="import-title">{{zh ? '拍照 / 文件变黎锦 · 品字手绘' : 'Photo / File Import · Pinzi Draw'}}</view>
-                <view class="import-sub">{{zh ? '纯本地处理 · 零上传' : '100% on-device · zero uploads'}}</view>
-              </view>
+          <!-- Clear 2-Button Custom Creation Row (Direct to Doodle OR Photo/File) -->
+          <view class="create-split-row">
+            <view class="create-split-btn create-split-doodle" catchtap="onGoDoodle" hover-class="pill-press">
+              <text class="create-split-ico">✏️</text>
+              <text class="create-split-lbl">{{zh ? '品字斜格手绘' : 'Pinzi Doodle'}}</text>
             </view>
-            <text class="import-arrow">›</text>
+            <view class="create-split-btn create-split-photo" catchtap="onGoPhoto" hover-class="pill-press">
+              <text class="create-split-ico">📷</text>
+              <text class="create-split-lbl">{{zh ? '拍照 / 织稿导入' : 'Photo / File'}}</text>
+            </view>
+          </view>
+
+          <!-- Provenance & Cultural Context Strip for Active Motif -->
+          <view class="culture-strip">
+            <text class="culture-badge culture-tier-{{motifCulture.tier}}">{{zh ? motifCulture.badgeZh : motifCulture.badgeEn}}</text>
+            <text class="culture-note">{{zh ? motifCulture.noteZh : motifCulture.noteEn}}</text>
           </view>
 
           <!-- Categories (+ Recent Quick Category when available) -->
@@ -249,29 +283,29 @@
             </view>
           </scroll-view>
 
-          <!-- 91 Built-in Motifs + Custom Motif -->
+          <!-- Visual Motif Thumbnail Grid (91 Built-in Motifs + Custom Motif) -->
           <scroll-view scroll-y class="motif-list-scroll">
-            <view class="chip-wrap">
+            <view class="motif-thumb-grid">
               <view
                 wx:if="{{hasCustomMotif}}"
-                class="chip {{activeSlotFigure === 'custom' ? 'chip-active' : ''}}"
-                style="margin: 0 12rpx 12rpx 0;"
+                class="motif-thumb-card {{activeSlotFigure === 'custom' ? 'motif-thumb-active' : ''}}"
                 data-id="custom"
                 catchtap="onSelectFigure"
                 hover-class="pill-press"
               >
-                ✨ {{customMotifName}}
+                <image wx:if="{{customMotifThumb}}" class="motif-thumb-img" src="{{customMotifThumb}}" mode="aspectFit" />
+                <text class="motif-thumb-name">✨ {{customMotifName}}</text>
               </view>
               <view
-                class="chip {{activeSlotFigure === item.id ? 'chip-active' : ''}}"
-                style="margin: 0 12rpx 12rpx 0;"
+                class="motif-thumb-card {{activeSlotFigure === item.id ? 'motif-thumb-active' : ''}}"
                 wx:for="{{visibleFigures}}"
                 wx:key="id"
                 data-id="{{item.id}}"
                 catchtap="onSelectFigure"
                 hover-class="pill-press"
               >
-                {{zh ? item.nameZh : item.nameEn}}
+                <image wx:if="{{item.thumb}}" class="motif-thumb-img" src="{{item.thumb}}" mode="aspectFit" />
+                <text class="motif-thumb-name">{{zh ? item.nameZh : item.nameEn}}</text>
               </view>
             </view>
           </scroll-view>
@@ -328,21 +362,34 @@
         </view>
       </scroll-view>
 
-      <!-- 4. CRAFT SHEET (Task-Isolated 2-Tab Control: Format & Gauge | Loom & Borders) -->
+      <!-- 4. CRAFT SHEET (Task-Isolated 2-Tab Control: Format & Dialect | Loom & Care Mode) -->
       <view wx:if="{{activeSheet === 'craft'}}" class="sheet-body-flex">
         <view class="seg-bar">
           <view class="seg-item {{craftTab === 'format' ? 'seg-item-active' : ''}}" data-tab="format" catchtap="onSwitchCraftTab">
-            {{zh ? '形制与纱线' : 'Format & Gauge'}}
+            {{zh ? '流派、形制与纱线' : 'Craft, Format & Gauge'}}
           </view>
           <view class="seg-item {{craftTab === 'loom' ? 'seg-item-active' : ''}}" data-tab="loom" catchtap="onSwitchCraftTab">
-            {{zh ? '织机与花带' : 'Loom & Borders'}}
+            {{zh ? '织机、花带与关怀' : 'Loom, Bands & Care'}}
           </view>
         </view>
 
-        <!-- Craft Tab 1: Formats + Thread Size -->
+        <!-- Craft Tab 1: 3 UNESCO Techniques (5 Dialects) + Formats + Thread Size -->
         <scroll-view wx:if="{{craftTab === 'format'}}" scroll-y class="sheet-body-tabbed">
-          <view class="sub-label">{{zh ? '海南传统织锦形制（传世实物）' : 'Authentic Hainan Heritage Formats'}}</view>
+          <view class="sub-label">{{zh ? '黎族五大方言工艺流派（非遗三法）' : 'Li Dialect Craft Techniques (UNESCO)'}}</view>
           <view class="row-between" style="margin-bottom: 14rpx;">
+            <view class="gauge-pill {{design.technique === 'brocade' ? 'gauge-pill-active' : ''}}" data-tech="brocade" catchtap="onSelectTechnique" hover-class="pill-press">
+              {{zh ? '踞腰织锦·哈杞赛' : 'Backstrap'}}
+            </view>
+            <view class="gauge-pill {{design.technique === 'ikat' ? 'gauge-pill-active' : ''}}" data-tech="ikat" catchtap="onSelectTechnique" hover-class="pill-press">
+              {{zh ? '经纱扎染·美孚' : 'Meifu Ikat'}}
+            </view>
+            <view class="gauge-pill {{design.technique === 'embroidery' ? 'gauge-pill-active' : ''}}" data-tech="embroidery" catchtap="onSelectTechnique" hover-class="pill-press">
+              {{zh ? '双面绣·白沙润' : 'Run Embroider'}}
+            </view>
+          </view>
+
+          <view class="sub-label">{{zh ? '海南传统织锦形制（传世实物）' : 'Authentic Hainan Heritage Formats'}}</view>
+          <view class="row-between" style="margin-bottom: 12rpx;">
             <view class="gauge-pill {{design.format === 'heritage_indigo' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_indigo" catchtap="onSelectFormat" hover-class="pill-press">
               {{zh ? '鸟鹿多层' : 'Indigo'}}
             </view>
@@ -358,7 +405,7 @@
           </view>
 
           <view class="sub-label">{{zh ? '自由定制幅面' : 'Custom Cloth Formats'}}</view>
-          <view class="row-between" style="margin-bottom: 18rpx;">
+          <view class="row-between" style="margin-bottom: 16rpx;">
             <view class="gauge-pill {{design.format === 'panel' ? 'gauge-pill-active' : ''}}" data-fmt="panel" catchtap="onSelectFormat" hover-class="pill-press">
               {{zh ? '标准锦片' : 'Panel'}}
             </view>
@@ -400,10 +447,10 @@
           </view>
         </scroll-view>
 
-        <!-- Craft Tab 2: Fringe, Loom Toggles, Border Bands & Screening -->
+        <!-- Craft Tab 2: Fringe, Loom Toggles, Border Bands, Care Mode & Weavability Screening -->
         <scroll-view wx:else scroll-y class="sheet-body-tabbed">
           <view class="sub-label">{{zh ? '流苏方向' : 'Fringe Direction'}}</view>
-          <view class="row-between" style="margin-bottom: 16rpx;">
+          <view class="row-between" style="margin-bottom: 14rpx;">
             <view class="gauge-pill {{design.fringeDir === 'auto' ? 'gauge-pill-active' : ''}}" data-fdir="auto" catchtap="onSelectFringeDir" hover-class="pill-press">
               {{zh ? '自动跟随' : 'Auto'}}
             </view>
@@ -418,9 +465,9 @@
             </view>
           </view>
 
-          <view class="sub-label">{{zh ? '织造工艺与中区装饰' : 'Loom & Middle-Pane Details'}}</view>
+          <view class="sub-label">{{zh ? '织造工艺与关怀显示' : 'Loom Controls & Accessibility'}}</view>
           <view class="chip-wrap" style="margin-bottom: 14rpx;">
-            <view class="chip {{design.lattice === 'pinzi' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="lattice" catchtap="onToggleOption" hover-class="pill-press">
+            <view class="chip {{design.lattice === 'pinzi' && design.technique !== 'embroidery' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="lattice" catchtap="onToggleOption" hover-class="pill-press">
               {{zh ? '品字斜格' : 'Pinzi Lattice'}}
             </view>
             <view class="chip {{design.symmetryLR ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryLR" catchtap="onToggleOption" hover-class="pill-press">
@@ -437,6 +484,9 @@
             </view>
             <view class="chip" style="margin:0 12rpx 12rpx 0;" catchtap="onWeaveAnimate" hover-class="pill-press">
               ▶ {{zh ? '织一遍' : 'Weave Anim'}}
+            </view>
+            <view class="chip {{careMode ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" catchtap="onToggleCareMode" hover-class="pill-press">
+              👁️ {{zh ? '大字关怀模式' : 'Care Large Text'}}
             </view>
           </view>
 
@@ -456,7 +506,11 @@
           </view>
 
           <view class="screening-strip">
-            {{zh ? '可织性参考：' + screening.sheds + ' 根挑花杆 · 最长浮线 ' + screening.longest + ' 针 · 单纬最多 ' + screening.colours + ' 色' : 'Loom: ' + screening.sheds + ' rods · max float ' + screening.longest + ' · ' + screening.colours + ' yarns/pick'}}
+            <view class="row-between" style="margin-bottom: 4rpx;">
+              <text class="screening-badge screening-{{screeningLevel}}">{{screeningLevelLabel}}</text>
+              <text class="screening-disclaimer">{{zh ? '设计参考 · 非织造认证' : 'Estimate · not certification'}}</text>
+            </view>
+            <text>{{zh ? screening.sheds + ' 根挑花杆 · 最长浮线 ' + screening.longest + ' 针 · 单纬最多 ' + screening.colours + ' 色' : screening.sheds + ' pattern rods · max float ' + screening.longest + ' · ' + screening.colours + ' yarns/pick'}}</text>
           </view>
         </scroll-view>
       </view>
@@ -578,7 +632,7 @@
 
           <!-- Primary WeChat Share + Native Image Menu + Album Save (Localized Loading) -->
           <view class="export-action-stack">
-            <button class="btn-wechat" open-type="share" hover-class="btn-press">
+            <button class="btn-wechat export-full-btn" open-type="share" hover-class="btn-press">
               {{zh ? '微信转发好友 · 附可改版织锦卡片' : 'Share Interactive Card to WeChat Chat'}}
             </button>
             <view class="row" style="gap: 12rpx; margin-top: 12rpx;">
@@ -604,7 +658,7 @@
             </view>
             <view class="file-chip" data-fmt="svg" catchtap="onExportFile" hover-class="pill-press">
               <view class="file-chip-title">📐 SVG 矢量</view>
-              <view class="file-chip-sub">{{zh ? '无损放大印刷' : 'Scalable vector'}}</view>
+              <view class="file-chip-sub">{{zh ? '哑光棉纱矢量' : 'Matte vector'}}</view>
             </view>
             <view class="file-chip" data-fmt="txt" catchtap="onExportFile" hover-class="pill-press">
               <view class="file-chip-title">📄 TXT 织稿</view>
@@ -620,7 +674,7 @@
             </view>
             <view class="file-chip" catchtap="onCopyLatex" hover-class="pill-press">
               <view class="file-chip-title">📋 LaTeX</view>
-              <view class="file-chip-sub">{{zh ? '复制 librocade 代码' : 'Copy TeX code'}}</view>
+              <view class="file-chip-sub">{{zh ? '复制 v3.1.3 代码' : 'Copy v3.1.3 TeX'}}</view>
             </view>
           </view>
 
