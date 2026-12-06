@@ -796,10 +796,22 @@ const SAMPLE_TXT_CHART = [
 ].join('\n');
 
 const BLESSINGS = [
-  { id: 'coconut', zh: '椰风海韵', en: 'Island Breeze' },
-  { id: 'peace',   zh: '平安喜乐', en: 'Peace & Joy' },
-  { id: 'health',  zh: '岁岁安康', en: 'Everlasting Health' },
-  { id: 'bright',  zh: '前程似锦', en: 'Brocade Future' }
+  { id: 'coconut',  zh: '椰风海韵', en: 'Island Breeze' },
+  { id: 'peace',    zh: '平安喜乐', en: 'Peace & Joy' },
+  { id: 'health',   zh: '岁岁安康', en: 'Everlasting Health' },
+  { id: 'bright',   zh: '前程似锦', en: 'Brocade Future' },
+  { id: 'harvest',  zh: '五谷丰登', en: 'Abundant Harvest' },
+  { id: 'family',   zh: '阖家幸福', en: 'Joyful Home' },
+  { id: 'heritage', zh: '非遗传承', en: 'Living Heritage' },
+  { id: 'none',     zh: '无字纯图', en: 'Art Only', empty: true }
+];
+
+const SUBTITLE_PRESETS = [
+  { id: 'pinzi',     zh: '海南黎锦 · 踞腰织机品字斜格', en: 'Hainan Li Brocade · Pinzi' },
+  { id: 'gift',      zh: '手织吉纹 · 赠予挚友',         en: 'Handwoven Motif · Gift Edition' },
+  { id: 'wuzhishan', zh: '五指山非遗 · 织锦小工坊',     en: 'Wuzhishan Heritage · Li Studio' },
+  { id: 'date',      zh: '今日织造纪念',                en: "Today's Date", dynamicDate: true },
+  { id: 'none',      zh: '不显示',                      en: 'None', empty: true }
 ];
 
 module.exports = {
@@ -813,5 +825,6 @@ module.exports = {
   DOODLE_TEMPLATES,
   SAMPLE_TXT_CHART,
   BLESSINGS,
+  SUBTITLE_PRESETS,
   parseAscii
 };

@@ -1019,6 +1019,74 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
   ctx.restore();
 }
 
+/**
+ * Render a bespoke 5:4 WeChat Chat Share Card (e.g. 750x600 or 500x400).
+ * Keeps UI chrome completely off the card and presents the live woven cloth
+ * with a clean exhibition footer and the maker's seal.
+ */
+function renderShareCard(ctx, woven, width, height, opts = {}) {
+  ctx.save();
+  const bgStyle = opts.bgStyle || 'paper';
+  const clothGroundHex = opts.clothGroundHex || '#164A6C';
+  const theme = drawExportBackdrop(ctx, width, height, bgStyle, clothGroundHex);
+
+  const m = Math.max(4, Math.round(width * 0.032));
+  ctx.strokeStyle = theme.borderCol;
+  ctx.lineWidth = Math.max(1, width * 0.0024);
+  ctx.strokeRect(m, m, width - m * 2, height - m * 2);
+
+  const footerH = Math.round(height * 0.21);
+  const clothTop = m + Math.round(height * 0.025);
+  const clothH = Math.max(20, height - m * 2 - footerH - Math.round(height * 0.02));
+  const clothW = Math.max(20, width - m * 2.6);
+
+  ctx.save();
+  ctx.translate(m * 1.3, clothTop);
+  renderCloth(ctx, woven, clothW, clothH, {
+    mode: 'face',
+    zoomLevel: 'full',
+    fringe: true,
+    autoRotateLandscape: false,
+    bgStyle: 'transparent',
+    pad: Math.max(4, Math.round(width * 0.012))
+  });
+  ctx.restore();
+
+  // Subtle divider above footer band
+  const divY = height - m - footerH;
+  ctx.strokeStyle = theme.borderCol;
+  ctx.lineWidth = Math.max(0.8, width * 0.0016);
+  ctx.beginPath();
+  ctx.moveTo(m * 1.8, divY);
+  ctx.lineTo(width - m * 1.8, divY);
+  ctx.stroke();
+
+  const sealH = Math.max(16, Math.round(height * 0.125));
+  const sealCx = width - m * 1.75 - sealH * SEAL_ASPECT / 2;
+  const sealCy = divY + footerH * 0.52;
+  drawSeal(ctx, sealCx, sealCy, sealH);
+
+  const titleStr = sanitizeCanvasText(opts.title || '海南黎锦 · 织锦小工坊');
+  const subStr = sanitizeCanvasText(opts.subtitle || '品字斜格 · 纯手工织造模拟');
+  const textFont = '"PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  const textX = m * 1.9;
+  const maxTextW = Math.max(40, (sealCx - sealH * SEAL_ASPECT / 2) - textX - m * 0.9);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  if (titleStr) {
+    ctx.fillStyle = theme.titleCol;
+    ctx.font = `700 ${Math.max(11, Math.round(height * 0.062))}px ${textFont}`;
+    ctx.fillText(titleStr, textX, divY + footerH * 0.38, maxTextW);
+  }
+  if (subStr) {
+    ctx.fillStyle = theme.subCol;
+    ctx.font = `${Math.max(9, Math.round(height * 0.038))}px ${textFont}`;
+    ctx.fillText(subStr, textX, divY + footerH * 0.72, maxTextW);
+  }
+  ctx.restore();
+}
+
 module.exports = {
   sanitizeCanvasText,
   drawChineseSealStamp,
@@ -1026,5 +1094,6 @@ module.exports = {
   renderCloth,
   renderDraft,
   renderWallpaper,
-  renderPostcard
+  renderPostcard,
+  renderShareCard
 };
