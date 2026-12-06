@@ -5,6 +5,32 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.3.0] (2026-12-06)
+
+### Improved — WeChat Mini Program Usability (5 Principles)
+- **Task isolation over app cloning:**
+  - Segmented the overloaded `工艺 (Craft)` sheet into two flat views (`形制与纱线` and `织机与花带`) and the `导出 (Export)` sheet into `分享卡片与高清图` vs `专业织稿文件 (6)` so casual WeChat sharing and professional WIF/SVG/LaTeX exports never crowd each other.
+  - Streamlined the photo/file import flow (`pages/create`) from a 10-tap, 3-checkbox wall down to a 3-tap flow with a first-time-only capture guide, single-glance 3-element review, native `wx.showActionSheet` retake menu, and a thumb-reachable sticky `✨ 织入黎锦` bar.
+  - Added 1-tap `↩ 撤销 (Undo)` in both the main Studio (15 steps) and the Pinzi Doodle Pad (20 steps).
+- **Design for constant interruption (`engine/storage.js`):**
+  - Automatically persists active cloth design, language, custom motif, photo palette, postcard settings, view/zoom state, and in-progress Pinzi doodle strokes locally on-device (`wx.setStorageSync`) on edits, `App.onHide`, and `Page.onHide`/`onUnload`.
+  - Added a `最近作品 · 一键续织` (Recent Works, up to 6) strip in the Style sheet and a `🕘 最近` (Recent Motifs, up to 8) quick category in the Centre sheet.
+  - Opening a friend's shared brocade card preserves the user's own unfinished draft and surfaces a 1-tap `回到我的草稿` (My Draft) recovery button.
+  - Fixed `pendingStudioMode` so returning from Photo/Doodle always reveals the newly woven cloth face.
+- **Zero-typing defaults via native WeChat APIs:**
+  - Replaced upfront postcard text inputs with 8 one-tap blessings (including `无字纯图`) and 5 one-tap subtitle styles (including auto-formatted today's date), keeping custom text inputs tucked behind `✏️ 自定义文字`.
+  - Added native `wx.showShareImageMenu` (`发高清图 / 收藏`) and `wx.previewImage` (tap thumbnail to inspect full-res) alongside album saving, plus automatic WeChat UI language detection (`wx.getAppBaseInfo`) on first launch.
+- **Delayed authorization & perceived speed:**
+  - Added a pure-CSS woven-cloth skeleton shimmer on Studio startup that cross-fades cleanly on first paint.
+  - Replaced all blocking full-screen `wx.showLoading` spinners with localized in-button and inline analyzing indicators, and throttled heavy cloth re-weaves while dragging the thread-size slider for responsive 60fps feedback.
+- **Native visual consistency & first-class shareable states:**
+  - Added `renderShareCard()` (`engine/renderer.js`) to pre-render a chrome-free **5:4 WeChat Chat Share Card** with the live woven cloth, dynamic bilingual caption, and `哈桑` maker's seal, plus a live `微信卡片` preview in the Export sheet and 1-tap `转发` in the top bar.
+  - Added `onShareTimeline()` (WeChat Moments), dynamic contextual `onShareAppMessage()` titles, and compact URL-safe custom-doodle encoding (`cmotif`, 64 chars for a 13×13 Pinzi doodle) so hand-drawn motifs survive chat sharing intact.
+  - Harmonized WeChat Green (`#07C160`) share actions and tactile `hover-class` feedback across controls.
+- **Tests (`tests/run.js`):** expanded from 27 to 37 automated checks covering storage round-trips, recent works/motifs, doodle persistence, URL-safe custom motif codec, draft preservation on shared launch, 5:4 share card rendering, and zero blocking `wx.showLoading` verification.
+
+---
+
 ## [3.2.3] (2026-12-03)
 
 ### Changed
