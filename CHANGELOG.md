@@ -5,6 +5,28 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.3.2] (2026-12-06)
+
+### Fixed — Real-Device Artisan Feedback (Touch Speed, Photo Recognition, Large Doodle Pad & Zero Dead Controls)
+- **Touchscreen responsiveness (eliminated multi-second lag on Android/iOS WeChat):**
+  - Stopped re-sending 25 KB+ of base64 motif PNG thumbnails in `setData` on unrelated taps (`pages/studio/index.js`); thumbnails and palette lists now sync lazily only when their sheet is open and cache key changes.
+  - Stopped running background `600×480` `wx.canvasToTempFilePath` PNG encoding 280 ms after every design tap; share cards now encode on Export open or after 2.2 s of idle with no sheet open.
+  - Removed slow GPU `ctx.shadowBlur` in `engine/renderer.js` (replaced with fast 2-layer alpha shadow rects) and streamlined full-cloth float stroke passes when `P < 3.4`.
+  - Split Pinzi Doodle touch updates into instant 1 ms `#doodlePadCanvas` painting on `touchmove` with throttled preview weaving on `touchend`.
+- **Accurate photo & motif recognition (`engine/importer.js`, `pages/create/`):**
+  - Replaced destructive center square cropping with aspect-ratio-preserving decoding (up to `180×180`, with white matte behind transparent PNGs).
+  - Replaced diluting cell averaging with perimeter-median background estimation, adaptive Otsu thresholding, automatic tight foreground bounding-box auto-trim (`autoTrim`), natural rectangular aspect ratio preservation (up to `41` stitches), and foreground-coverage cell sampling so thin dark-on-white drawings and woven cloth photos extract cleanly.
+  - Defaulted `mirrorX` to `false` on uploaded photos, drew the dashed detected motif box on `#srcPreviewCanvas`, and fixed the 90° sideways preview bug by passing `autoRotateLandscape: false`.
+- **Large, unrestricted Pinzi Doodle Pad & zero wasted blank space:**
+  - Upgraded the Pinzi Doodle Pad from fixed `13×13` to default `21×21` with presets (`15`, `21`, `31`, `41`, `51`) plus `− / +` sizing up to `61×61` (preserving existing drawing centered), a taller `680 rpx` canvas, and `1× / 2× / 3×` Zoom + `画笔 / 移动` pan controls.
+  - Added `trimMotifGrid()` to strip empty outer margins before weaving (preserving Pinzi row parity) and added `单幅居中大纹 (Hero)` vs `三连重复 (3-Slot Row)` cloth layout (`customLayout: 'hero'`) so custom doodles and uploaded motifs fill the cloth richly without blank borders.
+- **Zero dead controls & cleaner ethnic craft focus:**
+  - Removed the 3-way dialect craft selector (`踞腰织锦 / 美孚扎染 / 白沙润双面绣`) from `工艺` UI per artisan feedback (retaining `经纱扎染` as a visual middle-pane mode and keeping all Hainan heritage cloths, 21 documented figures, cultural provenance notes, heritage `crosses`/`stripes` fields, matte cotton threads, twined cords, and fringes intact).
+  - Made `heritage_indigo` respond directly to `上下花带` and `figureSequence`, and ensured every Band, Symmetry, Pane Seeds, and Divider button immediately updates the visible cloth.
+- **Tests (`tests/run.js`):** Expanded to 49 automated checks including a wide black-on-white motif recognition test, `51×51` doodle persistence + hero auto-trim test, and zero-dead-control verification.
+
+---
+
 ## [3.3.1] (2026-12-06)
 
 ### Fixed

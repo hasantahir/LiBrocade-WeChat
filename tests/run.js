@@ -472,5 +472,99 @@ function recordingCtx() {
   setDesign({});
 }
 
+// ---------------------------------------------------------------- 8. Real-user feedback fixes (recognition, large doodle, responsiveness, zero dead controls)
+{
+  const fs = require('fs');
+  const importer = require(path.join(ROOT, 'engine/importer.js'));
+  const storageMod = require(path.join(ROOT, 'engine/storage.js'));
+
+  // 8a. Screenshot 1 scenario: wide black-on-white 2-figure motif with huge top/bottom white margins
+  const W = 180, H = 120;
+  const rgba = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < W * H; i++) {
+    rgba[i * 4] = 252; rgba[i * 4 + 1] = 252; rgba[i * 4 + 2] = 252; rgba[i * 4 + 3] = 255;
+  }
+  const fillDark = (x0, y0, x1, y1) => {
+    for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) {
+      for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) {
+        const p = (y * W + x) * 4;
+        rgba[p] = 18; rgba[p + 1] = 18; rgba[p + 2] = 20;
+      }
+    }
+  };
+  // Two dark human figures in the middle 28% band (y = 44..76), huge white margins above & below!
+  for (const fx of [28, 152]) {
+    fillDark(fx - 6, 46, fx + 6, 54);   // head
+    fillDark(fx - 12, 55, fx + 12, 59); // arms
+    fillDark(fx - 7, 55, fx + 7, 68);   // torso
+    fillDark(fx - 9, 68, fx - 3, 76);   // left leg
+    fillDark(fx + 3, 68, fx + 9, 76);   // right leg
+  }
+  // Thin strokes in the middle between the two figures
+  fillDark(66, 56, 114, 62);
+
+  const rec = importer.rgbaToMotif(rgba, W, H, {
+    gridSize: 29,
+    lattice: 'pinzi',
+    numColors: 1,
+    cutoff: 0.32,
+    autoTrim: true,
+    preserveAspect: true,
+    mirrorX: false,
+    despeckle: false
+  });
+  let leftBricks = 0, rightBricks = 0;
+  for (let r = 0; r < rec.h; r++) {
+    for (let c = 0; c < rec.w; c++) {
+      if (rec.rows[r][c] > 0) {
+        if (c < rec.w * 0.35) leftBricks++;
+        else if (c > rec.w * 0.65) rightBricks++;
+      }
+    }
+  }
+  check('wide black-on-white motif with large margins auto-trims and recognizes both sides cleanly',
+    rec.w > rec.h && rec.trimRect.y0 >= 38 && rec.trimRect.y1 <= 84 &&
+    leftBricks >= 15 && rightBricks >= 15,
+    `${rec.w}x${rec.h}, L=${leftBricks} R=${rightBricks}`);
+
+  // 8b. Large 51x51 doodle persistence + blank-margin auto-trim + hero layout
+  const N51 = 51;
+  const bigRows = Array.from({ length: N51 }, () => new Uint8Array(N51));
+  for (let r = 18; r <= 32; r++) {
+    for (let c = 20; c <= 30; c++) bigRows[r][c] = ((r + c) & 1) ? 1 : 2;
+  }
+  const bigSaved = storageMod.saveDoodleDraft({ size: N51, pinzi: true, mirror: true, brush: 1, activeTab: 'doodle', rows: bigRows });
+  const bigLoaded = storageMod.loadDoodleDraft();
+  const trimmed = importer.trimMotifGrid({ w: N51, h: N51, rows: bigRows, nativePinzi: true }, 0);
+  app.globalData.customMotif = trimmed;
+  setDesign({ format: 'panel', centreMode: 'figures', customLayout: 'hero', figure: 'custom', figureSequence: ['custom', 'custom', 'custom'] });
+  const wHero = app.buildCurrentWoven();
+  app.globalData.customMotif = null;
+  check('51x51 doodle persists, trims blank margins, and weaves as full-pane hero motif',
+    bigSaved && bigLoaded && bigLoaded.size === 51 && bigLoaded.rows[20][22] === bigRows[20][22] &&
+    trimmed.w <= 14 && trimmed.h <= 16 && wHero.panel.figureCells.length === 1);
+
+  // 8c. Zero dead controls on heritage_indigo (band & motif edits visibly change the cloth)
+  setDesign({ format: 'heritage_indigo', band: 'zigzag', figureSequence: ['bird', 'deer', 'bird'] });
+  const hBase = app.buildCurrentWoven();
+  setDesign({ format: 'heritage_indigo', band: 'flowers', figureSequence: ['bird', 'deer', 'bird'] });
+  const hBand = app.buildCurrentWoven();
+  setDesign({ format: 'heritage_indigo', band: 'zigzag', figureSequence: ['bird', 'frog', 'bird'] });
+  const hFig = app.buildCurrentWoven();
+  let bandDiff = 0, figDiff = 0;
+  for (let i = 0; i < hBase.panel.grid.length; i++) {
+    if (hBase.panel.grid[i] !== hBand.panel.grid[i]) bandDiff++;
+    if (hBase.panel.grid[i] !== hFig.panel.grid[i]) figDiff++;
+  }
+  check('border band and motif changes visibly update heritage_indigo cloth',
+    bandDiff > 100 && figDiff > 20, `bandDiff=${bandDiff}, figDiff=${figDiff}`);
+
+  // 8d. Responsiveness check: renderer avoids slow ctx.shadowBlur on live canvas
+  const rendererSrc = fs.readFileSync(path.join(ROOT, 'engine/renderer.js'), 'utf8');
+  check('live canvas renderer avoids slow shadowBlur stalls', rendererSrc.indexOf('ctx.shadowBlur') < 0);
+
+  setDesign({});
+}
+
 console.log(`\n${passed} of ${passed + failed} checks passed`);
 process.exit(failed ? 1 : 0);
