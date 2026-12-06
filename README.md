@@ -1,6 +1,6 @@
-# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.3.0)
+# 织锦小工坊 · Li Brocade Studio (WeChat Mini Program v3.3.1)
 
-Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D port of `librocade` v3.0 featuring the **Pinzi (`品字斜格`) backstrap loom skeleton**, **2026 Liquid Glass & WeChat-Native UI** (cross-platform iOS & Android), **Interruption-Safe On-Device Auto-Save**, **Bespoke 5:4 WeChat Chat Share Cards**, **Thread Size & Resolution control**, **Multi-Format Cloths (Panel, Wide Scarf, All-Over Diamonds, Belt)**, **3-Tap On-Device Photo/File Motif Import**, and **6-Format Serverless Export**.
+Native WeChat Mini Program powered by a zero-dependency JavaScript/Canvas 2D port of `librocade` v3.1.3 featuring all three UNESCO Li textile techniques (**Backstrap Brocade `哈/杞/赛`**, **Meifu Warp Ikat `美孚扎染`**, **Baisha Run Double-Face Embroidery `白沙润黎双面绣`**), **Pinzi (`品字斜格`) loom skeleton & interactive Pinzi-vs-Skew comparison**, **Row-by-Row Weaver's Companion Draft**, **Visual Motif Thumbnails & Tap-on-Cloth Slot Picking**, **Elder/Artisan Care Mode (`大字关怀模式`)**, **Interruption-Safe On-Device Auto-Save**, **Bespoke 5:4 WeChat Chat Share Cards**, and **6-Format Serverless Export**.
 
 ## Open in WeChat Developer Tools (微信开发者工具)
 

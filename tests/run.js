@@ -377,5 +377,100 @@ function recordingCtx() {
   setDesign({});
 }
 
+// ---------------------------------------------------------------- 7. Cultural completeness, v3.1.3 compliance & craft utility
+{
+  const thumb = require(path.join(ROOT, 'engine/thumb.js'));
+
+  // 7a. Visual motif PNG thumbnails
+  const uri1 = thumb.renderMotifThumb('deer', motifs.getFigure('deer'), palettes.PALETTES.hainan_indigo, 28);
+  const uri2 = thumb.renderMotifThumb('deer', motifs.getFigure('deer'), palettes.PALETTES.hainan_indigo, 28);
+  const rawPng = Buffer.from(uri1.replace(/^data:image\/png;base64,/, ''), 'base64');
+  const pngMagicOk = rawPng[0] === 0x89 && rawPng[1] === 0x50 && rawPng[2] === 0x4E && rawPng[3] === 0x47 &&
+    rawPng.readUInt32BE(16) === 28 && rawPng.readUInt32BE(20) === 28;
+  check('motif thumbnail generator produces valid cached 28x28 PNG data URIs',
+    uri1.startsWith('data:image/png;base64,') && uri1 === uri2 && pngMagicOk, `${rawPng.length} bytes`);
+
+  // 7b. Heritage fields: crosses & stripes
+  setDesign({ format: 'panel', centreMode: 'crosses', threadSize: 0.08 });
+  const wCross = app.buildCurrentWoven();
+  setDesign({ format: 'panel', centreMode: 'stripes', threadSize: 0.08 });
+  const wStripe = app.buildCurrentWoven();
+  const stripeDyedCount = wStripe.panel.warpDyed.reduce((n, v) => n + (v > 0 ? 1 : 0), 0);
+  check('heritage fields crosses and stripes compose and weave cleanly',
+    wCross.runs.length > 50 && stripeDyedCount > 100);
+
+  // 7c. Run Double-Face Embroidery (白沙润黎双面绣)
+  setDesign({ format: 'panel', technique: 'embroidery', centreMode: 'figures', figure: 'human', figureSequence: ['bird', 'human', 'bird'], lattice: 'square', threadSize: 0.09 });
+  const wEmb = app.buildCurrentWoven();
+  const embErrs = [];
+  try {
+    renderer.renderCloth(recordingCtx(), wEmb, 390, 760, { mode: 'face', zoomLevel: 'full' });
+    renderer.renderCloth(recordingCtx(), wEmb, 390, 760, { mode: 'back', zoomLevel: 'full' });
+  } catch (e) { embErrs.push(e.message); }
+  const embTex = pinzi.generateLatex(app.globalData.design, null);
+  check('Run double-face embroidery uses square 1:1 grid, identical front/back & emits dialect=run',
+    wEmb.technique === 'embroidery' && wEmb.panel.lattice === 'square' && wEmb.warpAspect === 1.0 &&
+    wEmb.backFloats.length === 0 && embErrs.length === 0 && embTex.indexOf('dialect=run') >= 0);
+
+  // 7d. Provenance & cultural meaning badges
+  const cHer = motifs.getMotifCulture('deer');
+  const cNew = motifs.getMotifCulture('coconut');
+  const cExp = motifs.getMotifCulture('trex');
+  check('provenance badges distinguish Heritage Ref, New Design, and Experimental motifs',
+    cHer.tier === 'heritage' && cHer.badgeZh === '传世参考' && cHer.noteZh.length > 8 &&
+    cNew.tier === 'newstyle' && cNew.badgeZh === '当代新创' &&
+    cExp.tier === 'experimental' && cExp.badgeZh === '趣味实验');
+
+  // 7e. Tap-on-cloth cellRects hit-testing + highlightSlot
+  setDesign({ format: 'panel', centreMode: 'figures', figureSequence: ['bird', 'deer', 'bird'], threadSize: 0.08 });
+  const wPanel = app.buildCurrentWoven();
+  const layout = renderer.renderCloth(recordingCtx(), wPanel, 390, 760, { mode: 'face', zoomLevel: 'full', highlightSlot: 1 });
+  check('renderCloth returns screen-space cellRects for all 3 motif slots',
+    layout && Array.isArray(layout.cellRects) && layout.cellRects.length === 3 &&
+    layout.cellRects.every((r) => r.w > 20 && r.h > 20));
+
+  // 7f. Row-by-row weaver companion & interactive Pinzi vs Skew comparison
+  const tileP = pinzi.composeSingleMotif(motifs.getFigure('coconut'), 'hainan_indigo', { lattice: 'pinzi', pad: 2 });
+  const tileS = pinzi.composeSingleMotif(motifs.getFigure('coconut'), 'hainan_indigo', { lattice: 'pinzi', skewTest: true, pad: 2 });
+  const wTP = pinzi.weavePanel(tileP, { maxFloat: 5 });
+  const wTS = pinzi.weavePanel(tileS, { maxFloat: 5 });
+  const draftErrs = [];
+  try {
+    renderer.renderDraft(recordingCtx(), wTP, 390, 760, { draftMode: 'pinzi', activeRow: 5 });
+    renderer.renderDraftCompare(recordingCtx(), wTP, wTS, 390, 760, { zh: true, activeRow: 5 });
+  } catch (e) { draftErrs.push(e.message); }
+  check('row-by-row draft stepper and Pinzi-vs-Skew comparison render cleanly', draftErrs.length === 0, draftErrs.join('; '));
+
+  // 7g. librocade v3.1.3 LaTeX & matte SVG compliance (and no caustics)
+  setDesign({ format: 'heritage_skirt', palette: 'hainan_festival', centreMode: 'crosses', symmetryTB: true, threadSize: 0.08 });
+  const tex313 = pinzi.generateLatex(app.globalData.design, null);
+  const svg313 = pinzi.generateSvg(app.buildCurrentWoven());
+  const json313 = JSON.parse(pinzi.generateJson(app.buildCurrentWoven()));
+  check('LaTeX, SVG and JSON exports match librocade v3.1.3 matte spec',
+    tex313.indexOf('palette=hainan-festival') >= 0 &&
+    tex313.indexOf('yarn-finish=matte') >= 0 &&
+    tex313.indexOf('border=twined') >= 0 &&
+    tex313.indexOf('selvedge=hainan') >= 0 &&
+    tex313.indexOf('fringe-direction=horizontal') >= 0 &&
+    tex313.indexOf('top-bottom=structural') >= 0 &&
+    tex313.indexOf('field=field:crosses') >= 0 &&
+    svg313.indexOf('stroke-linecap="butt"') >= 0 &&
+    json313.version === '3.1.3');
+
+  // 7h. Elder / Artisan Care Mode auto-detection & persistence
+  global.wx.getAppBaseInfo = () => ({ language: 'zh_CN', fontSizeScaleFactor: 1.25 });
+  const autoCare = app.detectCareMode();
+  app.toggleCareMode();
+  const careAfter = app.globalData.careMode;
+  app.persistState();
+  const storageMod = require(path.join(ROOT, 'engine/storage.js'));
+  const reloadedCare = storageMod.loadStudioState();
+  global.wx.getAppBaseInfo = () => ({ language: 'zh_CN', fontSizeScaleFactor: 1.0 });
+  check('Care Mode auto-detects WeChat fontSizeScaleFactor and persists manual toggle',
+    autoCare === true && reloadedCare && reloadedCare.careMode === careAfter);
+
+  setDesign({});
+}
+
 console.log(`\n${passed} of ${passed + failed} checks passed`);
 process.exit(failed ? 1 : 0);

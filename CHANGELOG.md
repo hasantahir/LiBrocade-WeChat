@@ -5,6 +5,25 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.3.1] (2026-12-06)
+
+### Fixed
+- **Top-bar overflow on real phones:** Fixed WeChat `style: "v2"` `<button>` default minimum width (`width: auto; min-width: 0;` in `app.wxss`), bounded `.top-bar` strictly via `right: {{navRightPad}}px` with physical `px` sizing and `white-space: nowrap`, and moved the 1-tap `转发` button off the top bar so `织锦小工坊` and `导出` never wrap or collide with WeChat's `··· ◎` capsule.
+
+### Added — Cultural Completeness, `librocade` v3.1.3 Parity & Craft Utility
+- **1-Tap Pinzi Doodle Discovery:** Added a prominent `✏️ 品字手绘 (Pinzi Draw)` floating pill (with `📷 拍照` and WeChat-green `转发`) directly on the Studio canvas opening `/pages/create/index?tab=doodle`, and split the Centre sheet banner into side-by-side `✏️ 品字斜格手绘` and `📷 拍照 / 织稿导入` buttons.
+- **Visual Motif Thumbnails (`engine/thumb.js`):** Zero-dependency synchronous indexed PNG encoder generating cached 28×28 brocade silhouettes in the active palette for every motif card in `中心织面`.
+- **Tap-on-Cloth Slot Picking:** `renderCloth()` returns screen-space `cellRects` and highlights the selected slot; tap any motif cell on the cloth while `中心织面` is open (or long-press a cell from the main view) to switch directly to that slot.
+- **Row-by-Row Weaver's Companion & Pinzi-vs-Skew Compare (`织稿` View):** Added `逐纬 (Step)` mode with `◀ / ▶` pick navigation, dimmed non-active rows, active rod/lift readout, and a `对照 (Compare)` split view contrasting Pinzi 1-2-1 (`居中不歪`) against naive shift (`错行歪斜`).
+- **Run Double-Face Embroidery (`白沙润黎双面绣`) & 5-Dialect Craft Switcher:** Added 3-way UNESCO technique selector (`踞腰织锦·哈杞赛` / `经纱扎染·美孚` / `双面绣·白沙润`) with identical counted stitches on face and back (`warpAspect = 1.0`, `lattice = 'square'`), plus a curated `白沙润黎双面绣` style card.
+- **Missing Heritage Fields (`field:crosses` & `field:stripes`):** Ported both heritage shaders (`菱格十字`, `经条暗纹`) from `librocadelibraryheritage.code.tex`.
+- **Provenance & Cultural Context Badges:** Added `传世参考 / 当代新创 / 趣味实验 / 自创纹样` badges and concise bilingual cultural notes in `中心织面`, plus plain-language weavability screening badges (`适合手工踞腰织造 / 中等复杂花本 / 高复杂度花本`) with non-certification framing.
+- **Elder / Artisan Care Mode (`大字关怀模式`):** Auto-detects WeChat `fontSizeScaleFactor >= 1.15` and adds a persisted 1-tap large-text / high-contrast toggle across Studio and Create pages.
+- **`librocade` v3.1.3 Export Parity (No Caustics):** Updated `generateLatex()` (`yarn-finish=matte`, `border=twined`, `selvedge=hainan`, `fringe-direction`, `top-bottom=structural`, `dialect=run`, `field=field:...`, hyphenated `hainan-*` palettes), upgraded `generateSvg()` to v3.1 matte spun-cotton (`stroke-linecap="butt"`, quantized slub), and stamped `3.1.3` across exports.
+- **Tests (`tests/run.js`):** Expanded from 37 to 45 automated checks.
+
+---
+
 ## [3.3.0] (2026-12-06)
 
 ### Improved — WeChat Mini Program Usability (5 Principles)
