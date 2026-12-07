@@ -5,6 +5,23 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.6.0] (2026-12-07)
+
+### Added — Textile CAD Stage 2: Waist-Loom Mechanics + Pinzi Draw Eraser Tool
+- **Explicit Eraser Tool in Pinzi Draw (`pages/create/`):**
+  - Added a dedicated **`🧽 橡皮 / 🧽 Erase`** toggle pill beside the 5 yarn colours with an active **`1×1 / 3×3`** brush-size switcher, symmetry-aware erasing (`L/R` & `T/B`), undo history, and a dashed terracotta canvas highlight (`doodle-canvas-erasing`) so Eraser mode is unmistakable at a glance.
+- **Bamboo Pick-Up Rod Deduplication & 4-Zone Loom Peg Plan (`engine/pinzi.js`, `engine/renderer.js`, `pages/studio/`):**
+  - Added `extractPatternRodPlan(woven)` deduplicating identical weft-pick sheds into minimum reusable bamboo pick-up rods (`挑花杆清单`), displaying unique rod count and reuse percentage strictly inside Loom Mode (`织稿 → 杆单`).
+  - Upgraded `renderDraft()` with an optional 4-zone loom layout (`showPegPlan`): **Top Warp-Colour Strip (`经纱排列`)**, main counted Pinzi/Square draft, and **Right Bamboo Rod Lifting Matrix (`挑花杆提综矩阵`)** with 1-tap rod row highlighting (`highlightRodId`).
+- **Scrollable 16-to-24-End Weft/Warp Cross-Section Strip (`engine/cross-section.js`, `pages/studio/`):**
+  - Added `buildRowCrossSection()` and `renderCrossSection()` inside Loom Mode (`织稿 → 剖面`), showing vertical warp-end cross-sections, plain-weave ground tabby interlacement, top-face supplementary pattern weft floats (`单面织`), amber tie-down lock points (`挑线固结`), discontinuous back carries (`背面过线`), and Pinzi odd-row half-brick stagger.
+  - Tap any row directly on the Draft canvas or step `▲ / ▼` & scroll `◀ / ▶` across warp ends in real time.
+- **Warp-Stripe Sequence Builder (`app.js`, `engine/pinzi.js`, `pages/studio/`):**
+  - Added a dedicated **`经纱彩条` (Warp Stripes)** tab inside the existing `配色` (Yarn) drawer with 4 authentic Hainan Li presets (`默认素边`, `红金织边`, `五彩筒裙`, `靛白细条`), tap-to-add/cycle/remove counted warp-end recipes (`1 / 2 / 4 / 6 根`), and **`仅左右织边` (Selvedges) / `满幅经纱彩条` (Full Skirt)** modes — automatically syncing with live cloth weaving, Draft top warp strip, vertical fringes, and Stage 1's Backstrap-Loom Yarn Calculator.
+- **Tests (`tests/run.js`):** Expanded to **71 automated checks**; main package remains compact at **695 KB** (well under 1.5 MB).
+
+---
+
 ## [3.5.0] (2026-12-07)
 
 ### Added — Textile CAD Stage 1: Yarn Materiality, Dialect Colorways, Diagnostic Float Checker & Artisan Spec Subpackage

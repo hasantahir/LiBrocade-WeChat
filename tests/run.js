@@ -1003,6 +1003,11 @@ function recordingCtx() {
     const studioHandlers = Array.from(studioWxml.matchAll(/(?:bind|catch)[a-z]+="([^"]+)"/g)).map((m) => m[1]);
     const missingStudioHandlers = studioHandlers.filter((h) => !new RegExp(`\\b${h}\\s*\\(`).test(studioJs));
 
+    const createWxml = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
+    const createJs = fs.readFileSync(path.join(ROOT, 'pages/create/index.js'), 'utf8');
+    const createHandlers = Array.from(createWxml.matchAll(/(?:bind|catch)[a-z]+="([^"]+)"/g)).map((m) => m[1]);
+    const missingCreateHandlers = createHandlers.filter((h) => !new RegExp(`\\b${h}\\s*\\(`).test(createJs));
+
     // Measure main package size (excluding .git, tests, packages/artisan, docs)
     const dirBytes = (dir, skipNames = new Set()) => {
       let total = 0;
@@ -1016,9 +1021,80 @@ function recordingCtx() {
     };
     const mainBytes = dirBytes(ROOT, new Set(['.git', 'tests', 'packages', 'node_modules', 'README.md', 'CHANGELOG.md', 'LICENSE']));
     const mainKb = Math.round(mainBytes / 1024);
-    check('all Studio & Artisan subpackage WXML handlers resolve and main package stays well under 1.5 MB',
-      missingSpecHandlers.length === 0 && missingStudioHandlers.length === 0 && mainBytes < 1500 * 1024,
-      `main=${mainKb}KB, missingStudio=[${missingStudioHandlers.join(',')}], missingSpec=[${missingSpecHandlers.join(',')}]`);
+    check('all Studio, Create & Artisan subpackage WXML handlers resolve and main package stays well under 1.5 MB',
+      missingSpecHandlers.length === 0 && missingStudioHandlers.length === 0 && missingCreateHandlers.length === 0 && mainBytes < 1500 * 1024,
+      `main=${mainKb}KB, missingStudio=[${missingStudioHandlers.join(',')}], missingCreate=[${missingCreateHandlers.join(',')}], missingSpec=[${missingSpecHandlers.join(',')}]`);
+  }
+
+  // ==================== STAGE 2 WAIST-LOOM MECHANICS + PINZI ERASER TESTS ====================
+  const crossSec = require(path.join(ROOT, 'engine/cross-section'));
+
+  // 10a. Bamboo Pick-Up Rod Deduplication (挑花杆清单) & 4-Zone Loom Draft Peg Plan
+  {
+    setDesign({ format: 'heritage_diamond', palette: 'hainan_ochre', lattice: 'pinzi', threadSize: 0.08 });
+    const wRod = app.buildCurrentWoven();
+    const plan = pinzi.extractPatternRodPlan(wRod);
+    const pegCtx = recordingCtx();
+    const layout = renderer.renderDraft(pegCtx, wRod, 390, 660, {
+      draftMode: 'pinzi', showPegPlan: true, highlightRodId: plan.rods[0] ? plan.rods[0].rodId : 0
+    });
+    check('bamboo pick-up rod deduplication computes reuse ratio and renders 4-zone warp strip + peg-plan matrix',
+      plan.uniqueRods > 0 && plan.totalPatternPicks >= plan.uniqueRods &&
+      plan.rods.length === plan.uniqueRods && plan.reusePct >= 20 &&
+      layout && layout.chartW > 0 && layout.chartH > 0 && pegCtx.calls.length > 100,
+      `unique=${plan.uniqueRods}/${plan.totalPatternPicks}, reuse=${plan.reusePct}%`);
+  }
+
+  // 10b. Scrollable 16-to-24-End Weft/Warp Cross-Section Strip (经纬截面剖视图)
+  {
+    setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', lattice: 'pinzi', threadSize: 0.08 });
+    const wX = app.buildCurrentWoven();
+    const tiedRun = wX.runs.find((rn) => (rn.r & 1) === 1 && rn.ties && rn.ties.length > 0) || wX.runs[0];
+    const startE = Math.max(0, tiedRun.a * (wX.stitch || 2) - 2);
+    const secA = crossSec.buildRowCrossSection(wX, tiedRun.r, startE, 20);
+    const secB = crossSec.buildRowCrossSection(wX, tiedRun.r, startE + 8, 24);
+    const xCtx = recordingCtx();
+    crossSec.renderCrossSection(xCtx, secA, 340, 110, { zh: true });
+    const hasEllipses = xCtx.calls.filter(([k]) => k === 'ellipse').length >= 20;
+    const hasBeziers = xCtx.calls.filter(([k]) => k === 'bezierCurveTo').length >= 15;
+    check('scrollable 16-to-24-end weft/warp cross-section models warps, ground tabby, face floats, tie-downs & Pinzi shift',
+      secA.windowEnds === 20 && secB.windowEnds === 24 && secA.isOddPinzi === true &&
+      secA.faceRuns.length >= 1 && secA.tieCount >= 1 && hasEllipses && hasBeziers,
+      `row=${tiedRun.r}, endsA=${secA.ends.length}, faceRuns=${secA.faceRuns.length}, ties=${secA.tieCount}, ops=${xCtx.calls.length}`);
+  }
+
+  // 10c. Warp-Stripe Sequence Builder (经纱彩条) — Selvedge & Full-Width Li Skirt modes + Yarn Calculator sync
+  {
+    const skirtPreset = pinzi.WARP_STRIPE_PRESETS.find((p) => p.id === 'li_skirt');
+    setDesign({
+      format: 'panel', palette: 'hainan_indigo', threadSize: 0.08,
+      warpStripeMode: 'full', warpStripeSeq: skirtPreset.seq
+    });
+    const wFull = app.buildCurrentWoven();
+    const { nc, warpCol } = wFull.panel;
+    const distinctWarpCols = new Set(Array.from(warpCol));
+    // Verify mirror symmetry of full-width warp stripes (left edge === right edge)
+    let warpSym = true;
+    for (let c = 0; c < Math.floor(nc / 2); c++) {
+      if (warpCol[c] !== warpCol[nc - 1 - c]) { warpSym = false; break; }
+    }
+    const specStripe = artisanCalc.calculateLoomSpec(wFull, app.globalData.design);
+    const groundEntries = specStripe.items.filter((it) => it.role === 'ground');
+    check('warp-stripe sequence builder weaves mirror-symmetric full-width stripes and updates yarn calculator per colour',
+      distinctWarpCols.size >= 3 && warpSym && groundEntries.length >= 3,
+      `distinctWarps=${distinctWarpCols.size}, groundYarns=${groundEntries.length}, sym=${warpSym}`);
+  }
+
+  // 10d. Pinzi Draw Explicit Eraser Tool (1x1 & 3x3) + Mode Toggle
+  {
+    const createWxml = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
+    const createJs = fs.readFileSync(path.join(ROOT, 'pages/create/index.js'), 'utf8');
+    check('Pinzi Draw exposes explicit Eraser tool (1x1 / 3x3) with dedicated active canvas border',
+      createWxml.indexOf('onToggleEraser') >= 0 &&
+      createWxml.indexOf('onCycleEraserSize') >= 0 &&
+      createWxml.indexOf('doodle-canvas-erasing') >= 0 &&
+      createJs.indexOf('lastPaintBrush') >= 0 &&
+      createJs.indexOf('eraserSize') >= 0);
   }
 
   setDesign({});

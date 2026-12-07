@@ -711,9 +711,19 @@ function composePanel(state, customMotif) {
     }
   }
 
-  // Apply multi-stripe woven selvedges along left & right edges
-  const selW = format === 'heritage_diamond' ? 3 : Math.min(6, selSlots.length);
-  const cLo = applyMultiStripeSelvedge(warpCol, warpDyed, nc, nr, selSlots, selW);
+  // Apply multi-stripe woven selvedges (or user's custom Warp-Stripe Sequence Builder recipe!)
+  let cLo;
+  if (Array.isArray(state.warpStripeSeq) && state.warpStripeSeq.length > 0) {
+    const stripeSlots = [1].concat(customSlots); // 0 = ground, 1..5 = 5 active yarn channels
+    cLo = applyCustomWarpStripes(
+      warpCol, warpDyed, nc, nr, stripeSlots,
+      state.warpStripeSeq,
+      state.warpStripeMode === 'full' ? 'full' : 'selvedge'
+    );
+  } else {
+    const selW = format === 'heritage_diamond' ? 3 : Math.min(6, selSlots.length);
+    cLo = applyMultiStripeSelvedge(warpCol, warpDyed, nc, nr, selSlots, selW);
+  }
   const cHi = nc - cLo;
 
   const figOffset = state.palette === 'photo' ? 0 : Math.floor(rng() * figSlots.length);
@@ -2106,8 +2116,167 @@ function composeBandPreview(bandId, paletteId, seed = 21) {
   };
 }
 
+/**
+ * Authentic Hainan Li Warp-Stripe Presets (经纱彩条预设) for custom selvedges & striped skirts (彩条筒裙).
+ * colorIdx: 0 = ground warp, 1..5 = active 5 yarn channels.
+ */
+const WARP_STRIPE_PRESETS = [
+  {
+    id: 'default',
+    nameZh: '默认素边',
+    nameEn: 'Default',
+    mode: 'selvedge',
+    seq: []
+  },
+  {
+    id: 'li_red_gold',
+    nameZh: '红金织边',
+    nameEn: 'Crimson Edge',
+    mode: 'selvedge',
+    seq: [
+      { colorIdx: 0, ends: 2 },
+      { colorIdx: 2, ends: 2 },
+      { colorIdx: 1, ends: 1 },
+      { colorIdx: 2, ends: 2 },
+      { colorIdx: 3, ends: 1 }
+    ]
+  },
+  {
+    id: 'li_skirt',
+    nameZh: '五彩筒裙',
+    nameEn: 'Li Skirt',
+    mode: 'full',
+    seq: [
+      { colorIdx: 0, ends: 6 },
+      { colorIdx: 2, ends: 2 },
+      { colorIdx: 3, ends: 1 },
+      { colorIdx: 1, ends: 1 },
+      { colorIdx: 2, ends: 2 }
+    ]
+  },
+  {
+    id: 'indigo_pin',
+    nameZh: '靛白细条',
+    nameEn: 'Indigo Pin',
+    mode: 'full',
+    seq: [
+      { colorIdx: 0, ends: 4 },
+      { colorIdx: 1, ends: 1 },
+      { colorIdx: 0, ends: 2 },
+      { colorIdx: 3, ends: 1 }
+    ]
+  }
+];
+
+/**
+ * Apply a user-built Warp-Stripe Sequence (`[{ colorIdx, ends }]`) to warpCol[] and warpDyed[].
+ * - mode === 'selvedge': weaves the stripe sequence symmetrically along left & right selvedges.
+ * - mode === 'full': mirrors the tiled stripe sequence across the entire cloth warp width
+ *   (authentic Hainan Li warp-faced striped skirts 彩条筒裙) while keeping pattern motifs crisp on top.
+ */
+function applyCustomWarpStripes(warpCol, warpDyed, nc, nr, stripeSlots, seq, mode = 'selvedge') {
+  const expanded = [];
+  for (let i = 0; i < seq.length; i++) {
+    const item = seq[i];
+    if (!item || !item.ends) continue;
+    const cIdx = Math.max(0, Math.min(stripeSlots.length - 1, Math.round(Number(item.colorIdx) || 0)));
+    const ci = stripeSlots[cIdx] || 1;
+    const count = Math.max(1, Math.min(12, Math.round(Number(item.ends))));
+    for (let k = 0; k < count; k++) expanded.push(ci);
+  }
+  if (!expanded.length) return 4;
+
+  const paintCol = (c, ci) => {
+    if (c < 0 || c >= nc) return;
+    warpCol[c] = ci;
+    if (ci !== 1) {
+      for (let r = 0; r < nr; r++) warpDyed[c * nr + r] = ci;
+    }
+  };
+
+  if (mode === 'full') {
+    const half = Math.ceil(nc / 2);
+    for (let c = 0; c < half; c++) {
+      const ci = expanded[c % expanded.length];
+      paintCol(c, ci);
+      paintCol(nc - 1 - c, ci);
+    }
+    return Math.min(6, Math.max(3, Math.floor(nc * 0.04)));
+  }
+
+  // Symmetric selvedge stripes capped at 20% of cloth width so centre patterns always fit
+  const maxSel = Math.max(4, Math.min(expanded.length, Math.floor(nc * 0.20)));
+  for (let i = 0; i < maxSel; i++) {
+    const ci = expanded[i];
+    paintCol(i, ci);
+    paintCol(nc - 1 - i, ci);
+  }
+  return maxSel;
+}
+
+/**
+ * Deduplicate every pattern weft pick into reusable Bamboo Pick-Up Rods (挑花杆清单 / Peg Plan).
+ * Identical pattern lift masks share a single bamboo rod so artisans know the exact minimum
+ * number of pick-up rods required on a Hainan waist loom and which rows each rod lifts.
+ */
+function extractPatternRodPlan(woven) {
+  const panel = woven && woven.panel;
+  if (!panel) {
+    return { uniqueRods: 0, totalPatternPicks: 0, reusePct: 0, rods: [], rodOfRow: new Int16Array(0) };
+  }
+  const { nc, nr, grid, colours, isGround } = panel;
+  const rodOfRow = woven.rodOfRow || new Int16Array(nr);
+  const byRod = new Map();
+  let totalPatternPicks = 0;
+
+  for (let r = 0; r < nr; r++) {
+    const rid = rodOfRow[r] || 0;
+    if (rid <= 0) continue;
+    totalPatternPicks++;
+    let rec = byRod.get(rid);
+    if (!rec) {
+      let lifts = 0;
+      const colorSet = new Set();
+      for (let c = 0; c < nc; c++) {
+        const ci = grid[c * nr + r];
+        if (ci > 0 && !isGround[ci]) {
+          lifts++;
+          colorSet.add(rgbToHex(colours[ci]));
+        }
+      }
+      rec = {
+        rodId: rid,
+        count: 0,
+        rows: [],
+        lifts,
+        colors: Array.from(colorSet).slice(0, 4)
+      };
+      byRod.set(rid, rec);
+    }
+    rec.count++;
+    rec.rows.push(r);
+  }
+
+  const rods = Array.from(byRod.values()).sort((a, b) => a.rodId - b.rodId);
+  const uniqueRods = rods.length;
+  const reusePct = totalPatternPicks > 0
+    ? Math.max(0, Math.round((1 - uniqueRods / totalPatternPicks) * 100))
+    : 0;
+
+  return {
+    uniqueRods,
+    totalPatternPicks,
+    reusePct,
+    rods,
+    rodOfRow
+  };
+}
+
 module.exports = {
+  WARP_STRIPE_PRESETS,
   rowOffset,
+  applyCustomWarpStripes,
+  extractPatternRodPlan,
   composeBandPreview,
   composePanel,
   composeSingleMotif,

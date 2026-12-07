@@ -336,17 +336,22 @@
         </view>
       </view>
 
-      <!-- 5-Colour Yarn Brush Palette + Zoom/Pan + Undo/Clear -->
-      <view class="row-between" style="margin-bottom:14rpx;">
+      <!-- 5-Colour Yarn Brush Palette + Explicit Eraser Tool + Zoom/Pan + Undo/Clear -->
+      <view class="row-between doodle-tool-row">
         <view class="row" style="gap: 8rpx;">
           <view class="brush-dot {{doodleBrush === 1 ? 'brush-active' : ''}}" style="background:{{brushColors[1]}};" data-brush="1" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 2 ? 'brush-active' : ''}}" style="background:{{brushColors[2]}};" data-brush="2" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 3 ? 'brush-active' : ''}}" style="background:{{brushColors[3]}};" data-brush="3" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 4 ? 'brush-active' : ''}}" style="background:{{brushColors[4]}};" data-brush="4" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 5 ? 'brush-active' : ''}}" style="background:{{brushColors[5]}};" data-brush="5" catchtap="onPickBrush"></view>
-          <view class="brush-dot brush-erase {{doodleBrush === 0 ? 'brush-active' : ''}}" data-brush="0" catchtap="onPickBrush">✕</view>
+          <view class="eraser-pill {{doodleBrush === 0 ? 'eraser-pill-active' : ''}}" catchtap="onToggleEraser" hover-class="box-press">
+            🧽 {{zh ? '橡皮' : 'Erase'}}
+          </view>
+          <view wx:if="{{doodleBrush === 0}}" class="pill xs-pill eraser-size-pill" catchtap="onCycleEraserSize" hover-class="box-press">
+            {{eraserSize === 3 ? '3×3' : '1×1'}}
+          </view>
         </view>
-        <view class="row" style="gap: 8rpx;">
+        <view class="row" style="gap: 6rpx;">
           <view class="pill xs-pill {{doodleZoom > 1 ? 'pill-active' : ''}}" catchtap="onCycleDoodleZoom" hover-class="box-press">🔍 {{doodleZoom}}×</view>
           <view wx:if="{{doodleZoom > 1}}" class="pill xs-pill {{doodlePanMode ? 'pill-active' : ''}}" catchtap="onToggleDoodlePan" hover-class="box-press">{{doodlePanMode ? (zh ? '🖐 移动' : '🖐 Pan') : (zh ? '✏️ 画笔' : '✏️ Draw')}}</view>
           <view wx:if="{{canUndoDoodle}}" class="pill xs-pill" catchtap="onUndoDoodle" hover-class="box-press">↩</view>
@@ -357,7 +362,7 @@
       <canvas
         type="2d"
         id="doodlePadCanvas"
-        class="doodle-canvas"
+        class="doodle-canvas {{doodleBrush === 0 ? 'doodle-canvas-erasing' : ''}}"
         disable-scroll="true"
         bindtouchstart="onDoodleTouchStart"
         bindtouchmove="onDoodleTouch"

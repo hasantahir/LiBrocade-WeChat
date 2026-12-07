@@ -97,7 +97,7 @@
     </view>
   </view>
 
-  <!-- Draft Mode Switcher + Diagnostic Float Checker + Row-by-Row Weaver's Companion Bar -->
+  <!-- Draft Mode Switcher + Diagnostic Float Checker + Stage 2 Waist-Loom Panels (Loom Mode ONLY) -->
   <view wx:if="{{viewMode === 'draft' && !activeSheet}}" class="draft-controls-wrap">
     <!-- Read-Only Diagnostic Float Checker Pill (Loom Mode ONLY) -->
     <view wx:if="{{draftMode !== 'compare'}}" class="glass float-diag-pill {{floatThreshold > 0 && floatFlaggedCount > 0 ? 'float-diag-warn' : ''}}" catchtap="onCycleFloatThreshold" hover-class="pill-press">
@@ -107,8 +107,57 @@
       <text class="float-diag-mode">{{floatThreshold > 0 ? (zh ? '警戒 >' + floatThreshold + ' (' + floatFlaggedCount + ')' : '>' + floatThreshold + ' (' + floatFlaggedCount + ')') : (zh ? '点此检测浮线' : 'Float Check: Off')}}</text>
     </view>
 
+    <!-- Stage 2A: Bamboo Pick-Up Rod Deduplication Checklist (挑花杆清单) -->
+    <view wx:if="{{draftPanelMode === 'rods' && draftMode !== 'compare'}}" class="glass loom-subpanel">
+      <view class="row-between loom-subhead">
+        <text class="loom-sub-title">🎋 {{zh ? '挑花杆清单 · 共 ' + rodPlanUnique + ' 根（复用 ' + rodPlanReusePct + '%）' : 'Pick-Up Rods · ' + rodPlanUnique + ' unique (' + rodPlanReusePct + '% reused)'}}</text>
+        <text wx:if="{{highlightRodId > 0}}" class="loom-clear-link" catchtap="onClearHighlightRod">{{zh ? '取消高亮' : 'Clear'}}</text>
+      </view>
+      <scroll-view scroll-x class="rod-list-scroll">
+        <view class="rod-chip-row">
+          <view
+            class="rod-chip {{highlightRodId === item.rodId ? 'rod-chip-active' : ''}}"
+            wx:for="{{rodPlanList}}"
+            wx:key="rodId"
+            data-rod="{{item.rodId}}"
+            catchtap="onSelectHighlightRod"
+            hover-class="pill-press"
+          >
+            <view class="rod-chip-top">
+              <text class="rod-id">#{{item.rodId}}</text>
+              <view class="rod-dots">
+                <view wx:for="{{item.colors}}" wx:for-item="cHex" wx:key="*this" class="rod-mini-dot" style="background: {{cHex}};"></view>
+              </view>
+            </view>
+            <text class="rod-meta">{{zh ? item.count + '纬·' + item.lifts + '针' : item.count + 'p·' + item.lifts + 'l'}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- Stage 2B: Scrollable 16-to-24-End Weft/Warp Cross-Section Strip (经纬截面剖视图) -->
+    <view wx:if="{{draftPanelMode === 'cross' && draftMode !== 'compare'}}" class="glass loom-subpanel">
+      <view class="row-between loom-subhead">
+        <view class="row" style="gap: 8rpx;">
+          <view class="xsec-mini-btn" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">▼</view>
+          <text class="loom-sub-title">{{zh ? '第 ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' 纬剖面' : 'Pick ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' X-Sec'}}</text>
+          <view class="xsec-mini-btn" data-delta="1" catchtap="onStepDraftRow" hover-class="pill-press">▲</view>
+        </view>
+        <view class="row" style="gap: 8rpx;">
+          <view class="xsec-mini-btn" data-shift="-8" catchtap="onShiftCrossSection" hover-class="pill-press">◀</view>
+          <text class="xsec-range">{{crossSectionRange}}</text>
+          <view class="xsec-mini-btn" data-shift="8" catchtap="onShiftCrossSection" hover-class="pill-press">▶</view>
+        </view>
+      </view>
+      <canvas type="2d" id="crossSectionCanvas" class="xsec-canvas"></canvas>
+      <view class="row-between xsec-foot">
+        <text class="xsec-note">{{draftRowSummary || (zh ? '点织稿任意一行切换纬线剖面' : 'Tap any row on draft to inspect pick')}}</text>
+        <text class="xsec-note">{{zh ? '橙点=挑线固结' : 'Amber=Tie-down'}}</text>
+      </view>
+    </view>
+
     <!-- Row-by-Row Stepper (Weaver's Companion Mode) -->
-    <view wx:if="{{draftStepMode}}" class="glass row-stepper-bar">
+    <view wx:if="{{draftStepMode && draftPanelMode !== 'cross'}}" class="glass row-stepper-bar">
       <view class="stepper-arrow" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">◀</view>
       <view class="stepper-info">
         <text class="stepper-main">{{zh ? '第 ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' 纬' : 'Pick ' + (draftActiveRow + 1) + '/' + draftTotalRows}}</text>
@@ -117,12 +166,13 @@
       <view class="stepper-arrow" data-delta="1" catchtap="onStepDraftRow" hover-class="pill-press">▶</view>
     </view>
 
-    <!-- Mode Bar: Pinzi | Compare (品字 vs 未对齐) | Square | Skew | Stepper Toggle -->
+    <!-- Mode Bar: Pinzi | Compare | Square | Rods (杆单) | X-Sec (剖面) | Step -->
     <view class="glass draft-float-bar">
       <view class="draft-opt {{draftMode === 'pinzi' ? 'draft-opt-active' : ''}}" data-dmode="pinzi" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '品字稿' : 'Pinzi'}}</view>
-      <view class="draft-opt {{draftMode === 'compare' ? 'draft-opt-active' : ''}}" data-dmode="compare" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '对照' : 'Compare'}}</view>
-      <view class="draft-opt {{draftMode === 'square' ? 'draft-opt-active' : ''}}" data-dmode="square" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '方格' : 'Square'}}</view>
-      <view class="draft-opt {{draftMode === 'skewed' ? 'draft-opt-active' : ''}}" data-dmode="skewed" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '未对齐' : 'Skew'}}</view>
+      <view class="draft-opt {{draftMode === 'compare' ? 'draft-opt-active' : ''}}" data-dmode="compare" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '对照' : 'Cmp'}}</view>
+      <view class="draft-opt {{draftMode === 'square' ? 'draft-opt-active' : ''}}" data-dmode="square" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '方格' : 'Sq'}}</view>
+      <view wx:if="{{draftMode !== 'compare'}}" class="draft-opt draft-opt-step {{draftPanelMode === 'rods' ? 'draft-opt-step-on' : ''}}" data-panel="rods" catchtap="onToggleDraftPanel" hover-class="pill-press">{{zh ? '杆单' : 'Rods'}}</view>
+      <view wx:if="{{draftMode !== 'compare'}}" class="draft-opt draft-opt-step {{draftPanelMode === 'cross' ? 'draft-opt-step-on' : ''}}" data-panel="cross" catchtap="onToggleDraftPanel" hover-class="pill-press">{{zh ? '剖面' : 'X-Sec'}}</view>
       <view class="draft-opt draft-opt-step {{draftStepMode ? 'draft-opt-step-on' : ''}}" catchtap="onToggleDraftStep" hover-class="pill-press">{{draftStepMode ? (zh ? '全稿' : 'All') : (zh ? '逐纬' : 'Step')}}</view>
     </view>
   </view>
@@ -347,94 +397,190 @@
         </view>
       </view>
 
-      <!-- 3. YARN PALETTE, FIBER & DIALECT COLORWAY SHEET -->
-      <scroll-view wx:if="{{activeSheet === 'yarn'}}" scroll-y class="sheet-body">
-        <!-- Pre-Baked Yarn Fiber Profile Strip -->
-        <view class="sub-label">{{zh ? '纱线质感（实时织面）' : 'Yarn Fiber Material'}}</view>
-        <view class="fiber-strip">
-          <view
-            class="fiber-pill {{(design.fiberProfile || 'handspun') === item.id ? 'fiber-pill-active' : ''}}"
-            wx:for="{{fiberProfiles}}"
-            wx:key="id"
-            data-fiber="{{item.id}}"
-            catchtap="onSelectFiber"
-            hover-class="pill-press"
-          >
-            <text>{{zh ? item.nameZh : item.nameEn}}</text>
+      <!-- 3. YARN PALETTE, FIBER, DIALECT COLORWAYS & WARP-STRIPE BUILDER SHEET -->
+      <view wx:if="{{activeSheet === 'yarn'}}" class="sheet-body-flex">
+        <view class="seg-bar">
+          <view class="seg-item {{yarnTab === 'palettes' ? 'seg-item-active' : ''}}" data-tab="palettes" catchtap="onSwitchYarnTab">
+            {{zh ? '配色与质感' : 'Dyes & Fiber'}}
+          </view>
+          <view class="seg-item {{yarnTab === 'stripes' ? 'seg-item-active' : ''}}" data-tab="stripes" catchtap="onSwitchYarnTab">
+            {{zh ? '经纱彩条' : 'Warp Stripes'}}
           </view>
         </view>
 
-        <!-- O(1) Yarn Slot Swapper (Swap/Rotate Pattern Yarn Channels Without Redrawing) -->
-        <view class="slot-swap-card">
-          <view class="row-between" style="margin-bottom: 10rpx;">
-            <text class="mini-label" style="margin-bottom: 0;">{{zh ? '花纬配色序（点两色互换）' : 'Yarn Channels (Tap 2 to Swap)'}}</text>
-            <view class="row" style="gap: 10rpx;">
-              <view wx:if="{{yarnSlotsPermuted}}" class="swap-mini-btn" catchtap="onResetYarnSlots" hover-class="pill-press">
-                ↺ {{zh ? '还原' : 'Reset'}}
-              </view>
-              <view class="swap-mini-btn swap-mini-primary" catchtap="onRotateYarnSlots" hover-class="pill-press">
-                🔄 {{zh ? '换纱序' : 'Swap'}}
-              </view>
-            </view>
-          </view>
-          <view class="swatch-slot-row">
+        <!-- Yarn Tab 1: Fiber Material, Slot Swapper, 5-Dialect Variants & Palettes -->
+        <scroll-view wx:if="{{yarnTab === 'palettes'}}" scroll-y class="sheet-body-tabbed">
+          <!-- Pre-Baked Yarn Fiber Profile Strip -->
+          <view class="sub-label">{{zh ? '纱线质感（实时织面）' : 'Yarn Fiber Material'}}</view>
+          <view class="fiber-strip">
             <view
-              class="swatch-slot-item {{selectedSwapSlot === idx ? 'swatch-slot-picked' : ''}}"
-              wx:for="{{activeYarnSwatches}}"
-              wx:for-index="idx"
-              wx:key="idx"
-              data-slot="{{idx}}"
-              catchtap="onTapYarnSlot"
+              class="fiber-pill {{(design.fiberProfile || 'handspun') === item.id ? 'fiber-pill-active' : ''}}"
+              wx:for="{{fiberProfiles}}"
+              wx:key="id"
+              data-fiber="{{item.id}}"
+              catchtap="onSelectFiber"
               hover-class="pill-press"
             >
-              <view class="swatch-slot-dot" style="background: {{item}};"></view>
-              <text class="swatch-slot-num">{{idx + 1}}</text>
+              <text>{{zh ? item.nameZh : item.nameEn}}</text>
             </view>
           </view>
-        </view>
 
-        <!-- 5 Hainan Li Dialect Colorway Variants (Live Re-Tinted Active Pattern Previews) -->
-        <view wx:if="{{dialectVariants.length > 0}}" style="margin-bottom: 18rpx;">
-          <view class="sub-label">{{zh ? '黎族五大方言配色对照（当前纹样）' : '5 Hainan Li Dialect Colorways (Live Pattern)'}}</view>
-          <scroll-view scroll-x class="dialect-scroll">
-            <view class="dialect-row">
-              <view
-                class="dialect-card {{design.palette === item.paletteId ? 'dialect-card-active' : ''}}"
-                wx:for="{{dialectVariants}}"
-                wx:key="id"
-                data-id="{{item.paletteId}}"
-                catchtap="onSelectPalette"
-                hover-class="pill-press"
-              >
-                <image wx:if="{{item.thumb}}" class="dialect-thumb" src="{{item.thumb}}" mode="aspectFill" />
-                <text class="dialect-name">{{zh ? item.dialectZh : item.dialectEn}}</text>
-                <text class="dialect-sub">{{zh ? item.nameZh : item.nameEn}}</text>
+          <!-- O(1) Yarn Slot Swapper (Swap/Rotate Pattern Yarn Channels Without Redrawing) -->
+          <view class="slot-swap-card">
+            <view class="row-between" style="margin-bottom: 10rpx;">
+              <text class="mini-label" style="margin-bottom: 0;">{{zh ? '花纬配色序（点两色互换）' : 'Yarn Channels (Tap 2 to Swap)'}}</text>
+              <view class="row" style="gap: 10rpx;">
+                <view wx:if="{{yarnSlotsPermuted}}" class="swap-mini-btn" catchtap="onResetYarnSlots" hover-class="pill-press">
+                  ↺ {{zh ? '还原' : 'Reset'}}
+                </view>
+                <view class="swap-mini-btn swap-mini-primary" catchtap="onRotateYarnSlots" hover-class="pill-press">
+                  🔄 {{zh ? '换纱序' : 'Swap'}}
+                </view>
               </view>
             </view>
-          </scroll-view>
-        </view>
-
-        <view class="sub-label">{{zh ? '全部传世色盘' : 'Heritage Dye Palettes'}}</view>
-        <view class="yarn-grid">
-          <view
-            class="yarn-card {{design.palette === item.id ? 'yarn-card-active' : ''}}"
-            wx:for="{{displayedPalettes}}"
-            wx:key="id"
-            data-id="{{item.id}}"
-            catchtap="onSelectPalette"
-            hover-class="pill-press"
-          >
-            <view class="yarn-ball" style="background: {{item.ground}};">
-              <view class="yarn-dot" style="background: {{item.threads[0]}};"></view>
-              <view class="yarn-dot" style="background: {{item.threads[1]}};"></view>
+            <view class="swatch-slot-row">
+              <view
+                class="swatch-slot-item {{selectedSwapSlot === idx ? 'swatch-slot-picked' : ''}}"
+                wx:for="{{activeYarnSwatches}}"
+                wx:for-index="idx"
+                wx:key="idx"
+                data-slot="{{idx}}"
+                catchtap="onTapYarnSlot"
+                hover-class="pill-press"
+              >
+                <view class="swatch-slot-dot" style="background: {{item}};"></view>
+                <text class="swatch-slot-num">{{idx + 1}}</text>
+              </view>
             </view>
-            <text class="yarn-name">{{zh ? item.nameZh : item.nameEn}}</text>
           </view>
-        </view>
-        <view class="more-btn" catchtap="onToggleAllPalettes" hover-class="pill-press">
-          {{showAllPalettes ? (zh ? '收起更多配色 ▲' : 'Show Core 6 ▲') : (zh ? '展开全部 ' + totalPaletteCount + ' 款配色 ▼' : 'Show All ' + totalPaletteCount + ' Palettes ▼')}}
-        </view>
-      </scroll-view>
+
+          <!-- 5 Hainan Li Dialect Colorway Variants (Live Re-Tinted Active Pattern Previews) -->
+          <view wx:if="{{dialectVariants.length > 0}}" style="margin-bottom: 18rpx;">
+            <view class="sub-label">{{zh ? '黎族五大方言配色对照（当前纹样）' : '5 Hainan Li Dialect Colorways (Live Pattern)'}}</view>
+            <scroll-view scroll-x class="dialect-scroll">
+              <view class="dialect-row">
+                <view
+                  class="dialect-card {{design.palette === item.paletteId ? 'dialect-card-active' : ''}}"
+                  wx:for="{{dialectVariants}}"
+                  wx:key="id"
+                  data-id="{{item.paletteId}}"
+                  catchtap="onSelectPalette"
+                  hover-class="pill-press"
+                >
+                  <image wx:if="{{item.thumb}}" class="dialect-thumb" src="{{item.thumb}}" mode="aspectFill" />
+                  <text class="dialect-name">{{zh ? item.dialectZh : item.dialectEn}}</text>
+                  <text class="dialect-sub">{{zh ? item.nameZh : item.nameEn}}</text>
+                </view>
+              </view>
+            </scroll-view>
+          </view>
+
+          <view class="sub-label">{{zh ? '全部传世色盘' : 'Heritage Dye Palettes'}}</view>
+          <view class="yarn-grid">
+            <view
+              class="yarn-card {{design.palette === item.id ? 'yarn-card-active' : ''}}"
+              wx:for="{{displayedPalettes}}"
+              wx:key="id"
+              data-id="{{item.id}}"
+              catchtap="onSelectPalette"
+              hover-class="pill-press"
+            >
+              <view class="yarn-ball" style="background: {{item.ground}};">
+                <view class="yarn-dot" style="background: {{item.threads[0]}};"></view>
+                <view class="yarn-dot" style="background: {{item.threads[1]}};"></view>
+              </view>
+              <text class="yarn-name">{{zh ? item.nameZh : item.nameEn}}</text>
+            </view>
+          </view>
+          <view class="more-btn" catchtap="onToggleAllPalettes" hover-class="pill-press">
+            {{showAllPalettes ? (zh ? '收起更多配色 ▲' : 'Show Core 6 ▲') : (zh ? '展开全部 ' + totalPaletteCount + ' 款配色 ▼' : 'Show All ' + totalPaletteCount + ' Palettes ▼')}}
+          </view>
+        </scroll-view>
+
+        <!-- Yarn Tab 2: Stage 2 Warp-Stripe Sequence Builder (经纱彩条编辑器) -->
+        <scroll-view wx:else scroll-y class="sheet-body-tabbed">
+          <view class="sub-label">{{zh ? '彩条应用范围（同步织稿经纱与用纱估算）' : 'Warp Stripe Scope (Syncs Draft & Spec)'}}</view>
+          <view class="row-between" style="margin-bottom: 16rpx; gap: 12rpx;">
+            <view class="gauge-pill {{(design.warpStripeMode || 'selvedge') === 'selvedge' ? 'gauge-pill-active' : ''}}" data-mode="selvedge" catchtap="onSetWarpStripeMode" hover-class="pill-press">
+              {{zh ? '仅左右织边' : 'Selvedges Only'}}
+            </view>
+            <view class="gauge-pill {{design.warpStripeMode === 'full' ? 'gauge-pill-active' : ''}}" data-mode="full" catchtap="onSetWarpStripeMode" hover-class="pill-press">
+              {{zh ? '满幅经纱彩条（筒裙）' : 'Full-Width Stripes (Skirt)'}}
+            </view>
+          </view>
+
+          <view class="sub-label">{{zh ? '黎锦经纱预设（一键套用）' : 'Authentic Li Warp Presets'}}</view>
+          <view class="row-between" style="margin-bottom: 18rpx; gap: 8rpx;">
+            <view
+              class="gauge-pill {{activeStripePresetId === item.id ? 'gauge-pill-active' : ''}}"
+              wx:for="{{warpStripePresets}}"
+              wx:key="id"
+              data-preset="{{item.id}}"
+              catchtap="onApplyWarpStripePreset"
+              hover-class="pill-press"
+            >
+              {{zh ? item.nameZh : item.nameEn}}
+            </view>
+          </view>
+
+          <!-- Current Counted Warp-Stripe Recipe -->
+          <view class="slot-swap-card">
+            <view class="row-between" style="margin-bottom: 10rpx;">
+              <text class="mini-label" style="margin-bottom: 0;">{{zh ? '当前经纱排列（点色条改根数）' : 'Active Sequence (Tap to Edit Ends)'}}</text>
+              <text wx:if="{{warpStripeItems.length > 0}}" class="loom-clear-link" catchtap="onClearWarpStripes">{{zh ? '清空' : 'Clear'}}</text>
+            </view>
+            <view wx:if="{{warpStripeItems.length === 0}}" class="stripe-empty-note">
+              {{zh ? '当前使用色盘默认织边 · 点上方预设或下方“+ 添加色条”自定义经纱排列' : 'Using palette default selvedge · pick a preset or add stripes below'}}
+            </view>
+            <view wx:else class="stripe-chip-wrap">
+              <view
+                class="stripe-chip"
+                wx:for="{{warpStripeItems}}"
+                wx:for-index="idx"
+                wx:key="idx"
+                data-idx="{{idx}}"
+                catchtap="onStepWarpStripeEnds"
+                hover-class="pill-press"
+              >
+                <view class="stripe-chip-dot" style="background: {{item.hex}};"></view>
+                <text class="stripe-chip-txt">{{item.ends}}{{zh ? '根' : 'e'}}</text>
+                <text class="stripe-chip-del" data-idx="{{idx}}" catchtap="onRemoveWarpStripe">×</text>
+              </view>
+            </view>
+          </view>
+
+          <!-- Add New Stripe Segment -->
+          <view class="slot-swap-card">
+            <view class="mini-label">{{zh ? '添加新经纱色条' : 'Add Warp Stripe Segment'}}</view>
+            <view class="swatch-slot-row" style="margin-bottom: 12rpx;">
+              <view
+                class="swatch-slot-item {{stripePickColor === idx ? 'swatch-slot-picked' : ''}}"
+                wx:for="{{stripePaletteSwatches}}"
+                wx:for-index="idx"
+                wx:key="idx"
+                data-cidx="{{idx}}"
+                catchtap="onPickStripeColor"
+                hover-class="pill-press"
+              >
+                <view class="swatch-slot-dot" style="background: {{item}};"></view>
+                <text class="swatch-slot-num">{{idx === 0 ? (zh ? '底' : 'G') : idx}}</text>
+              </view>
+            </view>
+            <view class="row-between" style="gap: 8rpx;">
+              <view class="row" style="gap: 8rpx;">
+                <view wx:for="{{stripeEndOpts}}" wx:key="*this"
+                      class="swap-mini-btn {{stripePickEnds === item ? 'swap-mini-primary' : ''}}"
+                      data-ends="{{item}}" catchtap="onPickStripeEnds" hover-class="pill-press">
+                  {{item}}{{zh ? '根' : 'e'}}
+                </view>
+              </view>
+              <view class="swap-mini-btn swap-mini-primary" catchtap="onAddWarpStripe" hover-class="pill-press">
+                ＋ {{zh ? '添加色条' : 'Add Stripe'}}
+              </view>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
 
       <!-- 4. CRAFT SHEET (Task-Isolated 2-Tab Control: Format & Gauge | Loom, Bands & Care) -->
       <view wx:if="{{activeSheet === 'craft'}}" class="sheet-body-flex">

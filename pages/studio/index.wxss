@@ -1998,3 +1998,173 @@
   color: #E8DFB8;
   margin-left: 12rpx;
 }
+
+/* ==================== STAGE 2 WAIST-LOOM MECHANICS ==================== */
+
+.loom-subpanel {
+  width: calc(100vw - 48rpx);
+  max-width: 680rpx;
+  border-radius: 22rpx;
+  padding: 14rpx 18rpx;
+  margin-bottom: 10rpx;
+  box-sizing: border-box;
+}
+
+.loom-subhead {
+  margin-bottom: 10rpx;
+}
+
+.loom-sub-title {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #1E2A38;
+}
+
+.loom-clear-link {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #B7473A;
+}
+
+/* Bamboo Pick-Up Rod Checklist */
+.rod-list-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.rod-chip-row {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 10rpx;
+  padding: 2rpx 0 4rpx;
+}
+
+.rod-chip {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 8rpx 14rpx;
+  border-radius: 14rpx;
+  background: rgba(255, 255, 255, 0.78);
+  border: 2rpx solid rgba(30, 42, 56, 0.12);
+  min-width: 96rpx;
+}
+
+.rod-chip-active {
+  background: #B7473A;
+  border-color: #8F3228;
+  color: #FFFDF8;
+}
+
+.rod-chip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.rod-id {
+  font-size: 22rpx;
+  font-weight: 800;
+}
+
+.rod-dots {
+  display: flex;
+  gap: 4rpx;
+}
+
+.rod-mini-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(0, 0, 0, 0.2);
+}
+
+.rod-meta {
+  font-size: 18rpx;
+  opacity: 0.78;
+  margin-top: 2rpx;
+}
+
+/* Scrollable 16-to-24-End Cross-Section Strip */
+.xsec-mini-btn {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 999rpx;
+  background: rgba(30, 42, 56, 0.08);
+  color: #1E2A38;
+  font-size: 20rpx;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xsec-range {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #526071;
+  min-width: 96rpx;
+  text-align: center;
+}
+
+.xsec-canvas {
+  width: 100%;
+  height: 176rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid rgba(30, 42, 56, 0.14);
+  background: #FCFBF8;
+  display: block;
+}
+
+.xsec-foot {
+  margin-top: 6rpx;
+}
+
+.xsec-note {
+  font-size: 19rpx;
+  color: #6A5B4B;
+}
+
+/* Warp-Stripe Sequence Builder (inside Yarn Drawer Tab 2) */
+.stripe-empty-note {
+  font-size: 21rpx;
+  color: #6B7280;
+  line-height: 1.45;
+  padding: 6rpx 0;
+}
+
+.stripe-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.stripe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: #FFFFFF;
+  border: 1.5rpx solid rgba(30, 42, 56, 0.16);
+}
+
+.stripe-chip-dot {
+  width: 24rpx;
+  height: 24rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(0, 0, 0, 0.24);
+}
+
+.stripe-chip-txt {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: #1E2A38;
+}
+
+.stripe-chip-del {
+  font-size: 24rpx;
+  color: #9CA3AF;
+  padding-left: 4rpx;
+  line-height: 1;
+}

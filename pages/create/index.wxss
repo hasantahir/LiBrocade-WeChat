@@ -642,6 +642,39 @@
   border-color: rgba(22, 28, 38, 0.22);
 }
 
+.doodle-tool-row {
+  margin-bottom: 14rpx;
+  flex-wrap: wrap;
+  row-gap: 10rpx;
+}
+
+.eraser-pill {
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  background: #FFFDF9;
+  color: #374151;
+  font-size: 21rpx;
+  font-weight: 700;
+  border: 2rpx solid rgba(22, 28, 38, 0.22);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.eraser-pill-active {
+  background: #B7473A;
+  color: #FFFDF9;
+  border-color: #8F3228;
+  box-shadow: 0 4rpx 10rpx rgba(183, 71, 58, 0.28);
+}
+
+.eraser-size-pill {
+  background: #FDECE9;
+  color: #9C2F24;
+  font-weight: 700;
+  margin-right: 0;
+}
+
 .doodle-canvas {
   width: 100%;
   height: 680rpx;
@@ -649,6 +682,11 @@
   border: 1.5rpx solid rgba(22, 28, 38, 0.12);
   background: #FFFDF9;
   display: block;
+}
+
+.doodle-canvas-erasing {
+  border: 3rpx dashed #B7473A;
+  box-shadow: 0 0 0 4rpx rgba(183, 71, 58, 0.12);
 }
 
 /* Reliable off-screen DOM Canvas 2D for aspect-preserving photo pixel decoding */

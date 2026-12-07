@@ -39,6 +39,8 @@ function makeDefaultDesign() {
     technique: 'brocade', // 'brocade' (哈/杞/赛) | 'ikat' (美孚) | 'embroidery' (白沙润)
     fiberProfile: 'handspun', // 'handspun' | 'kapok' | 'combed' | 'silk'
     yarnSlotOrder: [0, 1, 2, 3, 4], // O(1) yarn colour slot permutation (换纱序)
+    warpStripeSeq: [], // Stage 2 Warp-Stripe Sequence Builder: [{ colorIdx: 0..5, ends: 1..12 }]
+    warpStripeMode: 'selvedge', // 'selvedge' | 'full'
     gauge: makeDefaultGauge(),
     centreMode: 'figures',
     figure: 'deer',
@@ -157,6 +159,20 @@ App({
     if (VALID_FIBERS.indexOf(merged.fiberProfile) < 0) merged.fiberProfile = 'handspun';
     if (!Array.isArray(merged.yarnSlotOrder) || merged.yarnSlotOrder.length < 3) {
       merged.yarnSlotOrder = [0, 1, 2, 3, 4];
+    }
+    if (!Array.isArray(merged.warpStripeSeq)) {
+      merged.warpStripeSeq = [];
+    } else {
+      merged.warpStripeSeq = merged.warpStripeSeq
+        .filter((s) => s && Number.isFinite(Number(s.colorIdx)) && Number(s.ends) > 0)
+        .slice(0, 16)
+        .map((s) => ({
+          colorIdx: Math.max(0, Math.min(5, Math.round(Number(s.colorIdx)))),
+          ends: Math.max(1, Math.min(12, Math.round(Number(s.ends))))
+        }));
+    }
+    if (merged.warpStripeMode !== 'full' && merged.warpStripeMode !== 'selvedge') {
+      merged.warpStripeMode = 'selvedge';
     }
     merged.gauge = { ...makeDefaultGauge(), ...(merged.gauge || {}) };
     merged.skewTest = false;

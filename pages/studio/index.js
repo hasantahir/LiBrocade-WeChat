@@ -8,9 +8,11 @@ const {
   getFigure, getMotifCulture, BANDS, STORIES, BLESSINGS, SUBTITLE_PRESETS
 } = require('../../engine/motifs');
 const {
-  composeSingleMotif, weavePanel, scanLongFloats,
+  WARP_STRIPE_PRESETS,
+  composeSingleMotif, weavePanel, scanLongFloats, extractPatternRodPlan,
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
+const { buildRowCrossSection, renderCrossSection } = require('../../engine/cross-section');
 const {
   renderCloth, renderDraft, renderDraftCompare,
   renderWallpaper, renderPostcard, renderShareCard
@@ -117,11 +119,19 @@ Page({
     draftActiveRow: 0,
     draftTotalRows: 19,
     draftRowSummary: '',
+    draftPanelMode: '', // '' | 'rods' | 'cross'
+    rodPlanUnique: 0,
+    rodPlanReusePct: 0,
+    rodPlanList: [],
+    highlightRodId: 0,
+    crossSectionStartEnd: 0,
+    crossSectionRange: '#1–#20',
     floatThreshold: 0,
     floatMaxLen: 0,
     floatFlaggedCount: 0,
     activeSheet: '',
     sheetTitle: '',
+    yarnTab: 'palettes',
     craftTab: 'format',
     exportTab: 'visual',
     activeGroundHex: '#2C5A80',
@@ -131,6 +141,13 @@ Page({
     selectedSwapSlot: -1,
     yarnSlotsPermuted: false,
     dialectVariants: [],
+    warpStripePresets: WARP_STRIPE_PRESETS,
+    warpStripeItems: [],
+    stripePaletteSwatches: [],
+    stripePickColor: 2,
+    stripePickEnds: 2,
+    stripeEndOpts: [1, 2, 4, 6],
+    activeStripePresetId: 'default',
     stories: [],
     recentDesigns: [],
     centreModes: CENTRE_MODES,
@@ -203,6 +220,7 @@ Page({
   rafPending: false,
   lastWoven: null,
   lastDraftWoven: null,
+  lastDraftLayout: null,
   cellRects: [],
   mixIdx: 0,
   undoStack: [],
@@ -338,6 +356,7 @@ Page({
       ...d,
       figureSequence: Array.isArray(d.figureSequence) ? d.figureSequence.slice() : [],
       yarnSlotOrder: Array.isArray(d.yarnSlotOrder) ? d.yarnSlotOrder.slice() : [0, 1, 2, 3, 4],
+      warpStripeSeq: Array.isArray(d.warpStripeSeq) ? d.warpStripeSeq.map((s) => ({ ...s })) : [],
       gauge: d.gauge ? { ...d.gauge } : undefined
     };
     this.undoStack.push(snap);
@@ -511,11 +530,27 @@ Page({
 
       const rawSwatches = getPaletteBrushHexes(pal).slice(1);
       const slotOrder = Array.isArray(d.yarnSlotOrder) ? d.yarnSlotOrder : [0, 1, 2, 3, 4];
-      patch.activeYarnSwatches = applyYarnSlotOrder(rawSwatches, slotOrder);
+      const orderedSwatches = applyYarnSlotOrder(rawSwatches, slotOrder);
+      patch.activeYarnSwatches = orderedSwatches;
       patch.yarnSlotsPermuted = slotOrder.some((v, idx) => v !== idx);
 
+      // Stage 2 Warp-Stripe Builder state
+      const stripeSwatches = [pal.ground].concat(orderedSwatches);
+      const curSeq = Array.isArray(d.warpStripeSeq) ? d.warpStripeSeq : [];
+      patch.stripePaletteSwatches = stripeSwatches;
+      patch.warpStripeItems = curSeq.map((item) => ({
+        colorIdx: item.colorIdx,
+        ends: item.ends,
+        hex: stripeSwatches[item.colorIdx] || pal.ground
+      }));
+      const matchedPreset = WARP_STRIPE_PRESETS.find((pr) =>
+        pr.mode === (d.warpStripeMode || 'selvedge') &&
+        JSON.stringify(pr.seq) === JSON.stringify(curSeq)
+      );
+      patch.activeStripePresetId = matchedPreset ? matchedPreset.id : '';
+
       if (sheet === 'yarn' || forceSheetData === 'yarn') {
-        const dialectKey = `${d.format}|${d.centreMode}|${(d.figureSequence || []).join(',')}|${d.band}|${d.lattice}|${d.seed}|${d.threadSize}|${cm ? cm.w + 'x' + cm.h : 0}`;
+        const dialectKey = `${d.format}|${d.centreMode}|${(d.figureSequence || []).join(',')}|${d.band}|${d.lattice}|${d.seed}|${d.threadSize}|${d.warpStripeMode}|${JSON.stringify(curSeq)}|${cm ? cm.w + 'x' + cm.h : 0}`;
         if (dialectKey !== this._lastDialectKey) {
           this._lastDialectKey = dialectKey;
           const woven = this.lastWoven || app.buildCurrentWoven();
@@ -580,7 +615,8 @@ Page({
         if (viewMode === 'draft') {
           const d = app.globalData.design;
           const activeFig = (d.figureSequence && d.figureSequence[activeSlot >= 0 ? activeSlot : 0]) || d.figure || 'coconut';
-          const useSingleMotif = d.centreMode === 'figures' || draftMode === 'compare';
+          const hasCustomStripes = Array.isArray(d.warpStripeSeq) && d.warpStripeSeq.length > 0;
+          const useSingleMotif = (d.centreMode === 'figures' && !(hasCustomStripes && this.data.draftPanelMode)) || draftMode === 'compare';
 
           if (draftMode === 'compare') {
             const motif = (activeFig === 'custom' && app.globalData.customMotif)
@@ -628,20 +664,27 @@ Page({
           }
 
           const totalRows = wovenDraft.panel.nr;
-          const activeRow = draftStepMode ? Math.max(0, Math.min(totalRows - 1, this.data.draftActiveRow)) : -1;
+          const draftPanelMode = this.data.draftPanelMode || '';
+          const safeActiveRow = Math.max(0, Math.min(totalRows - 1, this.data.draftActiveRow));
+          const activeRow = (draftStepMode || draftPanelMode === 'cross') ? safeActiveRow : -1;
           const floatThreshold = this.data.floatThreshold || 0;
           const floatReport = scanLongFloats(wovenDraft, floatThreshold > 0 ? floatThreshold : 5);
-          renderDraft(ctx, wovenDraft, w, h, {
+          const highlightRodId = draftPanelMode === 'rods' ? (this.data.highlightRodId || 0) : 0;
+          const draftLayout = renderDraft(ctx, wovenDraft, w, h, {
             draftMode,
             guides: 8,
-            highlightPinzi: draftMode === 'pinzi' && !draftStepMode && useSingleMotif,
+            highlightPinzi: draftMode === 'pinzi' && !draftStepMode && !draftPanelMode && useSingleMotif,
             activeRow,
             floatThreshold,
-            floatReport: floatThreshold > 0 ? floatReport : null
+            floatReport: floatThreshold > 0 ? floatReport : null,
+            showPegPlan: draftPanelMode === 'rods',
+            highlightRodId,
+            bottomInset: draftPanelMode === 'cross' ? 196 : (draftPanelMode === 'rods' ? 132 : 0)
           });
           this.lastDraftWoven = wovenDraft;
+          this.lastDraftLayout = draftLayout;
           const sc = classifyScreening(wovenDraft.screening, d.technique, zh);
-          this.setData({
+          const draftPatch = {
             canvasReady: true,
             screening: wovenDraft.screening,
             screeningLevel: sc.level,
@@ -649,8 +692,17 @@ Page({
             floatMaxLen: floatReport.maxFloat,
             floatFlaggedCount: floatThreshold > 0 ? floatReport.flaggedCount : 0,
             draftTotalRows: totalRows,
-            draftActiveRow: activeRow >= 0 ? activeRow : Math.min(this.data.draftActiveRow, totalRows - 1),
+            draftActiveRow: safeActiveRow,
             draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenDraft, activeRow, zh) : ''
+          };
+          if (draftPanelMode === 'rods') {
+            const rodPlan = extractPatternRodPlan(wovenDraft);
+            draftPatch.rodPlanUnique = rodPlan.uniqueRods;
+            draftPatch.rodPlanReusePct = rodPlan.reusePct;
+            draftPatch.rodPlanList = rodPlan.rods.slice(0, 60);
+          }
+          this.setData(draftPatch, () => {
+            if (draftPanelMode === 'cross') this.drawCrossSectionStrip();
           });
           return;
         }
@@ -908,6 +960,24 @@ Page({
       return;
     }
 
+    // Direct Tap-on-Row inside Loom Mode (织稿) to inspect that weft pick's Cross-Section Strip
+    if (this.data.viewMode === 'draft' && this.data.draftMode !== 'compare' && this.lastDraftLayout && this.lastDraftWoven) {
+      const L = this.lastDraftLayout;
+      if (tx >= L.ox && tx <= L.ox + L.chartW && ty >= L.oy && ty <= L.oy + L.chartH) {
+        const pickedRow = Math.max(0, Math.min(L.nr - 1, Math.floor((L.oy + L.chartH - ty) / L.cellH)));
+        const pickedCol = Math.max(0, Math.min(L.nc - 1, Math.floor((tx - L.ox) / L.cellW)));
+        const b = this.lastDraftWoven.stitch || 2;
+        const startEnd = Math.max(0, pickedCol * b - 10);
+        app.haptic();
+        this.setData({
+          draftActiveRow: pickedRow,
+          crossSectionStartEnd: startEnd,
+          draftPanelMode: this.data.draftPanelMode || 'cross'
+        }, () => this.redraw(1));
+        return;
+      }
+    }
+
     const now = Date.now();
     if (now - this.lastTapTime < 280) {
       app.haptic();
@@ -1012,6 +1082,59 @@ Page({
       app.globalData.design.gauge.maxFloatWarn = next;
     }
     this.setData({ floatThreshold: next }, () => this.redraw(1));
+  },
+
+  onToggleDraftPanel(e) {
+    app.haptic();
+    const panel = e.currentTarget.dataset.panel;
+    const next = this.data.draftPanelMode === panel ? '' : panel;
+    const patch = { draftPanelMode: next };
+    if (next !== 'rods') patch.highlightRodId = 0;
+    this.setData(patch, () => this.redraw(1));
+  },
+
+  onSelectHighlightRod(e) {
+    app.haptic();
+    const rid = Number(e.currentTarget.dataset.rod) || 0;
+    const next = this.data.highlightRodId === rid ? 0 : rid;
+    this.setData({ highlightRodId: next }, () => this.redraw(1));
+  },
+
+  onClearHighlightRod() {
+    app.haptic();
+    this.setData({ highlightRodId: 0 }, () => this.redraw(1));
+  },
+
+  onShiftCrossSection(e) {
+    app.haptic();
+    const delta = Number(e.currentTarget.dataset.shift) || 0;
+    const woven = this.lastDraftWoven;
+    const totalEnds = woven && woven.panel ? woven.panel.nc * (woven.stitch || 2) : 40;
+    const maxStart = Math.max(0, totalEnds - 20);
+    const nextStart = Math.max(0, Math.min(maxStart, (this.data.crossSectionStartEnd || 0) + delta));
+    this.setData({ crossSectionStartEnd: nextStart }, () => this.drawCrossSectionStrip());
+  },
+
+  drawCrossSectionStrip() {
+    if (this.data.viewMode !== 'draft' || this.data.draftPanelMode !== 'cross') return;
+    const woven = this.lastDraftWoven;
+    if (!woven) return;
+    const section = buildRowCrossSection(woven, this.data.draftActiveRow || 0, this.data.crossSectionStartEnd || 0, 20);
+    const rangeTxt = `#${section.startEnd + 1}–#${section.startEnd + section.windowEnds}`;
+    if (rangeTxt !== this.data.crossSectionRange || section.startEnd !== this.data.crossSectionStartEnd) {
+      this.setData({ crossSectionRange: rangeTxt, crossSectionStartEnd: section.startEnd });
+    }
+    const q = wx.createSelectorQuery().in(this);
+    q.select('#crossSectionCanvas').fields({ node: true, size: true }).exec((res) => {
+      if (!res || !res[0] || !res[0].node || res[0].width <= 0 || res[0].height <= 0) return;
+      const canvas = res[0].node;
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.min(2, this.canvasDpr || 2);
+      canvas.width = Math.round(res[0].width * dpr);
+      canvas.height = Math.round(res[0].height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderCrossSection(ctx, section, res[0].width, res[0].height, { zh: this.data.zh });
+    });
   },
 
   ensureFullClothCache(w, h, dpr, woven, rotate90) {
@@ -1479,6 +1602,119 @@ Page({
     app.globalData.design.yarnSlotOrder = [0, 1, 2, 3, 4];
     this.gestureSnapshot = null;
     this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  // -------------------- STAGE 2: WARP-STRIPE SEQUENCE BUILDER --------------------
+
+  onSwitchYarnTab(e) {
+    app.haptic();
+    this.setData({ yarnTab: e.currentTarget.dataset.tab || 'palettes' }, () => this.syncState('yarn'));
+  },
+
+  onSetWarpStripeMode(e) {
+    app.haptic();
+    const mode = e.currentTarget.dataset.mode === 'full' ? 'full' : 'selvedge';
+    this.pushUndoSnapshot();
+    app.globalData.design.warpStripeMode = mode;
+    // If user switches to Full-Width Stripes while empty, apply the authentic Li Skirt preset immediately
+    if (mode === 'full' && (!Array.isArray(app.globalData.design.warpStripeSeq) || app.globalData.design.warpStripeSeq.length === 0)) {
+      const skirt = WARP_STRIPE_PRESETS.find((p) => p.id === 'li_skirt');
+      if (skirt) app.globalData.design.warpStripeSeq = skirt.seq.map((s) => ({ ...s }));
+    }
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onApplyWarpStripePreset(e) {
+    app.haptic();
+    const pid = e.currentTarget.dataset.preset;
+    const preset = WARP_STRIPE_PRESETS.find((p) => p.id === pid);
+    if (!preset) return;
+    this.pushUndoSnapshot();
+    app.globalData.design.warpStripeMode = preset.mode;
+    app.globalData.design.warpStripeSeq = preset.seq.map((s) => ({ ...s }));
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onPickStripeColor(e) {
+    app.haptic();
+    const cidx = Math.max(0, Math.min(5, Number(e.currentTarget.dataset.cidx) || 0));
+    this.setData({ stripePickColor: cidx });
+  },
+
+  onPickStripeEnds(e) {
+    app.haptic();
+    const ends = Math.max(1, Math.min(12, Number(e.currentTarget.dataset.ends) || 2));
+    this.setData({ stripePickEnds: ends });
+  },
+
+  onAddWarpStripe() {
+    app.haptic();
+    this.pushUndoSnapshot();
+    const seq = Array.isArray(app.globalData.design.warpStripeSeq)
+      ? app.globalData.design.warpStripeSeq.map((s) => ({ ...s }))
+      : [];
+    if (seq.length >= 16) {
+      wx.showToast({ title: this.data.zh ? '最多添加 16 段色条' : 'Max 16 stripe segments', icon: 'none' });
+      return;
+    }
+    seq.push({ colorIdx: this.data.stripePickColor || 0, ends: this.data.stripePickEnds || 2 });
+    app.globalData.design.warpStripeSeq = seq;
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onStepWarpStripeEnds(e) {
+    app.haptic();
+    const idx = Number(e.currentTarget.dataset.idx);
+    const seq = Array.isArray(app.globalData.design.warpStripeSeq)
+      ? app.globalData.design.warpStripeSeq.map((s) => ({ ...s }))
+      : [];
+    if (idx < 0 || idx >= seq.length) return;
+    this.pushUndoSnapshot();
+    const cycle = [1, 2, 4, 6];
+    const cur = seq[idx].ends || 1;
+    const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+    seq[idx].ends = next;
+    app.globalData.design.warpStripeSeq = seq;
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onRemoveWarpStripe(e) {
+    app.haptic();
+    const idx = Number(e.currentTarget.dataset.idx);
+    const seq = Array.isArray(app.globalData.design.warpStripeSeq)
+      ? app.globalData.design.warpStripeSeq.map((s) => ({ ...s }))
+      : [];
+    if (idx < 0 || idx >= seq.length) return;
+    this.pushUndoSnapshot();
+    seq.splice(idx, 1);
+    app.globalData.design.warpStripeSeq = seq;
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onClearWarpStripes() {
+    app.haptic();
+    this.pushUndoSnapshot();
+    app.globalData.design.warpStripeSeq = [];
+    app.globalData.design.warpStripeMode = 'selvedge';
+    this.gestureSnapshot = null;
     this.syncState('yarn');
     this.redraw(1);
     this.queuePersist(true);

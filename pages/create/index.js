@@ -85,6 +85,8 @@ Page({
     doodleMirror: true,
     doodleMirrorTB: false,
     doodleBrush: 1,
+    lastPaintBrush: 1,
+    eraserSize: 1, // 1 = single brick, 3 = 3x3 area eraser
     doodleZoom: 1, // 1 | 2 | 4 | 8
     doodlePanMode: false,
     savingChart: false,
@@ -998,7 +1000,30 @@ Page({
 
   onPickBrush(e) {
     app.haptic();
-    this.setData({ doodleBrush: Number(e.currentTarget.dataset.brush), doodlePanMode: false }, () => this.scheduleDoodleSave());
+    const b = Number(e.currentTarget.dataset.brush);
+    const patch = { doodleBrush: b, doodlePanMode: false };
+    if (b > 0) patch.lastPaintBrush = b;
+    this.setData(patch, () => this.scheduleDoodleSave());
+  },
+
+  onToggleEraser() {
+    app.haptic();
+    if (this.data.doodleBrush === 0) {
+      const restore = this.data.lastPaintBrush > 0 ? this.data.lastPaintBrush : 1;
+      this.setData({ doodleBrush: restore, doodlePanMode: false }, () => this.scheduleDoodleSave());
+    } else {
+      this.setData({
+        lastPaintBrush: this.data.doodleBrush > 0 ? this.data.doodleBrush : 1,
+        doodleBrush: 0,
+        doodlePanMode: false
+      }, () => this.scheduleDoodleSave());
+    }
+  },
+
+  onCycleEraserSize() {
+    app.haptic();
+    const next = this.data.eraserSize === 3 ? 1 : 3;
+    this.setData({ eraserSize: next });
   },
 
   onClearDoodle() {
@@ -1091,20 +1116,33 @@ Page({
     if (c < 0 || c >= maxC) return;
 
     const brush = this.data.doodleBrush;
-    const targets = [[r, c]];
-    if (this.data.doodleMirror) {
-      targets.push([r, maxC - 1 - c]);
-    }
-    if (this.data.doodleMirrorTB) {
-      // Keep matching Pinzi row parity when mirroring top-to-bottom on even-sized grids
-      const mirrorMaxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
-      const mr = mirrorMaxR - r;
-      if (mr >= 0 && mr < N) {
-        const mMaxC = (pinzi && (mr & 1) === 1) ? (N - 1) : N;
-        if (c >= 0 && c < mMaxC) targets.push([mr, c]);
-        if (this.data.doodleMirror && (mMaxC - 1 - c) >= 0 && (mMaxC - 1 - c) < mMaxC) {
-          targets.push([mr, mMaxC - 1 - c]);
+    const radius = (brush === 0 && this.data.eraserSize === 3) ? 1 : 0;
+    const stampCell = (cr, cc) => {
+      if (cr < 0 || cr >= N) return;
+      const cMax = (pinzi && (cr & 1) === 1) ? (N - 1) : N;
+      if (cc < 0 || cc >= cMax) return;
+      targets.push([cr, cc]);
+      if (this.data.doodleMirror) {
+        targets.push([cr, cMax - 1 - cc]);
+      }
+      if (this.data.doodleMirrorTB) {
+        // Keep matching Pinzi row parity when mirroring top-to-bottom on even-sized grids
+        const mirrorMaxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
+        const mr = mirrorMaxR - cr;
+        if (mr >= 0 && mr < N) {
+          const mMaxC = (pinzi && (mr & 1) === 1) ? (N - 1) : N;
+          if (cc >= 0 && cc < mMaxC) targets.push([mr, cc]);
+          if (this.data.doodleMirror && (mMaxC - 1 - cc) >= 0 && (mMaxC - 1 - cc) < mMaxC) {
+            targets.push([mr, mMaxC - 1 - cc]);
+          }
         }
+      }
+    };
+
+    const targets = [];
+    for (let dr = -radius; dr <= radius; dr++) {
+      for (let dc = -radius; dc <= radius; dc++) {
+        stampCell(r + dr, c + dc);
       }
     }
 

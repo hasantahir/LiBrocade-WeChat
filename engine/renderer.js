@@ -1200,19 +1200,32 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const guides = opts.guides || 8;
   const highlightPinzi = opts.highlightPinzi !== false && draftMode === 'pinzi';
   const showRods = opts.showRods !== false;
+  const showPegPlan = !!opts.showPegPlan;
+  const highlightRodId = Number(opts.highlightRodId) || 0;
 
   const { panel, faceties, backties, rodOfRow } = woven;
-  const { nc, nr, grid, colours, isGround } = panel;
+  const { nc, nr, grid, colours, isGround, warpCol } = panel;
   const isStaggered = draftMode !== 'square';
 
   ctx.save();
   ctx.fillStyle = '#FCFBF8';
   ctx.fillRect(0, 0, width, height);
 
-  const rightMargin = showRods ? 26 : 10;
+  // Determine unique bamboo rod count for the right lifting-plan matrix when showPegPlan is on
+  let maxRod = 0;
+  if (showPegPlan && rodOfRow) {
+    for (let r = 0; r < nr; r++) if (rodOfRow[r] > maxRod) maxRod = rodOfRow[r];
+  }
+  const pegCols = showPegPlan ? Math.max(4, Math.min(20, maxRod || 4)) : 0;
+  const pegStripW = showPegPlan ? Math.min(92, Math.max(44, pegCols * 5 + 10)) : 0;
+  const warpStripH = showPegPlan ? 16 : 0;
+
+  const rightMargin = showPegPlan ? (pegStripW + 18) : (showRods ? 26 : 10);
   const pad = 12;
+  const topPad = pad + (showPegPlan ? warpStripH + 8 : 0);
+  const botPad = pad + (opts.bottomInset ? Number(opts.bottomInset) : 0);
   const availW = Math.max(10, width - pad - rightMargin);
-  const availH = Math.max(10, height - pad * 2);
+  const availH = Math.max(10, height - topPad - botPad);
 
   const yFactor = isStaggered ? 0.66 : 1.0;
   const cellW = Math.min(availW / nc, availH / (nr * yFactor));
@@ -1220,7 +1233,20 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const chartW = nc * cellW;
   const chartH = nr * cellH;
   const ox = pad + (availW - chartW) / 2;
-  const oy = pad + (availH - chartH) / 2;
+  const oy = topPad + (availH - chartH) / 2;
+
+  // Zone A (Top): Warp-End Colour & Selvedge Stripe Strip (经纱排列)
+  if (showPegPlan && warpCol && warpCol.length === nc) {
+    const wy = oy - warpStripH - 5;
+    for (let c = 0; c < nc; c++) {
+      const ci = warpCol[c] || 1;
+      ctx.fillStyle = rgbCss(colours[ci] || colours[1]);
+      ctx.fillRect(ox + c * cellW, wy, cellW + 0.3, warpStripH);
+    }
+    ctx.strokeStyle = '#1B263B';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(ox, wy, chartW, warpStripH);
+  }
 
   ctx.save();
   ctx.translate(ox, oy + chartH);
@@ -1344,6 +1370,21 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
 
+  // Highlight all weft rows lifted by the selected Bamboo Pick-Up Rod (挑花杆联动高亮)
+  if (highlightRodId > 0 && rodOfRow) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(183, 71, 58, 0.20)';
+    ctx.strokeStyle = '#B7473A';
+    ctx.lineWidth = 1.4;
+    for (let r = 0; r < nr; r++) {
+      if (rodOfRow[r] === highlightRodId) {
+        ctx.fillRect(0, r * cellH, chartW, cellH);
+        ctx.strokeRect(0, r * cellH, chartW, cellH);
+      }
+    }
+    ctx.restore();
+  }
+
   // Row-by-Row Weaver's Companion highlight (dims non-active rows so active weft pick stands out)
   const activeRow = opts.activeRow !== undefined ? Number(opts.activeRow) : -1;
   if (activeRow >= 0 && activeRow < nr) {
@@ -1372,7 +1413,59 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     ctx.fill();
   }
 
-  if (showRods && cellH >= 6) {
+  // Zone C (Right): Visual Bamboo Pick-Up Rod Lifting Matrix (挑花杆提综矩阵 / Peg Plan)
+  if (showPegPlan && pegCols > 0) {
+    const px0 = ox + chartW + 6;
+    const pCellW = pegStripW / pegCols;
+    ctx.save();
+    ctx.fillStyle = '#F7F3EA';
+    ctx.fillRect(px0, oy, pegStripW, chartH);
+
+    // Subtle vertical rod column rails
+    ctx.strokeStyle = 'rgba(27, 38, 59, 0.16)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    for (let k = 1; k < pegCols; k++) {
+      const lx = px0 + k * pCellW;
+      ctx.moveTo(lx, oy);
+      ctx.lineTo(lx, oy + chartH);
+    }
+    ctx.stroke();
+
+    // Active rod column highlight band
+    if (highlightRodId > 0) {
+      const hCol = (highlightRodId - 1) % pegCols;
+      ctx.fillStyle = 'rgba(183, 71, 58, 0.18)';
+      ctx.fillRect(px0 + hCol * pCellW, oy, pCellW, chartH);
+    }
+
+    // Plot bamboo rod lift dots for each weft pick
+    const dotR = Math.max(1.2, Math.min(2.8, Math.min(pCellW, cellH) * 0.36));
+    for (let r = 0; r < nr; r++) {
+      const rid = rodOfRow[r] || 0;
+      if (rid <= 0) continue;
+      const colIdx = (rid - 1) % pegCols;
+      const dx = px0 + (colIdx + 0.5) * pCellW;
+      const dy = oy + chartH - (r + 0.5) * cellH;
+      const isHi = (activeRow >= 0 && r === activeRow) || (highlightRodId > 0 && rid === highlightRodId);
+      ctx.fillStyle = isHi ? '#B7473A' : '#243447';
+      ctx.beginPath();
+      ctx.arc(dx, dy, isHi ? dotR * 1.25 : dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = '#1B263B';
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(px0, oy, pegStripW, chartH);
+
+    // Top mini label above peg matrix
+    ctx.fillStyle = '#556070';
+    ctx.font = '600 8px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`#${maxRod}`, px0 + pegStripW / 2, oy - 3);
+    ctx.restore();
+  } else if (showRods && cellH >= 6) {
     ctx.font = `${Math.max(8, Math.min(11, Math.floor(cellH * 0.85)))}px sans-serif`;
     ctx.textBaseline = 'middle';
     for (let r = 0; r < nr; r++) {
@@ -1384,6 +1477,7 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
   ctx.restore();
+  return { ox, oy, chartW, chartH, cellW, cellH, nr, nc };
 }
 
 /**
