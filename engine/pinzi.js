@@ -10,7 +10,7 @@
 //   * Weavability screening + WIF 1.1 export + LaTeX snippet generator
 
 const {
-  PALETTES, mod, hash, makeRng, hexToRgb, rgbToHex, mixScalar, scaleRgb, selectFigureThreads, getPaletteBrushHexes
+  PALETTES, mod, hash, makeRng, hexToRgb, rgbToHex, mixScalar, scaleRgb, selectFigureThreads, getPaletteBrushHexes, applyYarnSlotOrder
 } = require('./palettes');
 const { getFigure } = require('./motifs');
 const { ATTRIBUTION_EN, SEAL_NAME, SEAL_ASPECT, sealSvg } = require('./seal');
@@ -646,31 +646,41 @@ function composePanel(state, customMotif) {
 
   const groundRgb = hexToRgb(pal.ground);
   const paneRgb = hexToRgb(pal.paneGround || pal.ground);
-  const threadRgbs = pal.threads.map(hexToRgb);
+  const orderedThreads = applyYarnSlotOrder(pal.threads, state.yarnSlotOrder);
+  const threadRgbs = orderedThreads.map(hexToRgb);
   const figThreads = selectFigureThreads(paneRgb, threadRgbs);
 
   // Colour table (1-based): 1 = ground, 2 = paneGround, 3.. = threads, plus selvedge & cord colours
   const colours = [[0, 0, 0], groundRgb, paneRgb];
   const isGround = new Uint8Array(64);
+  const colourSlotMap = new Int8Array(64).fill(-1);
   isGround[1] = 1;
   isGround[2] = 1;
+  colourSlotMap[0] = 0;
+  colourSlotMap[1] = 0;
+  colourSlotMap[2] = 1;
 
-  const pushCol = (rgb) => {
+  const pushCol = (rgb, role = -1) => {
     colours.push(rgb);
-    return colours.length - 1;
+    const idx = colours.length - 1;
+    if (idx < colourSlotMap.length) colourSlotMap[idx] = role;
+    return idx;
   };
 
-  const bandSlots = threadRgbs.map(pushCol);
-  const figSlots = figThreads.map(pushCol);
+  const bandSlots = threadRgbs.map((rgb, i) => pushCol(rgb, 2 + (i % 5)));
+  const figSlots = figThreads.map((rgb, i) => pushCol(rgb, 2 + (i % 5)));
   // 5-colour custom doodle/chart slot table matching the 5-colour Draw Palette 1-to-1
-  const customBrushHexes = getPaletteBrushHexes(pal).slice(1);
-  const customSlots = customBrushHexes.map((hx) => pushCol(hexToRgb(hx)));
+  const customBrushHexes = applyYarnSlotOrder(getPaletteBrushHexes(pal).slice(1), state.yarnSlotOrder);
+  const customSlots = customBrushHexes.map((hx, i) => pushCol(hexToRgb(hx), 2 + (i % 5)));
 
   // Authentic multi-stripe selvedge colour slots
   const selHexes = Array.isArray(pal.selvedge) && pal.selvedge.length >= 3
     ? pal.selvedge
-    : [pal.ground, pal.threads[1] || pal.threads[0], pal.threads[0], pal.ground];
-  const selSlots = selHexes.map((hx) => pushCol(hexToRgb(hx)));
+    : [pal.ground, orderedThreads[1] || orderedThreads[0], orderedThreads[0], pal.ground];
+  const selSlots = selHexes.map((hx, i) => {
+    const isGrd = hx.toUpperCase() === pal.ground.toUpperCase();
+    return pushCol(hexToRgb(hx), isGrd ? 0 : (2 + (i % 5)));
+  });
 
   // Twined heading cord pair (e.g. red & ivory, Photo 15 & 17)
   const cordHexes = Array.isArray(pal.cord) && pal.cord.length >= 2
@@ -1334,8 +1344,10 @@ function composePanel(state, customMotif) {
   );
 
   return {
-    nc, nr, grid, gground, warpDyed, warpCol, rowEdgeCol, colours, isGround,
+    nc, nr, grid, gground, warpDyed, warpCol, rowEdgeCol, colours, isGround, colourSlotMap,
     lattice, technique, figureCells, paletteId: pal.id, paneLo: rLo, paneHi: rHi, seed,
+    fiberProfile: state.fiberProfile || 'handspun',
+    yarnSlotOrder: Array.isArray(state.yarnSlotOrder) ? state.yarnSlotOrder.slice() : [0, 1, 2, 3, 4],
     headingRows,
     fringeDir: resolvedFringeDir,
     twinedCord: {
@@ -1358,7 +1370,7 @@ function composeSingleMotif(motif, paletteId, opts = {}) {
   const lattice = opts.lattice || 'pinzi';
   const brushHexes = getPaletteBrushHexes(pal);
   const paneRgb = hexToRgb(brushHexes[0]);
-  const figThreads = brushHexes.slice(1).map(hexToRgb);
+  const figThreads = applyYarnSlotOrder(brushHexes.slice(1), opts.yarnSlotOrder).map(hexToRgb);
 
   const colours = [[0, 0, 0], paneRgb];
   const isGround = new Uint8Array(figThreads.length + 3);
@@ -1593,8 +1605,63 @@ function weavePanel(panel, userOpts = {}) {
     warpAspect,
     maxFloat,
     tiePattern,
+    fiberProfile: userOpts.fiberProfile || panel.fiberProfile || 'handspun',
     threadSize: userOpts.threadSize || 0.08,
     fringeDir: userOpts.fringeDir || panel.fringeDir || 'vertical'
+  };
+}
+
+/**
+ * Diagnostic Float Checker (read-only linear scan — never mutates stitch contours).
+ * Scans every contiguous pattern weft run (and unbound float sub-segments) in `woven.runs`
+ * and reports spans exceeding `threshold` stitches (e.g., 3 / 5 / 7) for Loom Draft overlay.
+ */
+function scanLongFloats(woven, threshold = 5) {
+  const th = Math.max(1, Math.round(Number(threshold) || 5));
+  const runs = (woven && Array.isArray(woven.runs)) ? woven.runs : [];
+  let maxRawSpan = 0;
+  let maxUnboundFloat = 0;
+  const flaggedRuns = [];
+
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i];
+    const rawLen = run.b - run.a + 1;
+    if (rawLen > maxRawSpan) maxRawSpan = rawLen;
+
+    // Also compute longest unbound sub-segment between tie-downs
+    let prev = run.a - 1;
+    const ties = run.ties || [];
+    let runMaxSeg = 0;
+    for (let k = 0; k < ties.length; k++) {
+      const segLen = ties[k] - prev - 1;
+      if (segLen > runMaxSeg) runMaxSeg = segLen;
+      prev = ties[k];
+    }
+    const tailLen = run.b - prev;
+    if (tailLen > runMaxSeg) runMaxSeg = tailLen;
+    if (runMaxSeg > maxUnboundFloat) maxUnboundFloat = runMaxSeg;
+
+    // In Loom Draft diagnostic mode, highlight contiguous raw pattern runs exceeding threshold
+    // so artisans can see where supplementary weft floats span > 3 / 5 / 7 stitches and require tie-downs.
+    if (rawLen > th) {
+      flaggedRuns.push({
+        r: run.r,
+        a: run.a,
+        b: run.b,
+        len: rawLen,
+        unboundLen: runMaxSeg,
+        ci: run.ci,
+        severe: rawLen >= th + 3
+      });
+    }
+  }
+
+  return {
+    threshold: th,
+    maxFloat: maxRawSpan,
+    maxUnboundFloat,
+    flaggedCount: flaggedRuns.length,
+    flaggedRuns
   };
 }
 
@@ -2045,6 +2112,7 @@ module.exports = {
   composePanel,
   composeSingleMotif,
   weavePanel,
+  scanLongFloats,
   generateWif,
   generateSvg,
   generateChart,

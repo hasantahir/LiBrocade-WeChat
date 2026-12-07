@@ -97,8 +97,16 @@
     </view>
   </view>
 
-  <!-- Draft Mode Switcher + Row-by-Row Weaver's Companion Bar -->
+  <!-- Draft Mode Switcher + Diagnostic Float Checker + Row-by-Row Weaver's Companion Bar -->
   <view wx:if="{{viewMode === 'draft' && !activeSheet}}" class="draft-controls-wrap">
+    <!-- Read-Only Diagnostic Float Checker Pill (Loom Mode ONLY) -->
+    <view wx:if="{{draftMode !== 'compare'}}" class="glass float-diag-pill {{floatThreshold > 0 && floatFlaggedCount > 0 ? 'float-diag-warn' : ''}}" catchtap="onCycleFloatThreshold" hover-class="pill-press">
+      <text class="float-diag-dot {{floatThreshold > 0 ? (floatFlaggedCount > 0 ? 'dot-warn' : 'dot-ok') : ''}}"></text>
+      <text>{{zh ? '最长浮线 ' + floatMaxLen + ' 针' : 'Max Float ' + floatMaxLen + ' st'}}</text>
+      <text class="float-diag-sep">·</text>
+      <text class="float-diag-mode">{{floatThreshold > 0 ? (zh ? '警戒 >' + floatThreshold + ' (' + floatFlaggedCount + ')' : '>' + floatThreshold + ' (' + floatFlaggedCount + ')') : (zh ? '点此检测浮线' : 'Float Check: Off')}}</text>
+    </view>
+
     <!-- Row-by-Row Stepper (Weaver's Companion Mode) -->
     <view wx:if="{{draftStepMode}}" class="glass row-stepper-bar">
       <view class="stepper-arrow" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">◀</view>
@@ -339,8 +347,74 @@
         </view>
       </view>
 
-      <!-- 3. YARN PALETTE SHEET -->
+      <!-- 3. YARN PALETTE, FIBER & DIALECT COLORWAY SHEET -->
       <scroll-view wx:if="{{activeSheet === 'yarn'}}" scroll-y class="sheet-body">
+        <!-- Pre-Baked Yarn Fiber Profile Strip -->
+        <view class="sub-label">{{zh ? '纱线质感（实时织面）' : 'Yarn Fiber Material'}}</view>
+        <view class="fiber-strip">
+          <view
+            class="fiber-pill {{(design.fiberProfile || 'handspun') === item.id ? 'fiber-pill-active' : ''}}"
+            wx:for="{{fiberProfiles}}"
+            wx:key="id"
+            data-fiber="{{item.id}}"
+            catchtap="onSelectFiber"
+            hover-class="pill-press"
+          >
+            <text>{{zh ? item.nameZh : item.nameEn}}</text>
+          </view>
+        </view>
+
+        <!-- O(1) Yarn Slot Swapper (Swap/Rotate Pattern Yarn Channels Without Redrawing) -->
+        <view class="slot-swap-card">
+          <view class="row-between" style="margin-bottom: 10rpx;">
+            <text class="mini-label" style="margin-bottom: 0;">{{zh ? '花纬配色序（点两色互换）' : 'Yarn Channels (Tap 2 to Swap)'}}</text>
+            <view class="row" style="gap: 10rpx;">
+              <view wx:if="{{yarnSlotsPermuted}}" class="swap-mini-btn" catchtap="onResetYarnSlots" hover-class="pill-press">
+                ↺ {{zh ? '还原' : 'Reset'}}
+              </view>
+              <view class="swap-mini-btn swap-mini-primary" catchtap="onRotateYarnSlots" hover-class="pill-press">
+                🔄 {{zh ? '换纱序' : 'Swap'}}
+              </view>
+            </view>
+          </view>
+          <view class="swatch-slot-row">
+            <view
+              class="swatch-slot-item {{selectedSwapSlot === idx ? 'swatch-slot-picked' : ''}}"
+              wx:for="{{activeYarnSwatches}}"
+              wx:for-index="idx"
+              wx:key="idx"
+              data-slot="{{idx}}"
+              catchtap="onTapYarnSlot"
+              hover-class="pill-press"
+            >
+              <view class="swatch-slot-dot" style="background: {{item}};"></view>
+              <text class="swatch-slot-num">{{idx + 1}}</text>
+            </view>
+          </view>
+        </view>
+
+        <!-- 5 Hainan Li Dialect Colorway Variants (Live Re-Tinted Active Pattern Previews) -->
+        <view wx:if="{{dialectVariants.length > 0}}" style="margin-bottom: 18rpx;">
+          <view class="sub-label">{{zh ? '黎族五大方言配色对照（当前纹样）' : '5 Hainan Li Dialect Colorways (Live Pattern)'}}</view>
+          <scroll-view scroll-x class="dialect-scroll">
+            <view class="dialect-row">
+              <view
+                class="dialect-card {{design.palette === item.paletteId ? 'dialect-card-active' : ''}}"
+                wx:for="{{dialectVariants}}"
+                wx:key="id"
+                data-id="{{item.paletteId}}"
+                catchtap="onSelectPalette"
+                hover-class="pill-press"
+              >
+                <image wx:if="{{item.thumb}}" class="dialect-thumb" src="{{item.thumb}}" mode="aspectFill" />
+                <text class="dialect-name">{{zh ? item.dialectZh : item.dialectEn}}</text>
+                <text class="dialect-sub">{{zh ? item.nameZh : item.nameEn}}</text>
+              </view>
+            </view>
+          </scroll-view>
+        </view>
+
+        <view class="sub-label">{{zh ? '全部传世色盘' : 'Heritage Dye Palettes'}}</view>
         <view class="yarn-grid">
           <view
             class="yarn-card {{design.palette === item.id ? 'yarn-card-active' : ''}}"
@@ -588,6 +662,28 @@
                   </view>
                 </view>
               </scroll-view>
+
+              <!-- Optional Tap-to-Edit Weaver Signature Seal (default empty = watermark-free) -->
+              <view class="row-between" style="margin-top: 10rpx;">
+                <text class="mini-label" style="margin-bottom: 0;">{{zh ? '落款印章（可选）' : 'Signature Seal (Optional)'}}</text>
+                <view class="row" style="gap: 8rpx;">
+                  <view class="chip xs-chip {{!sealText ? 'chip-active' : ''}}" data-seal="" catchtap="onSetSealPreset" hover-class="pill-press">{{zh ? '无印章' : 'None'}}</view>
+                  <view class="chip xs-chip {{sealText === '黎锦' ? 'chip-active' : ''}}" data-seal="黎锦" catchtap="onSetSealPreset" hover-class="pill-press">{{zh ? '黎锦' : 'Li'}}</view>
+                  <view class="chip xs-chip {{showSealInput ? 'chip-active' : ''}}" catchtap="onToggleSealInput" hover-class="pill-press">{{zh ? '✏️ 自定' : '✏️ Custom'}}</view>
+                </view>
+              </view>
+              <view wx:if="{{showSealInput}}" class="row" style="gap: 10rpx; margin-top: 8rpx;">
+                <input
+                  class="glass-input glass-input-sm"
+                  style="flex: 1;"
+                  value="{{sealText}}"
+                  maxlength="4"
+                  placeholder="{{zh ? '输入 1–4 字印章落款（如姓名）' : '1–4 char weaver chop'}}"
+                  placeholder-class="input-ph"
+                  bindinput="onSealTextInput"
+                />
+                <view class="clear-pill" data-seal="" catchtap="onSetSealPreset">{{zh ? '清除' : 'Clear'}}</view>
+              </view>
             </view>
 
             <!-- Optional Custom Text Inputs (only revealed on explicit tap) -->
@@ -635,8 +731,16 @@
           </view>
         </scroll-view>
 
-        <!-- Export Tab 2: 6 Technical Loom & Vector Files -->
+        <!-- Export Tab 2: Artisan Spec Sheet Subpackage + 6 Technical Loom & Vector Files -->
         <scroll-view wx:else scroll-y class="sheet-body-tabbed">
+          <view class="spec-entry-card" catchtap="onOpenArtisanSpec" hover-class="pill-press">
+            <view class="spec-entry-left">
+              <text class="spec-entry-title">📋 {{zh ? '织造工艺单与用纱估算' : 'Artisan Spec Sheet & Yarn Calc'}}</text>
+              <text class="spec-entry-sub">{{zh ? '成布厘米 · 经纬密 · 挑花杆 · 分色米数与克重 · A4导出' : 'cm×cm · EPI/PPI · Rods · Meters & Grams · A4 PNG'}}</text>
+            </view>
+            <text class="spec-entry-arrow">›</text>
+          </view>
+
           <view class="sub-label">{{zh ? '织造与专业文件（纯本机直出，直接转发微信聊天）' : 'Professional Loom & Vector Files (On-Device)'}}</view>
           <view class="export-file-grid">
             <view class="file-chip" data-fmt="wif" catchtap="onExportFile" hover-class="pill-press">

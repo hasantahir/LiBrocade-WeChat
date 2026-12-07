@@ -3,6 +3,15 @@
     "pages/studio/index",
     "pages/create/index"
   ],
+  "subpackages": [
+    {
+      "root": "packages/artisan",
+      "name": "artisan",
+      "pages": [
+        "spec/index"
+      ]
+    }
+  ],
   "window": {
     "navigationStyle": "custom",
     "pageOrientation": "auto",

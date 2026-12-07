@@ -862,6 +862,165 @@ function recordingCtx() {
       drewTextPrefix && drewSaltireCurve);
   }
 
+  // ==================== STAGE 1 TEXTILE CAD TESTS ====================
+  const fibers = require(path.join(ROOT, 'engine/fibers'));
+  const thumbMod = require(path.join(ROOT, 'engine/thumb'));
+  const artisanCalc = require(path.join(ROOT, 'packages/artisan/calc'));
+  const specRenderer = require(path.join(ROOT, 'packages/artisan/spec-renderer'));
+
+  // 9a. Canonical state schema & lazy-loaded artisan subpackage registration
+  {
+    const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+    const hasSubpkg = Array.isArray(appJson.subpackages) &&
+      appJson.subpackages.some((s) => s.root === 'packages/artisan' && Array.isArray(s.pages) && s.pages.includes('spec/index'));
+    setDesign({ fiberProfile: 'silk', yarnSlotOrder: [1, 2, 0, 3, 4] });
+    const dNow = app.globalData.design;
+    check('canonical state schema holds fiberProfile, yarnSlotOrder, gauge & registers packages/artisan subpackage',
+      hasSubpkg && dNow.fiberProfile === 'silk' &&
+      Array.isArray(dNow.yarnSlotOrder) && dNow.yarnSlotOrder[0] === 1 &&
+      dNow.gauge && dNow.gauge.crimpPct === 12 && dNow.gauge.loomWasteCm === 40);
+  }
+
+  // 9b. All 4 yarn fiber profiles render cleanly with distinct shading/density parameters
+  {
+    const ids = fibers.FIBER_PROFILE_LIST.map((f) => f.id);
+    let allOk = ids.length === 4;
+    const sheens = new Set();
+    for (const fid of ids) {
+      const prof = fibers.getFiberProfile(fid);
+      sheens.add(prof.sheen);
+      setDesign({ format: 'panel', palette: 'hainan_indigo', fiberProfile: fid, threadSize: 0.08 });
+      const wFib = app.buildCurrentWoven();
+      const cFib = recordingCtx();
+      renderer.renderCloth(cFib, wFib, 390, 760, { mode: 'face', zoomLevel: 'macro', fiberProfile: fid });
+      if (cFib.calls.length < 20 || wFib.fiberProfile !== fid) allOk = false;
+    }
+    check('all 4 fiber profiles (handspun, kapok, combed, silk) render cleanly with distinct optical profiles',
+      allOk && sheens.size >= 4, `ids=${ids.join(',')}, uniqueSheens=${sheens.size}`);
+  }
+
+  // 9c. O(1) yarn slot permutation & 5-dialect live colorway variant thumbnails
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', yarnSlotOrder: [0, 1, 2, 3, 4], threadSize: 0.08 });
+    const wA = app.buildCurrentWoven();
+    setDesign({ format: 'panel', palette: 'hainan_indigo', yarnSlotOrder: [1, 2, 3, 4, 0], threadSize: 0.08 });
+    const wB = app.buildCurrentWoven();
+    const sameGrid = wA.panel.grid.length === wB.panel.grid.length &&
+      wA.runs.length === wB.runs.length;
+    const colSwapped = palettes.rgbToHex(wA.panel.colours[3]) !== palettes.rgbToHex(wB.panel.colours[3]);
+    const dialectThumbs = palettes.DIALECT_COLORWAYS.map((dc) =>
+      thumbMod.renderColorwayThumb(wA.panel, palettes.PALETTES[dc.paletteId], 64)
+    );
+    const allPngs = dialectThumbs.length === 5 &&
+      dialectThumbs.every((u) => typeof u === 'string' && u.startsWith('data:image/png;base64,') && u.length > 200);
+    check('O(1) yarn slot swap remaps yarn colors without altering stitch runs & generates 5 dialect PNG previews',
+      sameGrid && colSwapped && allPngs,
+      `runs=${wA.runs.length}/${wB.runs.length}, col3=${palettes.rgbToHex(wA.panel.colours[3])}->${palettes.rgbToHex(wB.panel.colours[3])}, thumbs=${dialectThumbs.length}`);
+  }
+
+  // 9d. Read-only diagnostic Float Checker (Loom Mode ONLY)
+  {
+    setDesign({ format: 'heritage_diamond', palette: 'hainan_ochre', lattice: 'pinzi', threadSize: 0.08 });
+    const wDiag = app.buildCurrentWoven();
+    const r3 = pinzi.scanLongFloats(wDiag, 3);
+    const r5 = pinzi.scanLongFloats(wDiag, 5);
+    const r7 = pinzi.scanLongFloats(wDiag, 7);
+    const beforeRuns = wDiag.runs.length;
+    const draftOff = recordingCtx();
+    const draftOn = recordingCtx();
+    renderer.renderDraft(draftOff, wDiag, 390, 620, { draftMode: 'pinzi', floatThreshold: 0 });
+    renderer.renderDraft(draftOn, wDiag, 390, 620, { draftMode: 'pinzi', floatThreshold: 5, floatReport: r5 });
+    check('read-only diagnostic float checker detects >3/>5/>7 floats and overlays Draft without mutating runs',
+      r3.maxFloat >= 5 && r3.flaggedCount >= r5.flaggedCount && r5.flaggedCount >= r7.flaggedCount &&
+      wDiag.runs.length === beforeRuns && draftOn.calls.length > draftOff.calls.length,
+      `max=${r5.maxFloat}, >3:${r3.flaggedCount}, >5:${r5.flaggedCount}, >7:${r7.flaggedCount}`);
+  }
+
+  // 9e. Backstrap-loom Artisan Yarn Calculator physical accuracy & responsiveness
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', fiberProfile: 'handspun', threadSize: 0.08 });
+    const wCalc = app.buildCurrentWoven();
+    const spec12 = artisanCalc.calculateLoomSpec(wCalc, {
+      ...app.globalData.design,
+      gauge: { crimpPct: 12, loomWasteCm: 40, fringeCm: 8, maxFloatWarn: 5 }
+    });
+    const spec15 = artisanCalc.calculateLoomSpec(wCalc, {
+      ...app.globalData.design,
+      gauge: { crimpPct: 15, loomWasteCm: 50, fringeCm: 12, maxFloatWarn: 5 }
+    });
+    const specKapok = artisanCalc.calculateLoomSpec(wCalc, {
+      ...app.globalData.design,
+      fiberProfile: 'kapok',
+      gauge: { crimpPct: 12, loomWasteCm: 40, fringeCm: 8, maxFloatWarn: 5 }
+    });
+    check('backstrap loom yarn calculator outputs physically calibrated cm/EPI/meters/grams & responds to waste/crimp/fiber',
+      spec12.widthCm > 10 && spec12.widthCm < 45 &&
+      spec12.epiInch > 15 && spec12.epiInch < 60 &&
+      spec12.items.length >= 3 &&
+      spec12.totalMeters > 100 && spec12.totalMeters < 2000 &&
+      spec12.totalGrams > 10 && spec12.totalGrams < 400 &&
+      spec15.totalMeters > spec12.totalMeters &&
+      specKapok.totalGrams < spec12.totalGrams,
+      `size=${spec12.widthCm}x${spec12.heightCm}cm, EPI=${spec12.epiInch}, ${spec12.totalMeters}m / ${spec12.totalGrams}g (kapok ${specKapok.totalGrams}g)`);
+  }
+
+  // 9f. A4 Artisan Spec Sheet PNG Renderer (1654x2339)
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', fiberProfile: 'handspun', threadSize: 0.08 });
+    const wSpec = app.buildCurrentWoven();
+    const specData = artisanCalc.calculateLoomSpec(wSpec, app.globalData.design);
+    const specCtx = recordingCtx();
+    specRenderer.renderSpecSheet(specCtx, wSpec, app.globalData.design, specData, 1654, 2339, { zh: true });
+    const drewTotal = specCtx.calls.some(([k, a]) => k === 'fillText' && String(a[0]).indexOf(`${specData.totalGrams.toFixed(1)} g`) >= 0);
+    check('A4 artisan spec sheet renders cloth preview, loom metrics & yarn consumption table cleanly',
+      specCtx.calls.length > 200 && drewTotal, `ops=${specCtx.calls.length}`);
+  }
+
+  // 9g. Tap-to-edit Postcard Signature Seal (default empty = watermark-free; custom 1–4 char stamps chop)
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wSeal = app.buildCurrentWoven();
+    const cClean = recordingCtx();
+    const cSigned = recordingCtx();
+    renderer.renderPostcard(cClean, wSeal, 1200, 1500, '吉祥如意', '手织纪念', 'paper', '#164A6C', { sealText: '' });
+    renderer.renderPostcard(cSigned, wSeal, 1200, 1500, '吉祥如意', '手织纪念', 'paper', '#164A6C', { sealText: '黎锦' });
+    const cleanHasChop = cClean.calls.some(([k, a]) => k === 'fillText' && String(a[0]) === '黎');
+    const signedHasChop = cSigned.calls.some(([k, a]) => k === 'fillText' && String(a[0]) === '黎');
+    const hasColophon = cClean.calls.some(([k, a]) => k === 'fillText' && String(a[0]).indexOf('Li Brocade Studio') >= 0);
+    check('postcard export stays watermark-free by default and stamps custom signature seal when user opts in',
+      !cleanHasChop && signedHasChop && hasColophon);
+  }
+
+  // 9h. Subpackage WXML handler parity & main package size budget (< 1.5 MB)
+  {
+    const specWxml = fs.readFileSync(path.join(ROOT, 'packages/artisan/spec/index.wxml'), 'utf8');
+    const specJs = fs.readFileSync(path.join(ROOT, 'packages/artisan/spec/index.js'), 'utf8');
+    const handlers = Array.from(specWxml.matchAll(/(?:bind|catch)[a-z]+="([^"]+)"/g)).map((m) => m[1]);
+    const missingSpecHandlers = handlers.filter((h) => !new RegExp(`\\b${h}\\s*\\(`).test(specJs));
+
+    const studioWxml = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxml'), 'utf8');
+    const studioJs = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    const studioHandlers = Array.from(studioWxml.matchAll(/(?:bind|catch)[a-z]+="([^"]+)"/g)).map((m) => m[1]);
+    const missingStudioHandlers = studioHandlers.filter((h) => !new RegExp(`\\b${h}\\s*\\(`).test(studioJs));
+
+    // Measure main package size (excluding .git, tests, packages/artisan, docs)
+    const dirBytes = (dir, skipNames = new Set()) => {
+      let total = 0;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (skipNames.has(entry.name)) continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) total += dirBytes(full, skipNames);
+        else total += fs.statSync(full).size;
+      }
+      return total;
+    };
+    const mainBytes = dirBytes(ROOT, new Set(['.git', 'tests', 'packages', 'node_modules', 'README.md', 'CHANGELOG.md', 'LICENSE']));
+    const mainKb = Math.round(mainBytes / 1024);
+    check('all Studio & Artisan subpackage WXML handlers resolve and main package stays well under 1.5 MB',
+      missingSpecHandlers.length === 0 && missingStudioHandlers.length === 0 && mainBytes < 1500 * 1024,
+      `main=${mainKb}KB, missingStudio=[${missingStudioHandlers.join(',')}], missingSpec=[${missingSpecHandlers.join(',')}]`);
+  }
+
   setDesign({});
 }
 

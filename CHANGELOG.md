@@ -5,6 +5,27 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.5.0] (2026-12-07)
+
+### Added — Textile CAD Stage 1: Yarn Materiality, Dialect Colorways, Diagnostic Float Checker & Artisan Spec Subpackage
+- **Canonical State Schema & Subpackage Split (`app.json`, `app.js`):**
+  - Persisted `fiberProfile`, `yarnSlotOrder` (`[0,1,2,3,4]`), `gauge` (`crimpPct`, `loomWasteCm`, `fringeCm`, `maxFloatWarn`), and optional postcard `sealText` locally via `wx.setStorageSync`.
+  - Registered lazy-loaded WeChat subpackage `packages/artisan` (`packages/artisan/spec/index`), keeping the main package at **652 KB** (well under WeChat's 2 MB limit).
+  - Capped live Studio canvas DPR at `2` (`Math.min(2, pixelRatio)`) to maintain locked 60 FPS on mid-range Android devices while keeping Print-HD PNG exports sharp.
+- **Pre-Baked Yarn Fiber Profiles (`engine/fibers.js`, `engine/renderer.js`, `pages/studio/`):**
+  - Added 4 authentic Hainan fiber material profiles (**手纺土棉 Handspun Cotton**, **黎族木棉 Kapok**, **精梳细棉 Combed Cotton**, **桑蚕丝线 Mulberry Silk**) with pre-baked `32×16` offscreen sprite caching (`source-atop` LRU-32 tint cache) and fiber-specific slub, sheen, twist pitch, and linear density factors, controlled via a compact material pill strip inside the existing `配色` (Yarn) drawer.
+- **5 Hainan Li Dialect Colorways & O(1) Yarn Slot Swapping (`engine/palettes.js`, `engine/thumb.js`, `engine/pinzi.js`, `pages/studio/`):**
+  - Added `DIALECT_COLORWAYS` (Ha 哈 / Qi 杞 / Run 润 / Sai 赛 / Meifu 美孚) with live `renderColorwayThumb()` indexed PNG mini-previews of the user's active pattern (zero extra `<canvas>` allocations).
+  - Added O(1) `applyYarnSlotOrder()` yarn channel permutation (`🔄 换纱序` rotate + tap-two-swatches-to-swap + reset) without mutating stitch geometry.
+- **Read-Only Diagnostic Float Checker (`engine/pinzi.js`, `engine/renderer.js`, `pages/studio/`):**
+  - Added `scanLongFloats(woven, threshold)` and a compact Loom Mode (`织稿`) status pill cycling `关 / >5 / >3 / >7` to highlight over-long floats in amber/red on the Draft grid without auto-binding or altering `通经断纬` contours.
+- **Artisan Spec Sheet, Backstrap-Loom Yarn Calculator & Tap-to-Edit Postcard Seal (`packages/artisan/`, `engine/renderer.js`, `pages/studio/`):**
+  - Added `packages/artisan/calc.js` and `packages/artisan/spec-renderer.js` computing finished `cm × cm`, warp ends, ground/pattern picks, EPI/PPI, unique pattern rods, and per-colour meters & grams (factoring configurable crimp `10–15%`, waist-loom tie-on waste `30–50 cm`, fringe, back carries/turns, and fiber `tex`), with A4 `1654×2339` PNG export and 1-tap `.wif` sharing via `wx.shareFileMessage`.
+  - Added optional tap-to-edit weaver signature seal (`无印章 | 黎锦 | 自定义 1–4 字`, default empty so postcards remain watermark-free) plus a subtle studio colophon on Postcard exports.
+- **Tests (`tests/run.js`):** Expanded to **67 automated checks** verifying all Stage 1 capabilities, WXML handler parity across Studio & `packages/artisan/spec`, and main-package size budget (`< 1.5 MB`).
+
+---
+
 ## [3.4.3] (2026-12-07)
 
 ### Fixed — Subdivision Flag Emoji Rendering (`🏴󠁧󠁢󠁳󠁣󠁴󠁿`, `🏴󠁧󠁢󠁥󠁮󠁧󠁿`, `🏴󠁧󠁢󠁷󠁬󠁳󠁿`) on Exported Postcards & Share Cards

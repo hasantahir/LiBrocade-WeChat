@@ -21,12 +21,25 @@ const FORMAT_BASE = {
 const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'crosses', 'stripes', 'key', 'waves', 'stones', 'ikat'];
 const VALID_FRINGE_DIRS = ['auto', 'vertical', 'horizontal', 'none'];
 const VALID_TECHNIQUES = ['brocade', 'ikat', 'embroidery'];
+const VALID_FIBERS = ['handspun', 'kapok', 'combed', 'silk'];
 const DESIGN_QUERY_KEYS = ['palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech'];
+
+function makeDefaultGauge() {
+  return {
+    crimpPct: 12,      // 10..15% weave take-up / crimp (织缩率)
+    loomWasteCm: 40,   // 30..50 cm waist-loom head & tail waste (机头机尾损耗)
+    fringeCm: 8,       // fringe allowance per end (cm)
+    maxFloatWarn: 5    // diagnostic float threshold in Loom Mode (3 | 5 | 7)
+  };
+}
 
 function makeDefaultDesign() {
   return {
     palette: 'hainan_indigo',
     technique: 'brocade', // 'brocade' (哈/杞/赛) | 'ikat' (美孚) | 'embroidery' (白沙润)
+    fiberProfile: 'handspun', // 'handspun' | 'kapok' | 'combed' | 'silk'
+    yarnSlotOrder: [0, 1, 2, 3, 4], // O(1) yarn colour slot permutation (换纱序)
+    gauge: makeDefaultGauge(),
     centreMode: 'figures',
     figure: 'deer',
     figureSequence: ['bird', 'deer', 'bird'],
@@ -141,6 +154,11 @@ App({
     if (VALID_CENTRE_MODES.indexOf(merged.centreMode) < 0) merged.centreMode = 'figures';
     if (VALID_FRINGE_DIRS.indexOf(merged.fringeDir) < 0) merged.fringeDir = 'auto';
     if (VALID_TECHNIQUES.indexOf(merged.technique) < 0) merged.technique = merged.centreMode === 'ikat' ? 'ikat' : 'brocade';
+    if (VALID_FIBERS.indexOf(merged.fiberProfile) < 0) merged.fiberProfile = 'handspun';
+    if (!Array.isArray(merged.yarnSlotOrder) || merged.yarnSlotOrder.length < 3) {
+      merged.yarnSlotOrder = [0, 1, 2, 3, 4];
+    }
+    merged.gauge = { ...makeDefaultGauge(), ...(merged.gauge || {}) };
     merged.skewTest = false;
     this.ensureFigureSequence(merged);
     this.globalData.design = merged;
@@ -457,6 +475,7 @@ App({
     }, motif);
     const woven = weavePanel(panel, {
       technique: d.technique || 'brocade',
+      fiberProfile: d.fiberProfile || 'handspun',
       stitch: spec.stitch,
       maxFloat: spec.maxFloat,
       tiePattern: 'twill',

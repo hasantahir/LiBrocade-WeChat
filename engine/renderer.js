@@ -9,8 +9,9 @@
 //   * Custom Postcard Title & Subtitle typography with automatic light/dark contrast
 
 const { lum, hexToRgb, mixScalar, scaleRgb, rgbCss, hash } = require('./palettes');
-const { rowOffset } = require('./pinzi');
+const { rowOffset, scanLongFloats } = require('./pinzi');
 const { drawSeal, SEAL_ASPECT } = require('./seal');
+const { getFiberProfile, getTintedFiberTile } = require('./fibers');
 
 function addBucket(map, rgb, item) {
   const k = rgbCss(rgb);
@@ -269,6 +270,61 @@ function roundedSquarePath(ctx, hs, r) {
  */
 function drawChineseSealStamp(ctx, cx, cy, size, _name, _isDarkBg) {
   return drawSeal(ctx, cx, cy, size);
+}
+
+/**
+ * Draw an optional user-editable carved vermilion signature seal (1–4 chars)
+ * on postcards. Drawn ONLY when the user explicitly enters or selects a sealText.
+ */
+function drawCustomSealStamp(ctx, cx, cy, size, sealText) {
+  const raw = sanitizeCanvasText(sealText || '').trim();
+  if (!raw) return;
+  const chars = Array.from(raw).slice(0, 4);
+  if (!chars.length) return;
+
+  const hs = size * 0.5;
+  const r = Math.max(2, size * 0.10);
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Subtle carved cinnabar red fill + crisp inner white hairline frame
+  roundedSquarePath(ctx, hs, r);
+  ctx.fillStyle = '#B7282E';
+  ctx.fill();
+
+  const innerHs = hs * 0.88;
+  roundedSquarePath(ctx, innerHs, Math.max(1.5, r * 0.7));
+  ctx.strokeStyle = 'rgba(255, 248, 240, 0.72)';
+  ctx.lineWidth = Math.max(1, size * 0.032);
+  ctx.stroke();
+
+  const sealFont = '"STKaiti", "Kaiti SC", "Songti SC", "PingFang SC", serif';
+  ctx.fillStyle = '#FFF9F0';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  if (chars.length === 1) {
+    ctx.font = `700 ${Math.round(size * 0.56)}px ${sealFont}`;
+    ctx.fillText(chars[0], 0, size * 0.02);
+  } else if (chars.length === 2) {
+    ctx.font = `700 ${Math.round(size * 0.36)}px ${sealFont}`;
+    ctx.fillText(chars[0], 0, -size * 0.20);
+    ctx.fillText(chars[1], 0, size * 0.22);
+  } else {
+    // Classic 2x2 chop layout (right-to-left vertical for CJK, left-to-right for ASCII)
+    const isAscii = chars.every((ch) => ch.charCodeAt(0) < 128);
+    const fs = Math.round(size * 0.31);
+    ctx.font = `700 ${fs}px ${sealFont}`;
+    const dx = size * 0.20;
+    const dy = size * 0.20;
+    const slots = isAscii
+      ? [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]]
+      : [[dx, -dy], [dx, dy], [-dx, -dy], [-dx, dy]];
+    for (let i = 0; i < chars.length; i++) {
+      ctx.fillText(chars[i], slots[i][0], slots[i][1] + size * 0.015);
+    }
+  }
+  ctx.restore();
 }
 
 /**
@@ -717,6 +773,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     ? (P >= 2.2 ? 2 : 1)
     : (isHighQuality ? (P >= 2.6 ? 3 : 2) : (P >= 5.2 ? 3 : (P >= 1.8 ? 2 : 1)));
   const yarns = detail >= 2;
+  const fiber = getFiberProfile(opts.fiberProfile || woven.fiberProfile || (panel && panel.fiberProfile) || 'handspun');
 
   // Exact viewport culling bounds in cloth coordinates (handles both 0 deg and 90 deg rotation!)
   let xMin, xMax, yMin, yMax;
@@ -783,8 +840,9 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       addBucket(gfill, valley, [x - 0.15, y - 0.15, spanW + 0.3, Py + 0.3]);
 
       if (yarns) {
-        const ridgeCol = mixScalar(base, 1, 0.02);
-        const crownCol = mixScalar(base, 1, detail >= 3 ? (0.09 + 0.06 * lum(base)) : (0.07 + 0.05 * lum(base)));
+        const ridgeCol = mixScalar(base, 1, fiber.id === 'silk' ? 0.05 : 0.02);
+        const crownBoost = fiber.sheen * 0.55;
+        const crownCol = mixScalar(base, 1, (detail >= 3 ? (0.06 + 0.05 * lum(base)) : (0.05 + 0.04 * lum(base))) + crownBoost);
         addBucket(reppBody, ridgeCol, [x, yc, x + spanW, yc]);
         addBucket(reppCrown, crownCol, [x, yc + 0.14 * Py, x + spanW, yc + 0.14 * Py]);
         if (detail >= 3) {
@@ -862,6 +920,12 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   const ytwist = new Map();
   const bind = new Map();
   const flatRects = new Map();
+  const spriteFloats = (!isInteractive && detail >= 3 && P >= 5.2 && !isEmbroidery) ? [] : null;
+  const slubAmp = fiber.slubAmp !== undefined ? fiber.slubAmp : 0.03;
+  const fiberSheen = isEmbroidery ? Math.max(0.16, fiber.sheen) : fiber.sheen;
+  const fiberShadow = fiber.shadowDepth !== undefined ? fiber.shadowDepth : 0.30;
+  const fiberRim = isEmbroidery ? Math.min(0.14, fiber.rimDepth) : (fiber.rimDepth !== undefined ? fiber.rimDepth : 0.18);
+  const fiberTwistAlpha = fiber.twistAlpha !== undefined ? fiber.twistAlpha : 0.15;
 
   for (let i = 0; i < activeRuns.length; i++) {
     const run = activeRuns[i];
@@ -869,7 +933,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     if (run.b < visColLo - 1 || run.a > visColHi + 1) continue;
     if (isAnimating && (run.a + (isEmbroidery ? 0 : rowOffset(lattice, run.r))) * Px > revealX + Px) continue;
 
-    const slub = 0.97 + 0.06 * hash(run.a, run.r, seed + 17);
+    const slub = (1 - slubAmp) + (slubAmp * 2) * hash(run.a, run.r, seed + 17);
     const base = scaleRgb(colours[run.ci], rowTone[run.r] * slub);
     const off = isEmbroidery ? 0 : rowOffset(lattice, run.r);
     const len = run.b - run.a + 1;
@@ -885,13 +949,16 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     }
 
     const gcol = colours[gground[run.a * nr + run.r] || 1];
-    addBucket(yshadow, mixScalar(gcol, 0, 0.30), [x0, yc - 0.06 * hh, x1, yc - 0.06 * hh]);
+    addBucket(yshadow, mixScalar(gcol, 0, fiberShadow), [x0, yc - 0.06 * hh, x1, yc - 0.06 * hh]);
     if (!isInteractive && (isHighQuality ? P >= 2.4 : P >= 3.4)) {
-      addBucket(yrim, mixScalar(base, 0, isEmbroidery ? 0.14 : 0.18), [x0, yc, x1, yc]);
+      addBucket(yrim, mixScalar(base, 0, fiberRim), [x0, yc, x1, yc]);
       addBucket(ybody, base, [x0, yc, x1, yc]);
-      addBucket(ycrown, mixScalar(base, 1, isEmbroidery ? 0.16 : 0.09), [x0, yc + 0.12 * hh, x1, yc + 0.12 * hh]);
+      addBucket(ycrown, mixScalar(base, 1, fiberSheen), [x0, yc + 0.12 * hh, x1, yc + 0.12 * hh]);
     } else {
       addBucket(ybody, base, [x0, yc, x1, yc]);
+    }
+    if (spriteFloats && w >= 6 && hh >= 3.2) {
+      spriteFloats.push({ x0, yc, w, color: rgbCss(colours[run.ci]) });
     }
 
     if (isEmbroidery) {
@@ -901,12 +968,12 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
         addBucket(bind, mixScalar(gcol, 0, 0.28), [xc, yc - hh * 0.45, xc, yc + hh * 0.45]);
       }
     } else {
-      if (detail >= 3) {
+      if (detail >= 3 && fiberTwistAlpha > 0.01) {
         const k = isBack ? 0.46 : -0.46;
         // Inset shear bounds so S-twist grooves stay 100% inside [x0, x1] (zero protruding ticks!)
         const twistInset = Math.abs(k) * 0.32 * hh;
         if (w > twistInset * 2 + 1.2) {
-          addBucket(ytwist, mixScalar(base, 0, 0.15), [
+          addBucket(ytwist, mixScalar(base, 0, fiberTwistAlpha), [
             (x0 + twistInset) - k * yc, yc,
             (x1 - twistInset) - k * yc, yc
           ]);
@@ -931,12 +998,26 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     flushSegs(ctx, yshadow, hh * 0.90, 'butt');
     if (yrim.size > 0) flushSegs(ctx, yrim, hh * 0.88, 'butt');
     flushSegs(ctx, ybody, yrim.size > 0 ? hh * 0.72 : hh * 0.84, 'butt');
-    if (ycrown.size > 0) flushSegs(ctx, ycrown, hh * 0.30, 'butt');
+    // Pre-baked offscreen fiber sprite overlay at Macro / Print-HD zoom (graceful no-op if unavailable)
+    if (spriteFloats && spriteFloats.length > 0 && spriteFloats.length <= 2400 && typeof ctx.drawImage === 'function') {
+      ctx.save();
+      ctx.globalAlpha = fiber.id === 'silk' ? 0.34 : 0.28;
+      for (let i = 0; i < spriteFloats.length; i++) {
+        const sf = spriteFloats[i];
+        const tile = getTintedFiberTile(fiber.id, sf.color);
+        if (tile) {
+          ctx.drawImage(tile, sf.x0, sf.yc - hh * 0.38, sf.w, hh * 0.76);
+        }
+      }
+      ctx.restore();
+    }
+    if (ycrown.size > 0) flushSegs(ctx, ycrown, hh * (fiber.id === 'silk' ? 0.36 : 0.28), 'butt');
     if (ytwist.size > 0) {
       const k = isBack ? 0.46 : -0.46;
+      const tStep = fiber.twistStep || 0.42;
       ctx.save();
       ctx.transform(1, 0, k, 1, 0, 0);
-      flushSegs(ctx, ytwist, 0.56 * hh, 'butt', [0.09 * hh, 0.42 * hh], 0);
+      flushSegs(ctx, ytwist, 0.56 * hh, 'butt', [0.09 * hh, tStep * hh], 0);
       ctx.restore();
     }
     flushSegs(ctx, bind, Math.max(0.75, 0.86 * Tx), 'butt');
@@ -1240,6 +1321,29 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     ctx.setLineDash([]);
   }
 
+  // Diagnostic Float Checker overlay (Loom Mode ONLY — read-only amber/red highlight, zero auto-binding)
+  const floatThreshold = Number(opts.floatThreshold) || 0;
+  if (floatThreshold > 0) {
+    const report = opts.floatReport || scanLongFloats(woven, floatThreshold);
+    const flagged = (report && Array.isArray(report.flaggedRuns)) ? report.flaggedRuns : [];
+    if (flagged.length > 0) {
+      ctx.save();
+      for (let i = 0; i < flagged.length; i++) {
+        const fr = flagged[i];
+        const off = isStaggered ? 0.5 * (fr.r & 1) : 0;
+        const rx = (fr.a + off) * cellW;
+        const ry = fr.r * cellH;
+        const rw = (fr.b - fr.a + 1) * cellW;
+        ctx.fillStyle = fr.severe ? 'rgba(220, 38, 38, 0.28)' : 'rgba(245, 158, 11, 0.28)';
+        ctx.fillRect(rx, ry, rw, cellH);
+        ctx.strokeStyle = fr.severe ? '#DC2626' : '#D97706';
+        ctx.lineWidth = Math.max(1.2, Math.min(2.2, cellH * 0.24));
+        ctx.strokeRect(rx + 0.4, ry + 0.4, Math.max(1, rw - 0.8), Math.max(1, cellH - 0.8));
+      }
+      ctx.restore();
+    }
+  }
+
   // Row-by-Row Weaver's Companion highlight (dims non-active rows so active weft pick stands out)
   const activeRow = opts.activeRow !== undefined ? Number(opts.activeRow) : -1;
   if (activeRow >= 0 && activeRow < nr) {
@@ -1423,6 +1527,28 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
       ctx.font = `${subPx}px ${textFont}`;
       fillTextWithFlags(ctx, subStr, width / 2, Math.round(height * (titleStr.length > 0 ? 0.878 : 0.835)), subPx, width - m * 5.2);
     }
+  }
+
+  // Optional user-editable Weaver Signature Seal (only stamped when opts.sealText is non-empty)
+  const sealText = sanitizeCanvasText((opts && opts.sealText) || '').trim();
+  if (sealText.length > 0) {
+    const sealSize = Math.round(width * 0.082);
+    const sealX = width - m * 1.9 - sealSize * 0.5;
+    const sealY = height - m * 2.1 - sealSize * 0.5;
+    drawCustomSealStamp(ctx, sealX, sealY, sealSize, sealText);
+  }
+
+  // Subtle low-contrast studio colophon along bottom margin (non-intrusive heritage attribution)
+  if (!opts || opts.showColophon !== false) {
+    const colPx = Math.max(9, Math.round(width * 0.017));
+    ctx.save();
+    ctx.globalAlpha = 0.48;
+    ctx.fillStyle = theme.subCol;
+    ctx.font = `${colPx}px ${textFont}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('织锦小工坊 · Li Brocade Studio', width / 2, height - m * 0.52);
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -1695,6 +1821,7 @@ function renderArtisanChart(ctx, grid, width, height, opts = {}) {
 module.exports = {
   sanitizeCanvasText,
   drawChineseSealStamp,
+  drawCustomSealStamp,
   drawExportBackdrop,
   renderCloth,
   renderDraft,

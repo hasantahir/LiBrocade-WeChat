@@ -389,8 +389,42 @@ function getPaletteBrushHexes(palOrId) {
   return [groundHex, ...out];
 }
 
+// Curated Hainan Li 5-Dialect Colorways (Ha / Qi / Run / Sai / Meifu) with explicit contrast roles
+const DIALECT_COLORWAYS = [
+  { id: 'hainan_indigo',   dialectZh: '哈方言', dialectEn: 'Ha',    roleZh: '靛底红白', roleEn: 'Indigo · Ivory' },
+  { id: 'hainan_festival', dialectZh: '杞方言', dialectEn: 'Qi',    roleZh: '黑底五彩', roleEn: 'Obsidian · Vivid' },
+  { id: 'hainan_forest',   dialectZh: '润方言', dialectEn: 'Run',   roleZh: '墨绿绯橙', roleEn: 'Forest · Amber' },
+  { id: 'hainan_ochre',    dialectZh: '赛方言', dialectEn: 'Sai',   roleZh: '靛蓝姜黄', roleEn: 'Indigo · Ochre' },
+  { id: 'madder',          dialectZh: '美孚',   dialectEn: 'Meifu', roleZh: '茜红暖褐', roleEn: 'Madder · Warm' }
+];
+
+/**
+ * Permute a yarn colour array in O(1) using a slotOrder index map (e.g. [1,2,0,3,4])
+ * without touching any underlying stitch geometry.
+ */
+function applyYarnSlotOrder(arr, slotOrder) {
+  if (!Array.isArray(arr) || arr.length <= 1) return Array.isArray(arr) ? arr.slice() : [];
+  if (!Array.isArray(slotOrder) || slotOrder.length === 0) return arr.slice();
+  const n = arr.length;
+  const out = [];
+  const used = new Set();
+  for (let i = 0; i < slotOrder.length && out.length < n; i++) {
+    const idx = ((slotOrder[i] % n) + n) % n;
+    if (!used.has(idx)) {
+      used.add(idx);
+      out.push(arr[idx]);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (!used.has(i)) out.push(arr[i]);
+  }
+  return out;
+}
+
 module.exports = {
   PALETTES,
+  DIALECT_COLORWAYS,
+  applyYarnSlotOrder,
   setPhotoPalette,
   findNearestPalette,
   getPaletteBrushHexes,

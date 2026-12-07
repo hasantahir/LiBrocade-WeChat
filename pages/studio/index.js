@@ -1,20 +1,21 @@
 // Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 const app = getApp();
-const { PALETTES, PALETTE_LIST } = require('../../engine/palettes');
+const { PALETTES, PALETTE_LIST, DIALECT_COLORWAYS, applyYarnSlotOrder, getPaletteBrushHexes } = require('../../engine/palettes');
+const { FIBER_PROFILE_LIST } = require('../../engine/fibers');
 const {
   CENTRE_MODES, FIGURE_CATEGORIES, FIGURE_META, FIGURE_LIST,
   getFigure, getMotifCulture, BANDS, STORIES, BLESSINGS, SUBTITLE_PRESETS
 } = require('../../engine/motifs');
 const {
-  composeSingleMotif, weavePanel,
+  composeSingleMotif, weavePanel, scanLongFloats,
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
 const {
   renderCloth, renderDraft, renderDraftCompare,
   renderWallpaper, renderPostcard, renderShareCard
 } = require('../../engine/renderer');
-const { renderMotifThumb } = require('../../engine/thumb');
+const { renderMotifThumb, renderColorwayThumb } = require('../../engine/thumb');
 const storage = require('../../engine/storage');
 
 const CORE_PALETTE_IDS = ['hainan_indigo', 'hainan_ochre', 'hainan_forest', 'hainan_festival', 'madder', 'porcelain'];
@@ -116,12 +117,20 @@ Page({
     draftActiveRow: 0,
     draftTotalRows: 19,
     draftRowSummary: '',
+    floatThreshold: 0,
+    floatMaxLen: 0,
+    floatFlaggedCount: 0,
     activeSheet: '',
     sheetTitle: '',
     craftTab: 'format',
     exportTab: 'visual',
     activeGroundHex: '#2C5A80',
     activeThreadHex: '#E8DFB8',
+    fiberProfiles: FIBER_PROFILE_LIST,
+    activeYarnSwatches: [],
+    selectedSwapSlot: -1,
+    yarnSlotsPermuted: false,
+    dialectVariants: [],
     stories: [],
     recentDesigns: [],
     centreModes: CENTRE_MODES,
@@ -149,6 +158,8 @@ Page({
     subtitlePresetId: 'pinzi',
     customTitle: '椰风海韵',
     customSubtitle: '海南黎锦 · 踞腰织机品字斜格',
+    sealText: '',
+    showSealInput: false,
     showCustomTextInput: false,
     savingPng: false,
     sharingImg: false,
@@ -202,6 +213,7 @@ Page({
   exportThumbTimer: null,
   _lastThumbKey: '',
   _lastPaletteKey: '',
+  _lastDialectKey: '',
 
   onLoad(query) {
     if (wx.showShareMenu) {
@@ -255,6 +267,7 @@ Page({
       subtitlePresetId,
       customTitle,
       customSubtitle,
+      sealText: typeof pc.sealText === 'string' ? pc.sealText.slice(0, 4) : '',
       showSharedBanner: !!app.globalData.launchedFromShare,
       hasPreviousDraft: !!app.globalData.previousDraft
     });
@@ -296,7 +309,8 @@ Page({
       blessingId: this.data.blessingId,
       subtitlePresetId: this.data.subtitlePresetId,
       customTitle: this.data.customTitle,
-      customSubtitle: this.data.customSubtitle
+      customSubtitle: this.data.customSubtitle,
+      sealText: this.data.sealText || ''
     };
   },
 
@@ -322,7 +336,9 @@ Page({
     const d = app.globalData.design;
     const snap = {
       ...d,
-      figureSequence: Array.isArray(d.figureSequence) ? d.figureSequence.slice() : []
+      figureSequence: Array.isArray(d.figureSequence) ? d.figureSequence.slice() : [],
+      yarnSlotOrder: Array.isArray(d.yarnSlotOrder) ? d.yarnSlotOrder.slice() : [0, 1, 2, 3, 4],
+      gauge: d.gauge ? { ...d.gauge } : undefined
     };
     this.undoStack.push(snap);
     if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
@@ -380,7 +396,8 @@ Page({
       if (!res || !res[0] || !res[0].node || res[0].width <= 0 || res[0].height <= 0) return;
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
-      const dpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
+      const rawDpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
+      const dpr = Math.min(2, Math.max(1, rawDpr));
       canvas.width = Math.round(res[0].width * dpr);
       canvas.height = Math.round(res[0].height * dpr);
       this.canvasNode = canvas;
@@ -481,7 +498,7 @@ Page({
       }
     }
 
-    // Only transfer palette grid when Yarn sheet is open and changed
+    // Only transfer palette grid, yarn slot swatches & 5-dialect thumbnails when Yarn sheet is open
     if (sheet === 'yarn' || forceSheetData === 'yarn' || !this._lastPaletteKey) {
       const palKey = `${this.data.showAllPalettes ? 'all' : 'core'}|${PALETTE_LIST.length}|${PALETTES.photo ? PALETTES.photo.ground : ''}`;
       if (palKey !== this._lastPaletteKey) {
@@ -490,6 +507,27 @@ Page({
           ? PALETTE_LIST
           : PALETTE_LIST.filter((p) => p.id === 'photo' || CORE_PALETTE_IDS.indexOf(p.id) >= 0);
         patch.totalPaletteCount = PALETTE_LIST.length;
+      }
+
+      const rawSwatches = getPaletteBrushHexes(pal).slice(1);
+      const slotOrder = Array.isArray(d.yarnSlotOrder) ? d.yarnSlotOrder : [0, 1, 2, 3, 4];
+      patch.activeYarnSwatches = applyYarnSlotOrder(rawSwatches, slotOrder);
+      patch.yarnSlotsPermuted = slotOrder.some((v, idx) => v !== idx);
+
+      if (sheet === 'yarn' || forceSheetData === 'yarn') {
+        const dialectKey = `${d.format}|${d.centreMode}|${(d.figureSequence || []).join(',')}|${d.band}|${d.lattice}|${d.seed}|${d.threadSize}|${cm ? cm.w + 'x' + cm.h : 0}`;
+        if (dialectKey !== this._lastDialectKey) {
+          this._lastDialectKey = dialectKey;
+          const woven = this.lastWoven || app.buildCurrentWoven();
+          const panel = woven && woven.panel;
+          patch.dialectVariants = DIALECT_COLORWAYS.map((dc) => {
+            const targetPal = PALETTES[dc.paletteId] || pal;
+            return {
+              ...dc,
+              thumb: panel ? renderColorwayThumb(panel, targetPal, 64) : ''
+            };
+          });
+        }
       }
     }
 
@@ -506,7 +544,8 @@ Page({
       if (!res || !res[0] || !res[0].node) return;
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
-      const dpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
+      const rawDpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
+      const dpr = Math.min(2, Math.max(1, rawDpr));
       canvas.width = Math.round(res[0].width * dpr);
       canvas.height = Math.round(res[0].height * dpr);
       this.canvasNode = canvas;
@@ -576,6 +615,7 @@ Page({
             const tile = composeSingleMotif(motif, d.palette, {
               lattice: draftMode === 'square' ? 'square' : 'pinzi',
               skewTest: draftMode === 'skewed',
+              yarnSlotOrder: d.yarnSlotOrder,
               pad: 2,
               seed: d.seed
             });
@@ -589,11 +629,15 @@ Page({
 
           const totalRows = wovenDraft.panel.nr;
           const activeRow = draftStepMode ? Math.max(0, Math.min(totalRows - 1, this.data.draftActiveRow)) : -1;
+          const floatThreshold = this.data.floatThreshold || 0;
+          const floatReport = scanLongFloats(wovenDraft, floatThreshold > 0 ? floatThreshold : 5);
           renderDraft(ctx, wovenDraft, w, h, {
             draftMode,
             guides: 8,
             highlightPinzi: draftMode === 'pinzi' && !draftStepMode && useSingleMotif,
-            activeRow
+            activeRow,
+            floatThreshold,
+            floatReport: floatThreshold > 0 ? floatReport : null
           });
           this.lastDraftWoven = wovenDraft;
           const sc = classifyScreening(wovenDraft.screening, d.technique, zh);
@@ -602,6 +646,8 @@ Page({
             screening: wovenDraft.screening,
             screeningLevel: sc.level,
             screeningLevelLabel: sc.label,
+            floatMaxLen: floatReport.maxFloat,
+            floatFlaggedCount: floatThreshold > 0 ? floatReport.flaggedCount : 0,
             draftTotalRows: totalRows,
             draftActiveRow: activeRow >= 0 ? activeRow : Math.min(this.data.draftActiveRow, totalRows - 1),
             draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenDraft, activeRow, zh) : ''
@@ -955,6 +1001,17 @@ Page({
     const total = Math.max(1, this.data.draftTotalRows || 1);
     const nextRow = (this.data.draftActiveRow + delta + total) % total;
     this.setData({ draftActiveRow: nextRow }, () => this.redraw(1));
+  },
+
+  onCycleFloatThreshold() {
+    app.haptic();
+    const order = [0, 5, 3, 7];
+    const cur = this.data.floatThreshold || 0;
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    if (next > 0 && app.globalData.design && app.globalData.design.gauge) {
+      app.globalData.design.gauge.maxFloatWarn = next;
+    }
+    this.setData({ floatThreshold: next }, () => this.redraw(1));
   },
 
   ensureFullClothCache(w, h, dpr, woven, rotate90) {
@@ -1355,7 +1412,74 @@ Page({
     app.haptic();
     this.pushUndoSnapshot();
     app.globalData.design.palette = e.currentTarget.dataset.id;
-    this.syncState();
+    this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onSelectFiber(e) {
+    app.haptic();
+    const fid = e.currentTarget.dataset.fiber;
+    if (!fid || app.globalData.design.fiberProfile === fid) return;
+    this.pushUndoSnapshot();
+    app.globalData.design.fiberProfile = fid;
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onTapYarnSlot(e) {
+    app.haptic();
+    const slot = Number(e.currentTarget.dataset.slot);
+    if (Number.isNaN(slot) || slot < 0 || slot > 4) return;
+    const prev = this.data.selectedSwapSlot;
+    if (prev < 0) {
+      this.setData({ selectedSwapSlot: slot });
+      return;
+    }
+    if (prev === slot) {
+      this.setData({ selectedSwapSlot: -1 });
+      return;
+    }
+    this.pushUndoSnapshot();
+    const cur = Array.isArray(app.globalData.design.yarnSlotOrder)
+      ? app.globalData.design.yarnSlotOrder.slice()
+      : [0, 1, 2, 3, 4];
+    const tmp = cur[prev];
+    cur[prev] = cur[slot];
+    cur[slot] = tmp;
+    app.globalData.design.yarnSlotOrder = cur;
+    this.gestureSnapshot = null;
+    this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onRotateYarnSlots() {
+    app.haptic();
+    this.pushUndoSnapshot();
+    const cur = Array.isArray(app.globalData.design.yarnSlotOrder)
+      ? app.globalData.design.yarnSlotOrder.slice()
+      : [0, 1, 2, 3, 4];
+    const rotated = cur.slice(1).concat(cur[0]);
+    app.globalData.design.yarnSlotOrder = rotated;
+    this.gestureSnapshot = null;
+    this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onResetYarnSlots() {
+    app.haptic();
+    this.pushUndoSnapshot();
+    app.globalData.design.yarnSlotOrder = [0, 1, 2, 3, 4];
+    this.gestureSnapshot = null;
+    this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
     this.redraw(1);
     this.queuePersist(true);
   },
@@ -1635,6 +1759,37 @@ Page({
     });
   },
 
+  onSetSealPreset(e) {
+    app.haptic();
+    const val = String(e.currentTarget.dataset.seal || '').slice(0, 4);
+    this.setData({
+      sealText: val,
+      showSealInput: false
+    }, () => {
+      this.drawExportThumb();
+      this.queuePersist();
+    });
+  },
+
+  onToggleSealInput() {
+    app.haptic();
+    this.setData({ showSealInput: !this.data.showSealInput });
+  },
+
+  onSealTextInput(e) {
+    const val = String((e && e.detail && e.detail.value) || '').slice(0, 4);
+    this.setData({ sealText: val });
+    this.scheduleExportThumb();
+    this.queuePersist();
+  },
+
+  onOpenArtisanSpec() {
+    app.haptic();
+    this.flushPersist(false);
+    this.setData({ activeSheet: '' });
+    wx.navigateTo({ url: '/packages/artisan/spec/index' });
+  },
+
   scheduleExportThumb() {
     if (this.exportThumbTimer) clearTimeout(this.exportThumbTimer);
     this.exportThumbTimer = setTimeout(() => this.drawExportThumb(), 120);
@@ -1668,7 +1823,10 @@ Page({
         highlightPinzi: false
       });
     } else {
-      renderPostcard(ctx, woven, w, h, this.data.customTitle, this.data.customSubtitle, bgStyle, clothGroundHex, { highQuality });
+      renderPostcard(ctx, woven, w, h, this.data.customTitle, this.data.customSubtitle, bgStyle, clothGroundHex, {
+        highQuality,
+        sealText: this.data.sealText || ''
+      });
     }
   },
 

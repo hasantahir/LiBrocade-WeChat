@@ -1780,3 +1780,221 @@
 .care-mode .stepper-sub {
   font-size: 23rpx;
 }
+
+/* ==================== STAGE 1 TEXTILE CAD CONTROLS ==================== */
+
+/* Loom Mode Read-Only Diagnostic Float Checker Pill */
+.float-diag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 20rpx;
+  margin-bottom: 10rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #243447;
+  align-self: center;
+}
+
+.float-diag-warn {
+  background: rgba(254, 243, 199, 0.94);
+  border: 1rpx solid rgba(217, 119, 6, 0.45);
+  color: #92400E;
+}
+
+.float-diag-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 999rpx;
+  background: #9CA3AF;
+}
+
+.float-diag-dot.dot-ok {
+  background: #16A34A;
+}
+
+.float-diag-dot.dot-warn {
+  background: #DC2626;
+}
+
+.float-diag-sep {
+  opacity: 0.45;
+}
+
+.float-diag-mode {
+  color: #B7473A;
+}
+
+/* Yarn Fiber Material Pill Strip (inside Yarn Drawer) */
+.fiber-strip {
+  display: flex;
+  flex-direction: row;
+  gap: 10rpx;
+  margin-bottom: 18rpx;
+}
+
+.fiber-pill {
+  flex: 1;
+  text-align: center;
+  padding: 12rpx 6rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1rpx solid rgba(22, 28, 38, 0.10);
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #374151;
+}
+
+.fiber-pill-active {
+  background: #1E2A38;
+  color: #FFFDF8;
+  border-color: #1E2A38;
+}
+
+/* O(1) Yarn Slot Swapper Card */
+.slot-swap-card {
+  background: rgba(22, 28, 38, 0.045);
+  border-radius: 20rpx;
+  padding: 14rpx 18rpx;
+  margin-bottom: 18rpx;
+}
+
+.swap-mini-btn {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #374151;
+}
+
+.swap-mini-primary {
+  background: #B7473A;
+  color: #FFFDF8;
+}
+
+.swatch-slot-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.swatch-slot-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+  padding: 8rpx 4rpx;
+  border-radius: 14rpx;
+  border: 2rpx solid transparent;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.swatch-slot-picked {
+  border-color: #B7473A;
+  background: rgba(183, 71, 58, 0.12);
+}
+
+.swatch-slot-dot {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid rgba(22, 28, 38, 0.22);
+}
+
+.swatch-slot-num {
+  font-size: 18rpx;
+  font-weight: 700;
+  color: #6B7280;
+}
+
+/* 5 Hainan Li Dialect Colorway Variant Strip */
+.dialect-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.dialect-row {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 14rpx;
+  padding: 4rpx 2rpx 8rpx;
+}
+
+.dialect-card {
+  width: 132rpx;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10rpx 8rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 2rpx solid transparent;
+  flex-shrink: 0;
+}
+
+.dialect-card-active {
+  border-color: #B7473A;
+  background: rgba(183, 71, 58, 0.10);
+}
+
+.dialect-thumb {
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 12rpx;
+  background: #203E60;
+  margin-bottom: 6rpx;
+}
+
+.dialect-name {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: #1E2A38;
+}
+
+.dialect-sub {
+  font-size: 18rpx;
+  color: #6B7280;
+}
+
+/* Artisan Spec Sheet Subpackage Entry Card (inside Export -> Loom Files tab) */
+.spec-entry-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 22rpx;
+  margin-bottom: 18rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #243447 0%, #1B2736 100%);
+  color: #FCFBF8;
+  box-shadow: 0 6rpx 16rpx rgba(27, 39, 54, 0.16);
+}
+
+.spec-entry-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  flex: 1;
+}
+
+.spec-entry-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #FCFBF8;
+}
+
+.spec-entry-sub {
+  font-size: 20rpx;
+  color: rgba(252, 251, 248, 0.76);
+}
+
+.spec-entry-arrow {
+  font-size: 38rpx;
+  font-weight: 600;
+  color: #E8DFB8;
+  margin-left: 12rpx;
+}

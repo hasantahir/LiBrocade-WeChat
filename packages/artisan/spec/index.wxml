@@ -1,0 +1,140 @@
+<!-- packages/artisan/spec/index.wxml — Lazy-Loaded Artisan Technical Spec & Yarn Calculator -->
+<view class="spec-page">
+  <view class="top-bar" style="padding-top: {{statusBarHeight + 8}}px;">
+    <view class="back-btn" bindtap="onBack">
+      <text class="back-icon">‹</text>
+      <text class="back-label">{{lang === 'zh' ? '返回工坊' : 'Studio'}}</text>
+    </view>
+    <text class="top-title">{{lang === 'zh' ? '织造工艺单与用纱估算' : 'Loom Spec & Yarn Calc'}}</text>
+    <view class="top-spacer"></view>
+  </view>
+
+  <scroll-view class="spec-scroll" scroll-y="true">
+    <!-- Hero Summary Card -->
+    <view class="card hero-card">
+      <view class="hero-head">
+        <view class="hero-titles">
+          <text class="hero-name">{{cardTitle}}</text>
+          <text class="hero-sub">{{cardSubtitle}}</text>
+        </view>
+        <view class="fiber-badge">
+          <text>{{lang === 'zh' ? spec.fiber.nameZh : spec.fiber.nameEn}}</text>
+        </view>
+      </view>
+
+      <view class="metric-grid">
+        <view class="metric-box">
+          <text class="metric-k">{{lang === 'zh' ? '成布尺寸' : 'Finished Size'}}</text>
+          <text class="metric-v">{{spec.widthCm}}×{{spec.heightCm}} cm</text>
+        </view>
+        <view class="metric-box">
+          <text class="metric-k">{{lang === 'zh' ? '总经 / 地纬' : 'Ends / Picks'}}</text>
+          <text class="metric-v">{{spec.warpEnds}} / {{spec.groundPicks}}</text>
+        </view>
+        <view class="metric-box">
+          <text class="metric-k">{{lang === 'zh' ? '密度 (每10cm)' : 'Density (/10cm)'}}</text>
+          <text class="metric-v">{{spec.epiPer10Cm}}×{{spec.ppiPer10Cm}}</text>
+        </view>
+        <view class="metric-box">
+          <text class="metric-k">{{lang === 'zh' ? '挑花杆 (唯一)' : 'Pattern Rods'}}</text>
+          <text class="metric-v">{{spec.uniqueRods}} {{lang === 'zh' ? '根' : 'rods'}}</text>
+        </view>
+        <view class="metric-box">
+          <text class="metric-k">{{lang === 'zh' ? '最长花纬浮线' : 'Max Float'}}</text>
+          <text class="metric-v {{spec.flaggedFloats > 0 ? 'warn-text' : ''}}">{{spec.maxFloat}} {{lang === 'zh' ? '针' : 'st'}}</text>
+        </view>
+        <view class="metric-box">
+          <text class="metric-k">{{lang === 'zh' ? '参考线密度' : 'Est. Yarn Tex'}}</text>
+          <text class="metric-v">~{{spec.tex}} tex</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Backstrap Loom Allowances Tuning Card -->
+    <view class="card">
+      <text class="section-title">{{lang === 'zh' ? '踞腰织机损耗基准（点击微调）' : 'Backstrap Loom Allowances'}}</text>
+
+      <view class="tune-row">
+        <text class="tune-label">{{lang === 'zh' ? '织缩率' : 'Crimp'}}</text>
+        <view class="pill-group">
+          <view wx:for="{{crimpOpts}}" wx:key="*this"
+                class="pill {{spec.crimpPct === item ? 'pill-on' : ''}}"
+                data-val="{{item}}" bindtap="onSetCrimp">{{item}}%</view>
+        </view>
+      </view>
+
+      <view class="tune-row">
+        <text class="tune-label">{{lang === 'zh' ? '机头机尾损耗' : 'Loom Waste'}}</text>
+        <view class="pill-group">
+          <view wx:for="{{wasteOpts}}" wx:key="*this"
+                class="pill {{spec.loomWasteCm === item ? 'pill-on' : ''}}"
+                data-val="{{item}}" bindtap="onSetWaste">{{item}} cm</view>
+        </view>
+      </view>
+
+      <view class="tune-row">
+        <text class="tune-label">{{lang === 'zh' ? '单端流苏长度' : 'Fringe / End'}}</text>
+        <view class="pill-group">
+          <view wx:for="{{fringeOpts}}" wx:key="*this"
+                class="pill {{spec.fringeCm === item ? 'pill-on' : ''}}"
+                data-val="{{item}}" bindtap="onSetFringe">{{item}} cm</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- Per-Colour Yarn Consumption Table -->
+    <view class="card">
+      <view class="table-head-row">
+        <text class="section-title">{{lang === 'zh' ? '分色用纱清单' : 'Yarn Breakdown by Colour'}}</text>
+        <text class="total-chip">{{spec.totalMeters}} m · {{spec.totalGrams}} g</text>
+      </view>
+
+      <view class="yarn-table">
+        <view class="yarn-tr yarn-th">
+          <text class="col-swatch">{{lang === 'zh' ? '色' : 'Col'}}</text>
+          <text class="col-role">{{lang === 'zh' ? '纱线用途' : 'Yarn Role'}}</text>
+          <text class="col-m">{{lang === 'zh' ? '长度 (m)' : 'Meters'}}</text>
+          <text class="col-g">{{lang === 'zh' ? '重量 (g)' : 'Grams'}}</text>
+        </view>
+
+        <view wx:for="{{spec.items}}" wx:key="hex" class="yarn-tr">
+          <view class="col-swatch">
+            <view class="swatch-dot" style="background: {{item.hex}};"></view>
+          </view>
+          <view class="col-role">
+            <text class="role-name">{{lang === 'zh' ? item.labelZh : item.labelEn}}</text>
+            <text class="role-hex">{{item.hex}}</text>
+          </view>
+          <text class="col-m num">{{item.meters}} m</text>
+          <text class="col-g num">{{item.grams}} g</text>
+        </view>
+
+        <view class="yarn-tr yarn-total">
+          <text class="col-swatch">Σ</text>
+          <text class="col-role">{{lang === 'zh' ? '全部纱线合计' : 'Total Yarn Needed'}}</text>
+          <text class="col-m num">{{spec.totalMeters}} m</text>
+          <text class="col-g num">{{spec.totalGrams}} g</text>
+        </view>
+      </view>
+
+      <text class="hint-note">
+        {{lang === 'zh' ? '提示：已计入织缩、机头绑扎、断纬回头及流苏；实际染线建议另加约 10% 安全冗余。' : 'Includes crimp, backstrap loom waste, weft turns & fringe. Add ~10% buffer when winding/dyeing.'}}
+      </text>
+    </view>
+
+    <view class="bottom-spacer"></view>
+  </scroll-view>
+
+  <!-- Fixed Action Footer -->
+  <view class="action-bar">
+    <view class="act-btn act-secondary" bindtap="onShareWif">
+      <text>{{lang === 'zh' ? '📤 发送 .wif 织机文件' : '📤 Share .wif'}}</text>
+    </view>
+    <view class="act-btn act-primary" bindtap="onSaveSpecPng">
+      <text>{{saving ? (lang === 'zh' ? '生成中…' : 'Rendering…') : (lang === 'zh' ? '💾 保存 A4 工艺单 PNG' : '💾 Save A4 Spec PNG')}}</text>
+    </view>
+  </view>
+
+  <!-- Offscreen A4 Export Canvas -->
+  <canvas type="2d" id="specExportCanvas" class="hidden-canvas" style="width: 1654px; height: 2339px;"></canvas>
+</view>
