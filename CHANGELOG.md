@@ -5,6 +5,15 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.4.3] (2026-12-07)
+
+### Fixed — Subdivision Flag Emoji Rendering (`🏴󠁧󠁢󠁳󠁣󠁴󠁿`, `🏴󠁧󠁢󠁥󠁮󠁧󠁿`, `🏴󠁧󠁢󠁷󠁬󠁳󠁿`) on Exported Postcards & Share Cards
+- **Inline vector subdivision flags (`engine/renderer.js`):** Added `fillTextWithFlags()` and `drawInlineSubdivisionFlag()` so Unicode tag-sequence subdivision flags (such as the Scottish Saltire `🏴󠁧󠁢󠁳󠁣󠁴󠁿` in `"with ❤️ from 🏴󠁧󠁢󠁳󠁣󠁴󠁿"`, plus `🏴󠁧󠁢󠁥󠁮󠁧󠁿` and `🏴󠁧󠁢󠁷󠁬󠁳󠁿`) render as crisp rounded-corner vector flags inline on Canvas 2D exports instead of falling back to a bare black flag `🏴` on Android/iOS Skia.
+- **Input length headroom (`pages/studio/index.wxml`):** Raised custom postcard title & subtitle `maxlength` from `48` to `80` so multi-codepoint emoji sequences never truncate mid-tag.
+- **Tests (`tests/run.js`):** Expanded to **59 automated checks** verifying inline vector Saltire rendering on Postcard exports.
+
+---
+
 ## [3.4.2] (2026-12-07)
 
 ### Fixed — Authentic Horizontal Repp Ground Ridges Parallel to Pattern Weft Floats (`经面纬棱`)

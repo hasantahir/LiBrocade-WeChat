@@ -849,6 +849,19 @@ function recordingCtx() {
       horizGround > 80 && vertGround === 0, `horiz=${horizGround}, vert=${vertGround}`);
   }
 
+  // 8n. Inline vector subdivision flag rendering (🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scotland Saltire) on Canvas 2D exports
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wFlag = app.buildCurrentWoven();
+    const flagCtx = recordingCtx();
+    const scotSub = 'with \u2764\uFE0F from \uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F';
+    renderer.renderPostcard(flagCtx, wFlag, 1200, 1500, 'Peace & Joy', scotSub, 'charcoal', '#164A6C');
+    const drewTextPrefix = flagCtx.calls.some(([k, a]) => k === 'fillText' && String(a[0]).indexOf('with') >= 0 && String(a[0]).indexOf('\uD83C\uDFF4') < 0);
+    const drewSaltireCurve = flagCtx.calls.filter(([k]) => k === 'quadraticCurveTo').length >= 4;
+    check('export text renders Scotland flag 🏴󠁧󠁢󠁳󠁣󠁴󠁿 as inline vector Saltire instead of bare black flag 🏴',
+      drewTextPrefix && drewSaltireCurve);
+  }
+
   setDesign({});
 }
 

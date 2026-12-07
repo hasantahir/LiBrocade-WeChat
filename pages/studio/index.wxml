@@ -596,7 +596,7 @@
                 <input
                   class="glass-input"
                   value="{{customTitle}}"
-                  maxlength="48"
+                  maxlength="80"
                   placeholder="{{zh ? '自定义主标题 / 祝福语' : 'Custom title or greeting'}}"
                   placeholder-class="input-ph"
                   bindinput="onPostcardTitleInput"
@@ -607,7 +607,7 @@
                   class="glass-input glass-input-sm"
                   style="flex: 1;"
                   value="{{customSubtitle}}"
-                  maxlength="48"
+                  maxlength="80"
                   placeholder="{{zh ? '自定义副标题 / 署名' : 'Custom subtitle / signature'}}"
                   placeholder-class="input-ph"
                   bindinput="onPostcardSubtitleInput"

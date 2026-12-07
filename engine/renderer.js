@@ -86,6 +86,166 @@ function sanitizeCanvasText(raw) {
 }
 
 /**
+ * Draw crisp vector subdivision flags inline on Canvas 2D, because WeChat Android/iOS
+ * Canvas 2D fillText() does not shape Unicode Tag-Sequence flags (🏴󠁧󠁢󠁳󠁣󠁴󠁿, 🏴󠁧󠁢󠁥󠁮󠁧󠁿, 🏴󠁧󠁢󠁷󠁬󠁳󠁿)
+ * and otherwise falls back to a bare black flag 🏴.
+ */
+function drawInlineSubdivisionFlag(ctx, code, x, y, w, h) {
+  const r = Math.max(1.2, Math.min(w, h) * 0.12);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.clip();
+
+  if (code === 'gbsct') {
+    // Scotland (Saltire): blue #005EB8 field with white diagonal cross
+    ctx.fillStyle = '#005EB8';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(1.6, h * 0.20);
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.08, y - h * 0.08);
+    ctx.lineTo(x + w * 1.08, y + h * 1.08);
+    ctx.moveTo(x + w * 1.08, y - h * 0.08);
+    ctx.lineTo(x - w * 0.08, y + h * 1.08);
+    ctx.stroke();
+  } else if (code === 'gbeng') {
+    // England (St George's Cross): white field with crimson cross
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#CF142B';
+    const bar = Math.max(1.6, h * 0.22);
+    ctx.fillRect(x, y + (h - bar) / 2, w, bar);
+    ctx.fillRect(x + (w - bar) / 2, y, bar, h);
+  } else if (code === 'gbwls') {
+    // Wales: white over green with red heraldic dragon silhouette
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x, y, w, h * 0.5);
+    ctx.fillStyle = '#00AB39';
+    ctx.fillRect(x, y + h * 0.5, w, h * 0.5);
+    ctx.fillStyle = '#D30731';
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.5, y + h * 0.52, w * 0.28, h * 0.24, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Subtle crisp border around the flag
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.lineWidth = Math.max(0.6, h * 0.045);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+}
+
+const SUBDIV_FLAGS = [
+  { seq: '\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F', code: 'gbsct' },
+  { seq: '\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F', code: 'gbeng' },
+  { seq: '\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC77\uDB40\uDC6C\uDB40\uDC73\uDB40\uDC7F', code: 'gbwls' }
+];
+
+function tokenizeSubdivisionFlags(text) {
+  const s = String(text || '');
+  const tokens = [];
+  let pos = 0;
+  let hasFlag = false;
+  while (pos < s.length) {
+    let bestIdx = -1;
+    let bestFlag = null;
+    for (let i = 0; i < SUBDIV_FLAGS.length; i++) {
+      const idx = s.indexOf(SUBDIV_FLAGS[i].seq, pos);
+      if (idx >= 0 && (bestIdx < 0 || idx < bestIdx)) {
+        bestIdx = idx;
+        bestFlag = SUBDIV_FLAGS[i];
+      }
+    }
+    if (bestIdx < 0) {
+      tokens.push({ type: 'text', value: s.slice(pos) });
+      break;
+    }
+    if (bestIdx > pos) tokens.push({ type: 'text', value: s.slice(pos, bestIdx) });
+    tokens.push({ type: 'flag', code: bestFlag.code });
+    hasFlag = true;
+    pos = bestIdx + bestFlag.seq.length;
+  }
+  return { tokens, hasFlag };
+}
+
+/**
+ * Drop-in Canvas 2D fillText replacement that renders Unicode subdivision flags
+ * (🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scotland, 🏴󠁧󠁢󠁥󠁮󠁧󠁿 England, 🏴󠁧󠁢󠁷󠁬󠁳󠁿 Wales) as crisp vector flags inline.
+ */
+function fillTextWithFlags(ctx, text, x, y, fontPx, maxWidth) {
+  const { tokens, hasFlag } = tokenizeSubdivisionFlags(text);
+  if (!hasFlag) {
+    ctx.fillText(text, x, y, maxWidth);
+    return;
+  }
+
+  const flagH = fontPx * 0.84;
+  const flagW = flagH * 1.5;
+  const pad = fontPx * 0.08;
+  const widths = tokens.map((tok) => {
+    if (tok.type === 'flag') return flagW + pad * 2;
+    const m = ctx.measureText ? ctx.measureText(tok.value) : null;
+    return (m && typeof m.width === 'number') ? m.width : tok.value.length * fontPx * 0.56;
+  });
+  const totalW = widths.reduce((a, b) => a + b, 0);
+  const scaleX = (maxWidth && totalW > maxWidth && totalW > 0) ? (maxWidth / totalW) : 1;
+
+  const align = ctx.textAlign || 'left';
+  const baseline = ctx.textBaseline || 'alphabetic';
+  let startX = x;
+  if (align === 'center') startX = x - (totalW * scaleX) / 2;
+  else if (align === 'right' || align === 'end') startX = x - totalW * scaleX;
+
+  let flagY = y - flagH * 0.86;
+  if (baseline === 'middle') flagY = y - flagH * 0.5;
+  else if (baseline === 'top') flagY = y + fontPx * 0.08;
+  else if (baseline === 'bottom') flagY = y - flagH;
+
+  ctx.save();
+  if (scaleX < 1) {
+    ctx.translate(startX, 0);
+    ctx.scale(scaleX, 1);
+    startX = 0;
+  }
+  ctx.textAlign = 'left';
+  let curX = startX;
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    if (tok.type === 'flag') {
+      drawInlineSubdivisionFlag(ctx, tok.code, curX + pad, flagY, flagW, flagH);
+    } else if (tok.value) {
+      ctx.fillText(tok.value, curX, y);
+    }
+    curX += widths[i];
+  }
+  ctx.restore();
+}
+
+/**
  * Draw a rounded square path centered at (0, 0) with half-size hs and corner radius r.
  */
 function roundedSquarePath(ctx, hs, r) {
@@ -1249,16 +1409,19 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     if (titleStr.length > 0) {
-      const charFactor = titleStr.length > 16 ? 0.042 : (titleStr.length > 9 ? 0.054 : 0.068);
+      const visualLen = titleStr.replace(/\uD83C\uDFF4(?:\uDB40[\uDC20-\uDC7F])+/g, 'XX').length;
+      const charFactor = visualLen > 16 ? 0.042 : (visualLen > 9 ? 0.054 : 0.068);
+      const titlePx = Math.round(width * charFactor);
       ctx.fillStyle = theme.titleCol;
-      ctx.font = `600 ${Math.round(width * charFactor)}px ${textFont}`;
-      ctx.fillText(titleStr, width / 2, Math.round(height * 0.815), width - m * 5.2);
+      ctx.font = `600 ${titlePx}px ${textFont}`;
+      fillTextWithFlags(ctx, titleStr, width / 2, Math.round(height * 0.815), titlePx, width - m * 5.2);
     }
 
     if (subStr.length > 0) {
+      const subPx = Math.round(width * 0.027);
       ctx.fillStyle = theme.subCol;
-      ctx.font = `${Math.round(width * 0.027)}px ${textFont}`;
-      ctx.fillText(subStr, width / 2, Math.round(height * (titleStr.length > 0 ? 0.878 : 0.835)), width - m * 5.2);
+      ctx.font = `${subPx}px ${textFont}`;
+      fillTextWithFlags(ctx, subStr, width / 2, Math.round(height * (titleStr.length > 0 ? 0.878 : 0.835)), subPx, width - m * 5.2);
     }
   }
   ctx.restore();
@@ -1315,14 +1478,16 @@ function renderShareCard(ctx, woven, width, height, opts = {}) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   if (titleStr) {
+    const titlePx = Math.max(11, Math.round(height * 0.062));
     ctx.fillStyle = theme.titleCol;
-    ctx.font = `700 ${Math.max(11, Math.round(height * 0.062))}px ${textFont}`;
-    ctx.fillText(titleStr, width / 2, divY + footerH * 0.38, maxTextW);
+    ctx.font = `700 ${titlePx}px ${textFont}`;
+    fillTextWithFlags(ctx, titleStr, width / 2, divY + footerH * 0.38, titlePx, maxTextW);
   }
   if (subStr) {
+    const subPx = Math.max(9, Math.round(height * 0.038));
     ctx.fillStyle = theme.subCol;
-    ctx.font = `${Math.max(9, Math.round(height * 0.038))}px ${textFont}`;
-    ctx.fillText(subStr, width / 2, divY + footerH * 0.72, maxTextW);
+    ctx.font = `${subPx}px ${textFont}`;
+    fillTextWithFlags(ctx, subStr, width / 2, divY + footerH * 0.72, subPx, maxTextW);
   }
   ctx.restore();
 }
