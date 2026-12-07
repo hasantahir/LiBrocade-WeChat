@@ -829,6 +829,26 @@ function recordingCtx() {
       `suggested=${symInfo.suggested}, lr=${symInfo.lrScore.toFixed(2)}, tb=${symInfo.tbScore.toFixed(2)}`);
   }
 
+  // 8m. Authentic warp-faced horizontal repp ground ribs parallel to pattern weft floats
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wRepp = app.buildCurrentWoven();
+    const reppCtx = recordingCtx();
+    renderer.renderCloth(reppCtx, wRepp, 390, 760, { mode: 'face', zoomLevel: 'full', fringe: false });
+    let horizGround = 0, vertGround = 0;
+    for (let i = 0; i < reppCtx.calls.length - 1; i++) {
+      const a = reppCtx.calls[i], b = reppCtx.calls[i + 1];
+      if (a[0] === 'moveTo' && b[0] === 'lineTo') {
+        const dx = Math.abs(b[1][0] - a[1][0]);
+        const dy = Math.abs(b[1][1] - a[1][1]);
+        if (dx > 20 && dy < 0.01) horizGround++;
+        else if (dy > 20 && dx < 0.01) vertGround++;
+      }
+    }
+    check('warp-faced ground renders horizontal repp ridges parallel to pattern floats (not perpendicular vertical bars)',
+      horizGround > 80 && vertGround === 0, `horiz=${horizGround}, vert=${vertGround}`);
+  }
+
   setDesign({});
 }
 

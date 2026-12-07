@@ -5,6 +5,17 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.4.2] (2026-12-07)
+
+### Fixed — Authentic Horizontal Repp Ground Ridges Parallel to Pattern Weft Floats (`经面纬棱`)
+- **Textile-accurate ground weave orientation (`engine/renderer.js`, `engine/pinzi.js`):**
+  - Replaced perpendicular vertical ground `warpRib` stripes with **horizontal warp-faced plain-weave repp ridges (`经面纬棱`)** running **parallel** to the supplementary pattern weft floats (matching physical Hainan Li backstrap brocades, where tightly packed vertical warp ends arch sharply over each firmly beaten horizontal weft pick to produce prominent horizontal ridges with crisp dark weft-to-weft troughs).
+  - Preserved 100% of warp-dyed ikat (`美孚扎染`), warp stripes (`field:stripes`), and multi-stripe vertical selvedges by scanning horizontal runs per row, added subtle micro warp-end interlacement grain at macro zoom (`detail >= 3`), and tuned float thickness (`0.84 * Py`) so consecutive pattern rows sit cleanly on their matching horizontal ridges.
+  - Added matching horizontal repp grooves to vector SVG exports (`generateSvg()`).
+- **Tests (`tests/run.js`):** Expanded to **58 automated checks** verifying horizontal repp ridge orientation (`horizGround > 80 && vertGround === 0`).
+
+---
+
 ## [3.4.1] (2026-12-07)
 
 ### Added & Fixed — 5-Colour Draw Palette, Centered Mirror Axis, Glitch-Free Pinch/Pan, Aligned Yarns, Left-to-Right Loom Animation & Inherent Photo Symmetry

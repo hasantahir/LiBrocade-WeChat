@@ -592,69 +592,68 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     });
   }
 
-  // 2. Dense Warp-Faced Plain-Weave Ground
+  // 2. Authentic Warp-Faced Repp Plain-Weave Ground (经面纬棱)
+  // In real Hainan Li backstrap brocade, tightly packed warp ends arch sharply over each
+  // beaten horizontal weft pick, producing prominent HORIZONTAL repp ridges parallel to the
+  // coloured pattern weft floats (with subtle micro warp-end grain visible at macro zoom).
   const gfill = new Map();
-  const warpRib = new Map();
-  const bead0 = new Map();
-  const bead1 = new Map();
+  const reppBody = new Map();
+  const reppCrown = new Map();
+  const microWarpTicks = [];
 
-  for (let c = visColLo; c <= visColHi; c++) {
-    const tone = colTone[c];
-    const x = c * Px;
-    let r = visRowLo;
-    while (r <= visRowHi) {
+  for (let r = visRowLo; r <= visRowHi; r++) {
+    const rTone = rowTone[r] || 1;
+    const y = r * Py;
+    const yc = (r + 0.5) * Py;
+    let c = visColLo;
+    while (c <= visColHi) {
       const idx = c * nr + r;
       const gi = warpDyed[idx] > 0 ? warpDyed[idx] : (gground[idx] || 1);
-      let r1 = r + 1;
-      while (r1 <= visRowHi) {
-        const i2 = c * nr + r1;
+      let c1 = c + 1;
+      while (c1 <= visColHi) {
+        const i2 = c1 * nr + r;
         const g2 = warpDyed[i2] > 0 ? warpDyed[i2] : (gground[i2] || 1);
         if (g2 !== gi) break;
-        r1++;
+        c1++;
       }
-      const base = scaleRgb(colours[gi], tone);
-      const y = r * Py;
-      const h = (r1 - r) * Py;
-      // Realistic warp-faced plain-weave ground (continuous warp ribs with subtle matte undulation,
-      // matching real Hainan Li brocade rather than a high-contrast checkerboard!)
-      const valley = yarns ? mixScalar(base, 0, detail >= 3 ? 0.14 : 0.16) : base;
-      addBucket(gfill, valley, [x - 0.15, y - 0.15, Px + 0.3, h + 0.3]);
+      const x = c * Px;
+      const spanW = (c1 - c) * Px;
+      const base = scaleRgb(colours[gi], rTone);
+      const valley = yarns ? mixScalar(base, 0, detail >= 3 ? 0.28 : 0.22) : base;
+      addBucket(gfill, valley, [x - 0.15, y - 0.15, spanW + 0.3, Py + 0.3]);
 
       if (yarns) {
-        const crown = mixScalar(base, 1, detail >= 3 ? (0.045 + 0.03 * lum(base)) : (0.07 + 0.05 * lum(base)));
+        const ridgeCol = mixScalar(base, 1, 0.02);
+        const crownCol = mixScalar(base, 1, detail >= 3 ? (0.09 + 0.06 * lum(base)) : (0.07 + 0.05 * lum(base)));
+        addBucket(reppBody, ridgeCol, [x, yc, x + spanW, yc]);
+        addBucket(reppCrown, crownCol, [x, yc + 0.14 * Py, x + spanW, yc + 0.14 * Py]);
         if (detail >= 3) {
-          for (let j = 0; j < b; j++) {
-            const xt = x + (j + 0.5) * Tx;
-            // Continuous warp thread body + gentle plain-weave crown undulation
-            addBucket(warpRib, mixScalar(base, 1, 0.015), [xt, y, xt, y + h]);
-            const up = ((r * b + c * b + j + (isBack ? 1 : 0)) & 1) === 0;
-            addBucket(up ? bead0 : bead1, crown, [xt, y, xt, y + h]);
+          // Subtle micro warp-end interlacement ticks along the horizontal ridge (never overpowering the horizontal rib!)
+          const stepX = Math.max(Tx, Px * 0.5);
+          const phase = ((r & 1) === 1 ? 0.5 : 0) * stepX;
+          for (let xt = x + phase; xt < x + spanW; xt += stepX) {
+            microWarpTicks.push([xt, yc - 0.34 * Py, xt, yc + 0.34 * Py]);
           }
-        } else {
-          addBucket(warpRib, crown, [x + 0.5 * Px, y, x + 0.5 * Px, y + h]);
         }
       }
-      r = r1;
+      c = c1;
     }
   }
 
   flushRects(ctx, gfill);
   if (yarns) {
-    if (detail >= 3) {
-      flushSegs(ctx, warpRib, 0.86 * Tx, 'butt');
-      const on = 0.92 * Ty;
-      const off = 2 * Ty - on;
-      flushSegs(ctx, bead0, 0.78 * Tx, 'butt', [on, off], on * 0.5 - 0.5 * Ty + 4 * Ty);
-      flushSegs(ctx, bead1, 0.78 * Tx, 'butt', [on, off], on * 0.5 - 1.5 * Ty + 4 * Ty);
-    } else {
-      flushSegs(ctx, warpRib, Math.max(0.7, 0.62 * Px), 'butt');
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.09)';
-      ctx.lineWidth = Math.max(0.45, Py * 0.22);
+    // Horizontal weft-wise repp ridges parallel to the pattern floats
+    flushSegs(ctx, reppBody, Math.max(0.75, 0.72 * Py), 'butt');
+    flushSegs(ctx, reppCrown, Math.max(0.45, 0.26 * Py), 'butt');
+    if (detail >= 3 && microWarpTicks.length > 0) {
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.10)';
+      ctx.lineWidth = Math.max(0.45, Tx * 0.16);
+      ctx.lineCap = 'butt';
       ctx.beginPath();
-      for (let r = visRowLo; r <= visRowHi; r++) {
-        const y = r * Py;
-        ctx.moveTo(visColLo * Px, y);
-        ctx.lineTo((visColHi + 1) * Px, y);
+      for (let i = 0; i < microWarpTicks.length; i++) {
+        const s = microWarpTicks[i];
+        ctx.moveTo(s[0], s[1]);
+        ctx.lineTo(s[2], s[3]);
       }
       ctx.stroke();
     }
@@ -692,9 +691,9 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     }
   }
 
-  // 4. Matte Spun-Cotton Pattern Floats — strictly aligned to grid elements (zero vertical waver or protruding twist ticks)
+  // 4. Matte Spun-Cotton Pattern Floats — strictly aligned to horizontal repp rows (zero vertical waver or protruding twist ticks)
   const activeRuns = (isBack && !isEmbroidery) ? backFloats : runs;
-  const hh = (isEmbroidery ? 0.86 : 0.90) * Py;
+  const hh = (isEmbroidery ? 0.86 : 0.84) * Py;
   const ge = (isEmbroidery ? 0.05 : 0.03) * Px;
   const yshadow = new Map();
   const yrim = new Map();

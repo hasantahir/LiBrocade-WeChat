@@ -1868,9 +1868,16 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
     }
   }
 
-  // Pattern floats — v3.1.3 matte spun-cotton (butt caps, 0.94*Py, quantized slub, diffuse crown)
+  // Horizontal warp-faced repp ridge grooves (经面纬棱) running parallel to pattern weft floats
+  const ribGroove = [];
+  for (let r = 0; r <= nr; r++) {
+    ribGroove.push(`M0,${(r * Py).toFixed(1)}H${W.toFixed(1)}`);
+  }
+  out.push(`    <path d="${ribGroove.join('')}" stroke="rgba(0,0,0,0.22)" stroke-width="${(Py * 0.22).toFixed(1)}" fill="none"/>`);
+
+  // Pattern floats — v3.1.3 matte spun-cotton (butt caps, 0.84*Py, quantized slub, diffuse crown)
   out.push('    <g clip-path="url(#c)">');
-  const hh = 0.94 * Py;
+  const hh = 0.84 * Py;
   const tuck = 0.04 * Py;
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i];
