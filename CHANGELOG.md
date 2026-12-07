@@ -5,6 +5,23 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.4.0] (2026-12-07)
+
+### Added & Fixed — Artisan Weaver Feedback (Exact Diamond Symmetry, Realistic Warp-Faced Ground & 180-Cell Downloadable Chart Designer)
+- **Eliminated half-brick diamond asymmetry across all procedural bands & fields (`engine/pinzi.js`):**
+  - Added `wrapSym()` and lattice-aligned coordinates (`xReal = c + rowOffset(lattice, r)`) with exact Pinzi half-step Manhattan metric (`2*|u| + |dy|`) across `drawOpenDiamondBand` (`鸟鹿多层锦` diamond band), `composeHeritageDiamond` (`满地回纹锦`), all 8 `drawBand` borders, `drawSerratedZigzagBand`, and central `diamonds`, `medallions`, and `crosses` fields.
+  - Every diamond, nested lozenge, star-flower border, and chevron is now **100% left-right & top-bottom mirror-symmetric** (`asymRows = 0`) on both Pinzi (`品字斜格`) and Square (`标准方格`) lattices with zero half-brick lean or stray half-cell gaps.
+- **Authentic warp-faced ground rendering (`engine/renderer.js`):**
+  - Replaced the loud high-contrast macro checkerboard ground with **continuous parallel warp ribs and subtle matte plain-weave undulation** matching real single-face Hainan Li brocade textiles.
+- **Artisan 180-Cell Downloadable Chart Designer (`pages/create/`, `engine/renderer.js`, `engine/storage.js`):**
+  - Expanded the Chart Designer grid up to **`180×180` cells** (`21`, `41`, `61`, `91`, `121`, `180` presets + `±10` stepper), with **viewport-culled 60 FPS rendering**, **`1×–8×` Zoom + 2-finger pinch/pan directly on the grid**, **5-cell & 10-cell bold graph-paper counting guides**, and **4-way symmetry (`↔ 左右` + `↕ 上下` mirror)**.
+  - Fixed grid-mode alignment: switching between **`品字格 (Pinzi)`** and **`标准方格 (Square)`** now faithfully preserves the chosen lattice in live previews AND when weaving into the Studio cloth (never forcing Pinzi onto Square drawings).
+  - Added **1-tap `📥 下载高清图纸 (Save Chart PNG)`** powered by `renderArtisanChart()` (up to **`2880×3100 px`**, numbered row/column margins every 5/10 cells, yarn stitch-count legend, zero watermark) so weavers can download and weave directly from their chart.
+  - Upgraded `engine/storage.js` with Run-Length Encoding (`encodeRowRle` / `decodeRowRle`) so `180×180` drafts persist compactly across WeChat interruptions.
+- **Tests (`tests/run.js`):** Expanded to **54 automated checks** including mathematical zero-asymmetry proofs on both Pinzi & Square lattices and a `180×180` RLE persistence + `2880×3100` chart render check.
+
+---
+
 ## [3.3.4] (2026-12-06)
 
 ### Improved — Panoramic Brocade Recognition Accuracy, 60 FPS Pinch-to-Zoom & Print-HD PNG Exports

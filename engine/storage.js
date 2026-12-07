@@ -24,11 +24,13 @@ function safeGet(key) {
   return null;
 }
 
+const MAX_GRID_DIM = 181;
+
 function safeSet(key, value) {
   try {
     if (typeof wx !== 'undefined' && typeof wx.setStorageSync === 'function') {
       const json = JSON.stringify(value);
-      if (json.length > 64 * 1024) return false;
+      if (json.length > 256 * 1024) return false;
       wx.setStorageSync(key, json);
       return true;
     }
@@ -36,33 +38,78 @@ function safeSet(key, value) {
   return false;
 }
 
+function encodeRowRle(row) {
+  const n = row.length;
+  let hasFg = false;
+  for (let i = 0; i < n; i++) {
+    if (row[i] > 0) { hasFg = true; break; }
+  }
+  if (!hasFg) return '';
+  const parts = [];
+  let i = 0;
+  while (i < n) {
+    const v = row[i] & 3;
+    let j = i + 1;
+    while (j < n && (row[j] & 3) === v) j++;
+    parts.push(`${v}:${j - i}`);
+    i = j;
+  }
+  return parts.join(',');
+}
+
+function decodeRowRle(raw, width) {
+  const arr = new Uint8Array(width);
+  if (!raw) return arr;
+  if (typeof raw === 'string') {
+    if (raw.indexOf(':') >= 0) {
+      let col = 0;
+      const parts = raw.split(',');
+      for (let i = 0; i < parts.length && col < width; i++) {
+        const sep = parts[i].indexOf(':');
+        if (sep < 0) continue;
+        const v = Math.max(0, Math.min(3, parseInt(parts[i].slice(0, sep), 10) || 0));
+        const cnt = Math.max(0, parseInt(parts[i].slice(sep + 1), 10) || 0);
+        const end = Math.min(width, col + cnt);
+        if (v > 0) {
+          for (let c = col; c < end; c++) arr[c] = v;
+        }
+        col = end;
+      }
+      return arr;
+    }
+    for (let c = 0; c < width && c < raw.length; c++) {
+      const v = raw.charCodeAt(c) - 48;
+      arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
+    }
+    return arr;
+  }
+  for (let c = 0; c < width && c < raw.length; c++) {
+    const v = Number(raw[c]);
+    arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
+  }
+  return arr;
+}
+
 function serializeMotif(motif) {
   if (!motif || !Array.isArray(motif.rows) || !motif.w || !motif.h) return null;
-  if (motif.w > 64 || motif.h > 64) return null;
+  if (motif.w > MAX_GRID_DIM || motif.h > MAX_GRID_DIM) return null;
   return {
     w: motif.w,
     h: motif.h,
     nativePinzi: !!motif.nativePinzi,
     nameZh: motif.nameZh || '我的纹样',
     nameEn: motif.nameEn || 'My Motif',
-    rows: motif.rows.map((r) => Array.from(r).join(''))
+    rle: true,
+    rows: motif.rows.map((r) => encodeRowRle(r))
   };
 }
 
 function deserializeMotif(raw) {
   if (!raw || !Array.isArray(raw.rows) || !raw.w || !raw.h) return null;
-  const w = Math.max(1, Math.min(64, parseInt(raw.w, 10) || 0));
-  const h = Math.max(1, Math.min(64, parseInt(raw.h, 10) || 0));
+  const w = Math.max(1, Math.min(MAX_GRID_DIM, parseInt(raw.w, 10) || 0));
+  const h = Math.max(1, Math.min(MAX_GRID_DIM, parseInt(raw.h, 10) || 0));
   if (raw.rows.length !== h) return null;
-  const rows = raw.rows.map((r) => {
-    const arr = new Uint8Array(w);
-    const isStr = typeof r === 'string';
-    for (let c = 0; c < w && c < r.length; c++) {
-      const v = isStr ? (r.charCodeAt(c) - 48) : Number(r[c]);
-      arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
-    }
-    return arr;
-  });
+  const rows = raw.rows.map((r) => decodeRowRle(r, w));
   return {
     w,
     h,
@@ -227,31 +274,26 @@ function saveDoodleDraft(draft) {
     size: draft.size || draft.rows.length,
     pinzi: draft.pinzi !== false,
     mirror: draft.mirror !== false,
+    mirrorTB: !!draft.mirrorTB,
     brush: Number(draft.brush) || 1,
     activeTab: draft.activeTab === 'doodle' ? 'doodle' : 'upload',
-    rows: draft.rows.map((r) => Array.from(r).join(''))
+    rle: true,
+    rows: draft.rows.map((r) => encodeRowRle(r))
   });
 }
 
 function loadDoodleDraft() {
   const raw = safeGet(KEY_DOODLE);
   if (!raw || raw.v !== 1 || !Array.isArray(raw.rows) || raw.rows.length < 5) return null;
-  const size = Math.max(5, Math.min(64, parseInt(raw.size, 10) || raw.rows.length));
+  const size = Math.max(5, Math.min(MAX_GRID_DIM, parseInt(raw.size, 10) || raw.rows.length));
   if (raw.rows.length !== size) return null;
-  const rows = raw.rows.map((r) => {
-    const arr = new Uint8Array(size);
-    const isStr = typeof r === 'string';
-    for (let c = 0; c < size && c < r.length; c++) {
-      const v = isStr ? (r.charCodeAt(c) - 48) : Number(r[c]);
-      arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
-    }
-    return arr;
-  });
+  const rows = raw.rows.map((r) => decodeRowRle(r, size));
   return {
     savedAt: raw.savedAt || 0,
     size,
     pinzi: raw.pinzi !== false,
     mirror: raw.mirror !== false,
+    mirrorTB: !!raw.mirrorTB,
     brush: Math.max(0, Math.min(3, Number(raw.brush) || 1)),
     activeTab: raw.activeTab === 'doodle' ? 'doodle' : 'upload',
     rows

@@ -13,7 +13,7 @@
       {{zh ? '📷 拍照 / 传图识别' : '📷 Camera / Photo'}}
     </view>
     <view class="subtab {{activeTab === 'doodle' ? 'subtab-active' : ''}}" data-tab="doodle" catchtap="onSwitchTab">
-      {{zh ? '✏️ 品字斜格画板' : '✏️ Pinzi Doodle'}}
+      {{zh ? '✏️ 图纸绘制 (180格)' : '✏️ Chart Pad (180)'}}
     </view>
   </view>
 
@@ -283,35 +283,39 @@
     <view class="sticky-cta-spacer"></view>
   </view>
 
-  <!-- ==================== SUB-TAB B: LARGE FLEXIBLE PINZI DOODLE PAD ==================== -->
+  <!-- ==================== SUB-TAB B: ARTISAN 180-CELL CHART DESIGNER ==================== -->
   <view wx:if="{{activeTab === 'doodle'}}">
     <view class="card">
       <view class="row-between" style="margin-bottom:10rpx;">
-        <text class="section-title" style="margin-bottom:0;">{{doodlePinzi ? (zh ? '品字斜格画板' : 'Pinzi Brick Pad') : (zh ? '方格画板' : 'Square Pad')}} ({{doodleSize}}×{{doodleSize}})</text>
-        <view class="row">
-          <view class="pill sm-pill {{doodlePinzi ? 'pill-active' : ''}}" catchtap="onToggleDoodlePinzi" hover-class="box-press">
-            {{doodlePinzi ? (zh ? '品字格' : 'Pinzi') : (zh ? '方格' : 'Square')}}
+        <text class="section-title" style="margin-bottom:0;">{{doodlePinzi ? (zh ? '品字图纸' : 'Pinzi Chart') : (zh ? '方格图纸' : 'Square Chart')}} ({{doodleSize}}×{{doodleSize}})</text>
+        <view class="row" style="gap: 6rpx;">
+          <view class="pill xs-pill {{doodlePinzi ? 'pill-active' : ''}}" catchtap="onToggleDoodlePinzi" hover-class="box-press">
+            {{doodlePinzi ? (zh ? '品字格' : 'Pinzi') : (zh ? '标准方格' : 'Square')}}
           </view>
-          <view class="pill sm-pill {{doodleMirror ? 'pill-active' : ''}}" catchtap="onToggleDoodleMirror" hover-class="box-press">
-            🪞 {{zh ? '镜像' : 'Mirror'}}
+          <view class="pill xs-pill {{doodleMirror ? 'pill-active' : ''}}" catchtap="onToggleDoodleMirror" hover-class="box-press">
+            ↔ {{zh ? '左右' : 'L/R'}}
+          </view>
+          <view class="pill xs-pill {{doodleMirrorTB ? 'pill-active' : ''}}" catchtap="onToggleDoodleMirrorTB" hover-class="box-press">
+            ↕ {{zh ? '上下' : 'T/B'}}
           </view>
         </view>
       </view>
 
-      <!-- Flexible Grid Size Bar (15..61+ any size, preserves existing drawing!) -->
+      <!-- Flexible Artisan Chart Size Bar (21..180 cells, preserves existing drawing!) -->
       <view class="row-between doodle-size-bar">
         <scroll-view scroll-x class="size-preset-scroll">
           <view class="cat-row-inline">
-            <view class="pill xs-pill {{doodleSize === 15 ? 'pill-active' : ''}}" data-size="15" catchtap="onSetDoodleSize" hover-class="box-press">15×15</view>
-            <view class="pill xs-pill {{doodleSize === 21 ? 'pill-active' : ''}}" data-size="21" catchtap="onSetDoodleSize" hover-class="box-press">21×21</view>
-            <view class="pill xs-pill {{doodleSize === 31 ? 'pill-active' : ''}}" data-size="31" catchtap="onSetDoodleSize" hover-class="box-press">31×31</view>
-            <view class="pill xs-pill {{doodleSize === 41 ? 'pill-active' : ''}}" data-size="41" catchtap="onSetDoodleSize" hover-class="box-press">41×41</view>
-            <view class="pill xs-pill {{doodleSize === 51 ? 'pill-active' : ''}}" data-size="51" catchtap="onSetDoodleSize" hover-class="box-press">51×51</view>
+            <view class="pill xs-pill {{doodleSize === 21 ? 'pill-active' : ''}}" data-size="21" catchtap="onSetDoodleSize" hover-class="box-press">21格</view>
+            <view class="pill xs-pill {{doodleSize === 41 ? 'pill-active' : ''}}" data-size="41" catchtap="onSetDoodleSize" hover-class="box-press">41格</view>
+            <view class="pill xs-pill {{doodleSize === 61 ? 'pill-active' : ''}}" data-size="61" catchtap="onSetDoodleSize" hover-class="box-press">61格</view>
+            <view class="pill xs-pill {{doodleSize === 91 ? 'pill-active' : ''}}" data-size="91" catchtap="onSetDoodleSize" hover-class="box-press">91格</view>
+            <view class="pill xs-pill {{doodleSize === 121 ? 'pill-active' : ''}}" data-size="121" catchtap="onSetDoodleSize" hover-class="box-press">121格</view>
+            <view class="pill xs-pill {{doodleSize === 180 ? 'pill-active' : ''}}" data-size="180" catchtap="onSetDoodleSize" hover-class="box-press">180格</view>
           </view>
         </scroll-view>
         <view class="row size-stepper">
-          <view class="step-mini-btn" data-delta="-4" catchtap="onStepDoodleSize" hover-class="box-press">−</view>
-          <view class="step-mini-btn" data-delta="4" catchtap="onStepDoodleSize" hover-class="box-press">+</view>
+          <view class="step-mini-btn" data-delta="-10" catchtap="onStepDoodleSize" hover-class="box-press">−</view>
+          <view class="step-mini-btn" data-delta="10" catchtap="onStepDoodleSize" hover-class="box-press">+</view>
         </view>
       </view>
 
@@ -347,12 +351,12 @@
         <view class="pill sm-pill" data-tpl="fish" catchtap="onLoadDoodleTemplate" hover-class="box-press">🐟 {{zh ? '双鱼' : 'Fish'}}</view>
         <view class="pill sm-pill" data-tpl="heart" catchtap="onLoadDoodleTemplate" hover-class="box-press">❤️ {{zh ? '爱心' : 'Heart'}}</view>
       </view>
-      <view class="draft-auto-note">{{zh ? '✓ 支持大尺寸放大精绘 · 织入时自动裁去多余留白 · 切回聊天不丢稿' : '✓ Zoom to paint fine bricks · auto-trims blank margins when woven'}}</view>
+      <view class="draft-auto-note">{{zh ? '✓ 支持最高 180×180 格、双指缩放与四向对称 · 可直接下载高清标号图纸按图织锦' : '✓ Up to 180×180 cells, pinch-zoom & 4-way mirror · download numbered chart PNG'}}</view>
     </view>
 
     <view class="card">
       <view class="row-between" style="margin-bottom: 12rpx;">
-        <text class="section-title" style="margin-bottom:0;">{{zh ? '实时品字实织（自动裁白）' : 'Live Pinzi Preview (Auto-Trimmed)'}}</text>
+        <text class="section-title" style="margin-bottom:0;">{{doodlePinzi ? (zh ? '实时品字实织（自动裁白）' : 'Live Pinzi Preview') : (zh ? '实时方格实织（自动裁白）' : 'Live Square Preview')}}</text>
         <view class="row">
           <view class="pill xs-pill {{weaveLayout === 'hero' ? 'pill-active' : ''}}" data-layout="hero" catchtap="onSetWeaveLayout">{{zh ? '单幅大纹' : 'Hero'}}</view>
           <view class="pill xs-pill {{weaveLayout === 'repeat' ? 'pill-active' : ''}}" data-layout="repeat" catchtap="onSetWeaveLayout">{{zh ? '三连列' : '3-Row'}}</view>
@@ -361,15 +365,20 @@
       <view class="preview-pair">
         <view class="preview-col-2">
           <canvas type="2d" id="doodleWovenCanvas" class="preview-canvas"></canvas>
-          <view class="preview-cap">{{zh ? '品字实织' : 'Pinzi Woven'}}</view>
+          <view class="preview-cap">{{zh ? '织锦实物预览' : 'Woven Cloth'}}</view>
         </view>
         <view class="preview-col-2">
           <canvas type="2d" id="doodleDraftCanvas" class="preview-canvas"></canvas>
-          <view class="preview-cap">{{zh ? '品字织稿' : 'Pinzi Chart'}}</view>
+          <view class="preview-cap">{{doodlePinzi ? (zh ? '品字织稿' : 'Pinzi Chart') : (zh ? '方格织稿' : 'Square Chart')}}</view>
         </view>
       </view>
-      <view class="btn-primary" style="margin-top:20rpx; width:100%;" catchtap="onWeaveDoodleIntoCloth" hover-class="btn-press">
-        {{zh ? '✨ 把手绘纹样织进黎锦（无多余留白）' : '✨ Weave Doodle into Cloth (Auto-Fit)'}}
+      <view class="row" style="gap: 14rpx; margin-top:20rpx;">
+        <view class="btn-secondary flex-1" catchtap="onDownloadDoodleChart" hover-class="btn-press">
+          {{savingChart ? (zh ? '生成中...' : 'Saving...') : (zh ? '📥 下载高清图纸' : '📥 Save Chart')}}
+        </view>
+        <view class="btn-primary flex-1" catchtap="onWeaveDoodleIntoCloth" hover-class="btn-press">
+          {{zh ? '✨ 织入黎锦' : '✨ Weave Cloth'}}
+        </view>
       </view>
     </view>
   </view>
@@ -413,6 +422,7 @@
   </view>
 </view>
 
-<!-- Reliable Hidden DOM Canvas 2D for aspect-preserving photo decoding on iOS & Android -->
+<!-- Reliable Hidden DOM Canvas 2D for aspect-preserving photo decoding & HD numbered chart PNG export -->
 <canvas type="2d" id="photoDecodeCanvas" class="hidden-decode-canvas"></canvas>
+<canvas type="2d" id="chartExportCanvas" class="hidden-decode-canvas"></canvas>
 </view>

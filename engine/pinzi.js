@@ -147,37 +147,57 @@ function resampleMotif(motif, factor) {
 }
 
 /**
- * Draw one decorative side band (height 9 rows, centred on yMid).
+/**
+ * Wrap a continuous value into [-p/2, +p/2), preserving exact mirror symmetry
+ * for both even-row integer brick centres and odd-row half-integer Pinzi centres.
  */
-function drawBand(grid, nc, nr, bandId, yMid, colStart, colEnd, threadSlots, offset, mirrorLR) {
+function wrapSym(val, p) {
+  const m = ((val % p) + p) % p;
+  return m >= p * 0.5 ? m - p : m;
+}
+
+/**
+ * Draw one decorative side band (height 9 rows, centred on yMid) aligned cleanly
+ * to the active lattice (Pinzi 1-2-1 or Square) with zero half-brick skew.
+ */
+function drawBand(grid, nc, nr, bandId, yMid, colStart, colEnd, threadSlots, offset, mirrorLR, lattice = 'pinzi') {
   const half = 4;
+  const pinzi = lattice === 'pinzi';
+  const yCenter = pinzi ? (yMid & ~1) : yMid;
   const pick = (k) => threadSlots[mod(offset + k, threadSlots.length)];
   const put = (c, r, ci) => {
     if (c >= colStart && c < colEnd && r >= 0 && r < nr) grid[c * nr + r] = ci;
   };
-  const width = colEnd - colStart;
-  const centerX = colStart + (width - 1) / 2;
+  const cAxis = Math.floor((colStart + colEnd) / 2);
 
   for (let dr = -half; dr <= half; dr++) {
-    const r = yMid + dr;
+    const r = yCenter + dr;
     const ay = Math.abs(dr);
+    const xOff = pinzi ? 0.5 * (r & 1) : 0;
     for (let c = colStart; c < colEnd; c++) {
-      const cx = mirrorLR ? Math.round(Math.abs(c - centerX)) : (c - colStart);
+      const xReal = c + xOff;
+      const rx = mirrorLR ? Math.abs(xReal - cAxis) : (xReal - colStart);
       if (bandId === 'crosses') {
-        const p = 10;
-        const u = mod(cx, p) - 5;
+        const p = pinzi ? 6 : 10;
+        const u = wrapSym(rx, p);
         const au = Math.abs(u);
-        if (ay === 4 && au <= 3) put(c, r, pick(0));
-        else if (ay + au === 7 && ay <= 3) put(c, r, pick(0));
-        else if (ay <= 2 && au === ay) put(c, r, pick(1 + (Math.floor(cx / p) & 1)));
+        const d = pinzi ? (Math.round(2 * au) + ay) : (au + ay);
+        const tileIdx = Math.floor((rx + p * 0.5) / p);
+        if (ay === 4 && au <= (pinzi ? 2 : 3)) put(c, r, pick(0));
+        else if (d === (pinzi ? 6 : 7) && ay <= 3) put(c, r, pick(0));
+        else if (ay <= 2 && (pinzi ? Math.round(2 * au) === ay : au === ay)) put(c, r, pick(1 + (tileIdx & 1)));
       } else if (bandId === 'lattice') {
-        const p = 10;
-        const u = mod(cx, p) - 5;
-        const d = Math.abs(u) + ay;
+        const p = pinzi ? 6 : 10;
+        const u = wrapSym(rx, p);
+        const d = pinzi ? (Math.round(2 * Math.abs(u)) + ay) : (Math.abs(u) + ay);
+        const u2 = wrapSym(rx + p * 0.5, p);
+        const d2 = pinzi ? (Math.round(2 * Math.abs(u2)) + (4 - ay)) : (Math.abs(u2) + (4 - ay));
+        const tileIdx = Math.floor((rx + p * 0.5) / p);
         if (d === 4) put(c, r, pick(0));
-        else if (d <= 2) put(c, r, d === 0 ? pick(2) : pick(1 + (Math.floor(cx / p) & 1)));
-        else if (Math.abs(mod(cx + 5, p) - 5) + (4 - ay) <= 2) put(c, r, pick(3));
+        else if (d <= 2) put(c, r, d === 0 ? pick(2) : pick(1 + (tileIdx & 1)));
+        else if (d2 <= 2) put(c, r, pick(3));
       } else if (bandId === 'road') {
+        const cx = Math.floor(rx);
         if (dr === -4) put(c, r, pick(0));
         else {
           const p = 10;
@@ -195,45 +215,52 @@ function drawBand(grid, nc, nr, bandId, yMid, colStart, colEnd, threadSlots, off
           if (inSpiral) put(c, r, col);
         }
       } else if (bandId === 'zigzag') {
-        const p = 8;
-        const tri = Math.abs(mod(cx, p) - 4) - 2; // -2..+2
-        if (dr === tri + 2) put(c, r, pick(0));
-        else if (dr === tri) put(c, r, pick(1));
-        else if (dr === tri - 2) put(c, r, pick(2));
-        else if (ay === 4 && mod(cx, p) === 4) put(c, r, pick(3));
+        const p = pinzi ? 6 : 8;
+        const u = Math.abs(wrapSym(rx, p)); // 0..p/2
+        const tri = pinzi ? (Math.round(2 * u) - 3) : (u - 2); // -3..+3 or -2..+2
+        const wave = dr - tri;
+        if (wave === 2 || (pinzi && wave === 3)) put(c, r, pick(0));
+        else if (wave === 0 || (pinzi && wave === 1)) put(c, r, pick(1));
+        else if (wave === -2 || (pinzi && wave === -1)) put(c, r, pick(2));
+        else if (ay === 4 && u < 0.01) put(c, r, pick(3));
       } else if (bandId === 'mountain') {
-        const p = 12;
-        const u = Math.abs(mod(cx, p) - 6);
-        const h1 = 4 - u;
+        const p = pinzi ? 8 : 12;
+        const u1 = Math.abs(wrapSym(rx, p));
+        const h1 = 4 - (pinzi ? Math.round(2 * u1) : u1);
         if (dr === h1 && dr >= -4) put(c, r, pick(0));
         else if (dr === h1 - 2 && dr >= -4) put(c, r, pick(1));
         else if (dr <= h1 - 4 && dr >= -4) put(c, r, pick(2));
-        const u2 = Math.abs(mod(cx + 6, p) - 6);
-        const h2 = -4 + u2;
+        const u2 = Math.abs(wrapSym(rx + p * 0.5, p));
+        const h2 = -4 + (pinzi ? Math.round(2 * u2) : u2);
         if (dr === h2 && dr <= 4) put(c, r, pick(0));
         else if (dr === h2 + 2 && dr <= 4) put(c, r, pick(1));
         else if (dr >= h2 + 4 && dr <= 4) put(c, r, pick(3));
       } else if (bandId === 'chevrons') {
-        const p = 10;
-        const u = Math.abs(mod(cx, p) - 5);
+        const p = pinzi ? 6 : 10;
+        const u = Math.abs(wrapSym(rx, p));
+        const step = pinzi ? Math.round(2 * u) : u;
         for (let k = 0; k < 3; k++) {
-          if (dr === (3 * k - 4) + (2 - Math.min(4, u))) put(c, r, pick(k));
+          if (dr === (3 * k - 4) + (2 - Math.min(4, step))) put(c, r, pick(k));
         }
       } else if (bandId === 'flowers') {
-        const p = 8;
-        const u = mod(cx, p) - 4;
-        if (ay === 4 && (cx & 1) === 0) put(c, r, pick(2));
-        else if ((u === 0 && ay <= 2) || (dr === 0 && Math.abs(u) <= 2)) {
-          put(c, r, (u === 0 && dr === 0) ? pick(2) : pick(Math.floor(cx / p) & 1));
+        const p = pinzi ? 6 : 8;
+        const u = Math.abs(wrapSym(rx, p));
+        const tileIdx = Math.floor((rx + p * 0.5) / p);
+        const d = pinzi ? (Math.round(2 * u) + ay) : (u + ay);
+        if (ay === 4 && (Math.round(rx) & 1) === 0) put(c, r, pick(2));
+        else if (d === 0) put(c, r, pick(2));
+        else if (d === 2 || (ay === 0 && u <= 2) || (u <= 0.5 && ay <= 2)) {
+          put(c, r, pick(tileIdx & 1));
         }
       } else {
         // diamondchain
-        const p = 8;
-        const u = mod(cx, p) - 4;
-        const d = Math.abs(u) + ay;
-        if (d === 3) put(c, r, pick(Math.floor(cx / p) & 1));
-        else if (d <= 1) put(c, r, d === 0 ? pick(2) : pick(3));
-        else if (ay === 4 && mod(cx, 2) === 0) put(c, r, pick(2));
+        const p = pinzi ? 6 : 8;
+        const u = Math.abs(wrapSym(rx, p));
+        const d = pinzi ? (Math.round(2 * u) + ay) : (u + ay);
+        const tileIdx = Math.floor((rx + p * 0.5) / p);
+        if (d === (pinzi ? 4 : 3)) put(c, r, pick(tileIdx & 1));
+        else if (d <= (pinzi ? 2 : 1)) put(c, r, d === 0 ? pick(2) : pick(3));
+        else if (ay === 4 && (Math.round(rx) & 1) === 0) put(c, r, pick(2));
       }
     }
   }
@@ -293,21 +320,37 @@ function applyMultiStripeSelvedge(warpCol, warpDyed, nc, nr, selSlots, widthCols
 }
 
 /**
- * Draw a classic Li brocade open diamond-X lattice band (Photo 17 style).
+ * Draw a classic Li brocade open diamond-X lattice band (Photo 17 / 鸟鹿多层锦 style).
+ * Uses exact Pinzi 1-2-1 lattice distance (2*|u| + |dy|) so every diamond is 100%
+ * left-right and top-bottom mirror-symmetric with zero half-brick lean.
  */
-function drawOpenDiamondBand(grid, nc, nr, rMid, halfH, cLo, cHi, cMain, cDot) {
-  const period = Math.max(8, halfH * 2);
-  const hp = Math.floor(period / 2);
-  for (let dr = -halfH; dr <= halfH; dr++) {
-    const r = rMid + dr;
+function drawOpenDiamondBand(grid, nc, nr, rMid, halfH, cLo, cHi, cMain, cDot, lattice = 'pinzi') {
+  const pinzi = lattice === 'pinzi';
+  const rCenter = pinzi ? (rMid & ~1) : rMid;
+  const hh = pinzi ? Math.max(4, halfH & ~1) : Math.max(4, halfH);
+  // Pinzi half-brick diagonal reaches |u| = hh/2 at ay = 0, so period = hh gives tangent symmetric diamonds
+  const period = pinzi ? Math.max(6, hh + 2) : Math.max(8, hh * 2);
+  const cAxis = Math.floor((cLo + cHi) / 2);
+
+  for (let dr = -hh; dr <= hh; dr++) {
+    const r = rCenter + dr;
     if (r < 0 || r >= nr) continue;
     const ay = Math.abs(dr);
+    const xOff = pinzi ? 0.5 * (r & 1) : 0;
     for (let c = cLo; c < cHi; c++) {
-      const u = Math.abs(mod(c - cLo, period) - hp);
-      const d = u + ay;
-      if (d === hp || d === hp - 1) grid[c * nr + r] = cMain;
-      else if (d === 0 || (ay === 0 && u === hp)) grid[c * nr + r] = cDot;
-      else if (d === 2 && halfH >= 6) grid[c * nr + r] = cMain;
+      const u = Math.abs(wrapSym((c + xOff) - cAxis, period));
+      if (pinzi) {
+        const d = Math.round(2 * u) + ay; // ALWAYS even on Pinzi!
+        if (d === hh || d === hh - 2) grid[c * nr + r] = cMain;
+        else if (d === 0) grid[c * nr + r] = cDot;
+        else if (d === 2 && hh >= 8) grid[c * nr + r] = cMain;
+      } else {
+        const hp = Math.floor(period / 2);
+        const d = Math.round(u) + ay;
+        if (d === hp || d === hp - 1) grid[c * nr + r] = cMain;
+        else if (d === 0 || (ay === 0 && Math.round(u) === hp)) grid[c * nr + r] = cDot;
+        else if (d === 2 && hh >= 6) grid[c * nr + r] = cMain;
+      }
     }
   }
 }
@@ -315,15 +358,21 @@ function drawOpenDiamondBand(grid, nc, nr, rMid, halfH, cLo, cHi, cMain, cDot) {
 /**
  * Draw a classic serrated multi-colour zigzag chevron band (Photo 15 lower band).
  */
-function drawSerratedZigzagBand(grid, nc, nr, rMid, halfH, cLo, cHi, cA, cB, cC) {
-  const period = Math.max(8, halfH * 2);
-  const hp = Math.floor(period / 2);
-  for (let dr = -halfH; dr <= halfH; dr++) {
-    const r = rMid + dr;
+function drawSerratedZigzagBand(grid, nc, nr, rMid, halfH, cLo, cHi, cA, cB, cC, lattice = 'pinzi') {
+  const pinzi = lattice === 'pinzi';
+  const rCenter = pinzi ? (rMid & ~1) : rMid;
+  const hh = Math.max(3, halfH);
+  const period = pinzi ? Math.max(6, (hh & ~1) + 2) : Math.max(8, hh * 2);
+  const hp = period * 0.5;
+  const cAxis = Math.floor((cLo + cHi) / 2);
+  for (let dr = -hh; dr <= hh; dr++) {
+    const r = rCenter + dr;
     if (r < 0 || r >= nr) continue;
+    const xOff = pinzi ? 0.5 * (r & 1) : 0;
     for (let c = cLo; c < cHi; c++) {
-      const u = Math.abs(mod(c - cLo, period) - hp) - Math.floor(hp / 2);
-      const wave = dr - u;
+      const u = Math.abs(wrapSym((c + xOff) - cAxis, period));
+      const tri = pinzi ? (Math.round(2 * u) - Math.round(hp)) : (Math.round(u) - Math.floor(hp / 2));
+      const wave = dr - tri;
       if (wave === 0 || wave === 1) grid[c * nr + r] = cA;
       else if (wave === 2 || wave === -1) grid[c * nr + r] = cB;
       else if (wave === -2 || wave === 3) grid[c * nr + r] = cC;
@@ -454,10 +503,11 @@ function drawMountainWaveRegister(grid, nc, nr, rLo, rHi, cLo, cHi, cCream, cRed
 
 /**
  * Draw Photo 16 style: High-density interlocking indigo & golden-ochre concentric stepped diamonds
- * filled with square meander spirals (回纹), serrated sawtooth hooks (锯齿边), and vertical
- * 8-pointed red-and-gold star-flower side borders!
+ * filled with symmetric nested diamond lattices, serrated sawtooth borders, and vertical
+ * 8-pointed red-and-gold star-flower side borders — 100% lattice-aligned (zero half-brick gaps!).
  */
-function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, bandSlots) {
+function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, bandSlots, lattice = 'pinzi') {
+  const pinzi = lattice === 'pinzi';
   const cOchre = figSlots[0];
   const cRose = figSlots[1 % figSlots.length];
   const cSand = figSlots[2 % figSlots.length];
@@ -465,93 +515,117 @@ function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, band
   const fLo = cLo + sideW + 1;
   const fHi = cHi - sideW - 1;
 
-  // 1. Vertical side borders: framed octagonal star-flowers (alternating rose-red & golden-ochre)
+  // 1. Vertical side borders: framed symmetric star-flowers (alternating rose-red & golden-ochre)
   const drawSideBorder = (xStart) => {
     const cx = xStart + Math.floor(sideW / 2);
-    const period = 14;
+    const period = 12;
+    const rBase = pinzi ? (rLo & ~1) : rLo;
     for (let r = rLo; r <= rHi; r++) {
-      // Twin crisp vertical framing lines
       grid[xStart * nr + r] = cOchre;
       grid[(xStart + sideW - 1) * nr + r] = cOchre;
-      const cellIdx = Math.floor((r - rLo) / period);
-      const ly = mod(r - rLo, period) - Math.floor(period / 2);
+      const cellIdx = Math.floor((r - rBase) / period);
+      const ly = wrapSym(r - rBase - period * 0.5, period);
       const starCol = (cellIdx & 1) === 0 ? cRose : cOchre;
       const eyeCol = (cellIdx & 1) === 0 ? cOchre : cRose;
+      const xOff = pinzi ? 0.5 * (r & 1) : 0;
       for (let x = xStart + 1; x < xStart + sideW - 1; x++) {
-        const lx = x - cx;
-        const ax = Math.abs(lx), ay = Math.abs(ly);
-        const d1 = ax + ay;
-        if (d1 === 5) grid[x * nr + r] = cOchre;
-        else if (d1 <= 1) grid[x * nr + r] = eyeCol;
-        else if (d1 <= 4 && (ax === 0 || ay === 0 || ax === ay)) grid[x * nr + r] = starCol;
+        const ax = Math.abs((x + xOff) - cx);
+        const ay = Math.abs(ly);
+        const d1 = pinzi ? (Math.round(2 * ax) + ay) : (Math.round(ax) + ay);
+        if (pinzi) {
+          if (d1 === 6) grid[x * nr + r] = cOchre;
+          else if (d1 === 0) grid[x * nr + r] = eyeCol;
+          else if (d1 <= 4 && (d1 === 2 || ax <= 0.5 || ay === 0)) grid[x * nr + r] = starCol;
+        } else {
+          if (d1 === 5) grid[x * nr + r] = cOchre;
+          else if (d1 <= 1) grid[x * nr + r] = eyeCol;
+          else if (d1 <= 4 && (ax === 0 || ay === 0 || ax === ay)) grid[x * nr + r] = starCol;
+        }
       }
     }
   };
   drawSideBorder(cLo);
   drawSideBorder(cHi - sideW);
 
-  // 2. Central edge-to-edge dense concentric stepped meander diamonds (Photo 16)
-  const pX = 64;
+  // 2. Central edge-to-edge dense concentric stepped diamonds (100% Pinzi/Square symmetric!)
+  const pX = pinzi ? 32 : 64;
   const pY = 64;
-  const hpX = 32;
-  const hpY = 32;
   const cMid = Math.floor((fLo + fHi) / 2);
-  const rMid = Math.floor((rLo + rHi) / 2);
+  const rMid = pinzi ? (Math.floor((rLo + rHi) / 2) & ~1) : Math.floor((rLo + rHi) / 2);
 
   for (let r = rLo; r <= rHi; r++) {
     const y = r - rMid;
+    const xOff = pinzi ? 0.5 * (r & 1) : 0;
     for (let c = fLo; c < fHi; c++) {
-      const x = c - cMid;
-      // Primary diamond cell (offset half-period diagonally for checkerboard tessellation)
-      const u1 = mod(x + hpX, pX) - hpX;
-      const v1 = mod(y + hpY, pY) - hpY;
-      const d1 = Math.abs(u1) + Math.abs(v1);
+      const x = (c + xOff) - cMid;
+      // Primary & checkerboard-offset diamond cells
+      const u1 = wrapSym(x, pX);
+      const v1 = wrapSym(y, pY);
+      const d1 = pinzi ? (Math.round(2 * Math.abs(u1)) + Math.abs(v1)) : (Math.abs(Math.round(u1)) + Math.abs(v1));
 
-      const u2 = mod(x, pX) - hpX;
-      const v2 = mod(y, pY) - hpY;
-      const d2 = Math.abs(u2) + Math.abs(v2);
+      const u2 = wrapSym(x + pX * 0.5, pX);
+      const v2 = wrapSym(y + pY * 0.5, pY);
+      const d2 = pinzi ? (Math.round(2 * Math.abs(u2)) + Math.abs(v2)) : (Math.abs(Math.round(u2)) + Math.abs(v2));
 
-      // Select whichever diamond centre is closer
       const use1 = d1 <= d2;
       const u = use1 ? u1 : u2;
       const v = use1 ? v1 : v2;
       const d = use1 ? d1 : d2;
-      const ax = Math.abs(u), ay = Math.abs(v);
+      const ax = Math.abs(u);
+      const ay = Math.abs(v);
 
-      // Concentric stepped diagonal frame lines + serrated hooks + inner square meander fretwork
-      if (d === 31 || d === 30) {
-        grid[c * nr + r] = cOchre;
-      } else if (d === 27 || d === 25 || d === 23) {
-        // Dense parallel diagonal ribs framing each giant diamond
-        grid[c * nr + r] = (d === 25) ? cSand : cOchre;
-      } else if (d === 20 || d === 19) {
-        // Serrated sawtooth meander border band around inner core
-        const tooth = mod(ax - ay, 6);
-        if (d === 20 || tooth < 3) grid[c * nr + r] = cOchre;
-      } else if (d === 17) {
-        // Inner key-fret hooks
-        const hook = mod(ax + ay * 2, 5);
-        if (hook !== 0) grid[c * nr + r] = cSand;
-      } else if (d === 14 || d === 13) {
-        grid[c * nr + r] = cOchre;
-      } else if (d < 13) {
-        // Inner square-spiral / nested-diamond core (9-diamond cluster on secondary, spiral fret on primary)
-        if (use1) {
-          // Interlocking rotated square spiral / meander core
-          const ru = Math.floor((u + v) / 2);
-          const rv = Math.floor((u - v) / 2);
-          const qx = mod(ru + 4, 8);
-          const qy = mod(rv + 4, 8);
-          const ring = Math.min(qx, qy, 7 - qx, 7 - qy);
-          if ((ring & 1) === 0 && !(ring === 0 && qx === 0 && qy === 1)) {
-            grid[c * nr + r] = (ring === 2) ? cSand : cOchre;
+      if (pinzi) {
+        // On Pinzi, d = 2*|u| + |v| is ALWAYS EVEN (0,2,4,...,32) -> every ring is unbroken & 100% symmetric!
+        if (d === 32 || d === 30) {
+          grid[c * nr + r] = cOchre;
+        } else if (d === 26 || d === 24 || d === 22) {
+          grid[c * nr + r] = (d === 24) ? cSand : cOchre;
+        } else if (d === 18) {
+          grid[c * nr + r] = cOchre;
+        } else if (d === 16) {
+          // Symmetric sawtooth crenellation hooks
+          if (mod(Math.round(2 * ax) + ay, 4) === 0) grid[c * nr + r] = cSand;
+        } else if (d === 12) {
+          grid[c * nr + r] = cOchre;
+        } else if (d < 12) {
+          if (use1) {
+            // Nested symmetric concentric diamond core (resembling authentic Li brocade Photo 7!)
+            if (d === 8) grid[c * nr + r] = cSand;
+            else if (d === 4) grid[c * nr + r] = cOchre;
+            else if (d === 0) grid[c * nr + r] = cSand;
+          } else {
+            // Symmetric 5-diamond / 9-diamond lattice cluster inside alternate diamonds
+            const qx = Math.abs(wrapSym(u, 4));
+            const qy = Math.abs(wrapSym(v, 8));
+            const qd = Math.round(2 * qx) + qy;
+            if (qd === 4) grid[c * nr + r] = cOchre;
+            else if (qd === 0) grid[c * nr + r] = cSand;
           }
-        } else {
-          // 9-diamond lattice grid inside alternate diamonds (visible in Photo 16!)
-          const qx = Math.abs(mod(u + 3, 6) - 3);
-          const qy = Math.abs(mod(v + 3, 6) - 3);
-          const qd = qx + qy;
-          if (qd === 2 || qd === 0) grid[c * nr + r] = qd === 0 ? cSand : cOchre;
+        }
+      } else {
+        // Exact Square-grid version
+        if (d === 31 || d === 30) {
+          grid[c * nr + r] = cOchre;
+        } else if (d === 27 || d === 25 || d === 23) {
+          grid[c * nr + r] = (d === 25) ? cSand : cOchre;
+        } else if (d === 20 || d === 19) {
+          const tooth = mod(Math.round(ax) - ay, 6);
+          if (d === 20 || tooth < 3) grid[c * nr + r] = cOchre;
+        } else if (d === 17) {
+          const hook = mod(Math.round(ax) + ay * 2, 5);
+          if (hook !== 0) grid[c * nr + r] = cSand;
+        } else if (d === 14 || d === 13) {
+          grid[c * nr + r] = cOchre;
+        } else if (d < 13) {
+          if (use1) {
+            if (d === 9 || d === 5) grid[c * nr + r] = d === 9 ? cSand : cOchre;
+            else if (d <= 1) grid[c * nr + r] = cSand;
+          } else {
+            const qx = Math.abs(wrapSym(u, 6));
+            const qy = Math.abs(wrapSym(v, 6));
+            const qd = Math.round(qx) + qy;
+            if (qd === 2 || qd === 0) grid[c * nr + r] = qd === 0 ? cSand : cOchre;
+          }
         }
       }
     }
@@ -689,7 +763,7 @@ function composePanel(state, customMotif) {
     for (const dir of [-1, 1]) {
       const latMid = dir < 0 ? (rDeerLo - Math.floor(hLat / 2) - 1) : (rDeerHi + Math.floor(hLat / 2) + 1);
       const latEdge = dir < 0 ? (rDeerLo - hLat - 2) : (rDeerHi + hLat + 2);
-      drawOpenDiamondBand(grid, nc, nr, latMid, Math.max(4, Math.floor(hLat / 2) - 2), cLo + 1, cHi - 1, cPink, cIvory);
+      drawOpenDiamondBand(grid, nc, nr, latMid, Math.max(4, Math.floor(hLat / 2) - 2), cLo + 1, cHi - 1, cPink, cIvory, lattice);
       drawBeadRow(grid, nc, nr, latEdge, cLo, cHi, cAmber, 0, 2);
 
       // 3. Amber confronting birds register
@@ -744,9 +818,9 @@ function composePanel(state, customMotif) {
     drawBeadRow(grid, nc, nr, rLo, cLo, cHi, cCream, 0, 2);
     const yBandMid = Math.floor((rLo + y1) / 2);
     if (state.band && state.band !== 'zigzag') {
-      drawBand(grid, nc, nr, state.band, yBandMid, cLo, cHi, [cCream, cRed, cOchre, cGreen], 0, !!state.symmetryLR);
+      drawBand(grid, nc, nr, state.band, yBandMid, cLo, cHi, [cCream, cRed, cOchre, cGreen], 0, !!state.symmetryLR, lattice);
     } else {
-      drawSerratedZigzagBand(grid, nc, nr, yBandMid, Math.max(3, Math.floor((y1 - rLo) / 2) - 2), cLo, cHi, cCream, cRed, cOchre);
+      drawSerratedZigzagBand(grid, nc, nr, yBandMid, Math.max(3, Math.floor((y1 - rLo) / 2) - 2), cLo, cHi, cCream, cRed, cOchre, lattice);
     }
     drawBeadRow(grid, nc, nr, y1, cLo, cHi, cCream, 0, 2);
 
@@ -784,7 +858,7 @@ function composePanel(state, customMotif) {
     drawBeadRow(grid, nc, nr, y2, cLo, cHi, cCream, 0, 2);
 
     // 3. Diamond-eye lattice band
-    drawOpenDiamondBand(grid, nc, nr, Math.floor((y2 + y3) / 2), Math.max(4, Math.floor((y3 - y2) / 2) - 2), cLo, cHi, cCream, cOchre);
+    drawOpenDiamondBand(grid, nc, nr, Math.floor((y2 + y3) / 2), Math.max(4, Math.floor((y3 - y2) / 2) - 2), cLo, cHi, cCream, cOchre, lattice);
     drawBeadRow(grid, nc, nr, y3, cLo, cHi, cCream, 0, 2);
 
     // 4. Stepped mountain & house roof register flanked by vertical water waves
@@ -806,7 +880,7 @@ function composePanel(state, customMotif) {
     for (let c = cLo; c < cHi; c++) {
       for (let r = rLo; r <= rHi; r++) { gground[c * nr + r] = 2; grid[c * nr + r] = 2; }
     }
-    composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, bandSlots);
+    composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, bandSlots, lattice);
 
   // ====================================================================
   // HERITAGE ARCHITECTURE 4: Photo 18 — Black-Ground Multi-Stripe Festival Skirt
@@ -914,47 +988,52 @@ function composePanel(state, customMotif) {
       const bSpan = paneLo - rLo;
       const b1 = rLo + Math.max(6, Math.round(bSpan * 0.30));
       const b2 = rLo + Math.max(15, Math.round(bSpan * 0.72));
-      drawBand(grid, nc, nr, bandName, b1, cLo, cHi, bandSlots, bandOff, state.symmetryLR);
+      drawBand(grid, nc, nr, bandName, b1, cLo, cHi, bandSlots, bandOff, state.symmetryLR, lattice);
       drawBeadRow(grid, nc, nr, Math.floor((b1 + b2) / 2), cLo, cHi, figSlots[0], 0, 2);
-      drawBand(grid, nc, nr, secondBand, b2, cLo, cHi, bandSlots, bandOff + 1, state.symmetryLR);
+      drawBand(grid, nc, nr, secondBand, b2, cLo, cHi, bandSlots, bandOff + 1, state.symmetryLR, lattice);
 
       const top1 = state.symmetryTB ? bandName : altBands[mod(bandOff + 3, altBands.length)];
       const top2 = state.symmetryTB ? secondBand : altBands[mod(bandOff + 4, altBands.length)];
-      drawBand(grid, nc, nr, top1, nr - 1 - b1, cLo, cHi, bandSlots, bandOff, state.symmetryLR);
+      drawBand(grid, nc, nr, top1, nr - 1 - b1, cLo, cHi, bandSlots, bandOff, state.symmetryLR, lattice);
       drawBeadRow(grid, nc, nr, nr - 1 - Math.floor((b1 + b2) / 2), cLo, cHi, figSlots[0], 0, 2);
-      drawBand(grid, nc, nr, top2, nr - 1 - b2, cLo, cHi, bandSlots, bandOff + 1, state.symmetryLR);
+      drawBand(grid, nc, nr, top2, nr - 1 - b2, cLo, cHi, bandSlots, bandOff + 1, state.symmetryLR, lattice);
     } else if (format === 'panel') {
       const lowBandY = Math.floor((rLo + 1 + paneLo) / 2);
       const hiBandY = nr - 1 - lowBandY;
-      drawBand(grid, nc, nr, bandName, lowBandY, cLo, cHi, bandSlots, bandOff, state.symmetryLR);
+      drawBand(grid, nc, nr, bandName, lowBandY, cLo, cHi, bandSlots, bandOff, state.symmetryLR, lattice);
       drawBand(grid, nc, nr, state.symmetryTB ? bandName : secondBand, hiBandY, cLo, cHi, bandSlots,
-        state.symmetryTB ? bandOff : bandOff + 1, state.symmetryLR);
+        state.symmetryTB ? bandOff : bandOff + 1, state.symmetryLR, lattice);
     }
 
     // Crisp bead rows framing the central pane
     drawBeadRow(grid, nc, nr, paneLo, cLo, cHi, figSlots[0], figSlots[1 % figSlots.length], 2);
     drawBeadRow(grid, nc, nr, paneHi, cLo, cHi, figSlots[0], figSlots[1 % figSlots.length], 2);
 
-    // Central pane: 7 middle-pane modes
-    const paneMidY = Math.floor((paneLo + paneHi) / 2);
+    // Central pane: 7 middle-pane modes (100% lattice-aligned on both Pinzi & Square!)
+    const pinziPane = lattice === 'pinzi';
+    const paneMidY = pinziPane ? (Math.floor((paneLo + paneHi) / 2) & ~1) : Math.floor((paneLo + paneHi) / 2);
+    const paneMidC = Math.floor(nc / 2);
     const centreMode = state.centreMode || (format === 'allover' ? 'diamonds' : (state.ikat ? 'ikat' : 'figures'));
     const fieldDensity = state.fieldDensity || 'medium';
 
     if (centreMode === 'diamonds') {
-      const p = fieldDensity === 'dense' ? 14 : (fieldDensity === 'sparse' ? 24 : 18);
-      const hp = Math.floor(p / 2);
-      const rOut = hp - 1;
-      const rMid = Math.max(3, hp - 3);
+      const pX = pinziPane
+        ? (fieldDensity === 'dense' ? 10 : (fieldDensity === 'sparse' ? 16 : 12))
+        : (fieldDensity === 'dense' ? 14 : (fieldDensity === 'sparse' ? 24 : 18));
+      const pY = pinziPane ? (pX * 2) : pX;
+      const rOut = pinziPane ? (pX - 2) : (Math.floor(pX / 2) - 1);
+      const rMid = pinziPane ? Math.max(4, pX - 6) : Math.max(3, Math.floor(pX / 2) - 3);
       for (let r = paneLo + 2; r <= paneHi - 2; r++) {
         const y = r - paneMidY;
+        const xOff = pinziPane ? 0.5 * (r & 1) : 0;
         for (let c = cLo; c < cHi; c++) {
-          const x = c - Math.floor(nc / 2);
-          const ux = Math.abs(mod(x + hp, p) - hp);
-          const uy = Math.abs(mod(y + hp, p) - hp);
-          const d1 = ux + uy;
-          const vx = Math.abs(mod(x, p) - hp);
-          const vy = Math.abs(mod(y, p) - hp);
-          const d2 = vx + vy;
+          const x = (c + xOff) - paneMidC;
+          const ux = Math.abs(wrapSym(x, pX));
+          const uy = Math.abs(wrapSym(y, pY));
+          const d1 = pinziPane ? (Math.round(2 * ux) + uy) : (Math.round(ux) + uy);
+          const vx = Math.abs(wrapSym(x + pX * 0.5, pX));
+          const vy = Math.abs(wrapSym(y + pY * 0.5, pY));
+          const d2 = pinziPane ? (Math.round(2 * vx) + vy) : (Math.round(vx) + vy);
           if (d1 === rOut || d2 === rOut) grid[c * nr + r] = fCol(0);
           else if (d1 === rMid || d2 === rMid) grid[c * nr + r] = fCol(1);
           else if (d1 === 2 || d2 === 2) grid[c * nr + r] = fCol(0);
@@ -962,25 +1041,37 @@ function composePanel(state, customMotif) {
         }
       }
     } else if (centreMode === 'medallions') {
-      const p = fieldDensity === 'dense' ? 20 : (fieldDensity === 'sparse' ? 32 : 26);
-      const hp = Math.floor(p / 2);
-      const rad = hp - 1;
+      const pX = pinziPane
+        ? (fieldDensity === 'dense' ? 12 : (fieldDensity === 'sparse' ? 18 : 16))
+        : (fieldDensity === 'dense' ? 20 : (fieldDensity === 'sparse' ? 32 : 26));
+      const pY = pinziPane ? (pX * 2) : pX;
+      const rad = pinziPane ? (pX - 2) : (Math.floor(pX / 2) - 1);
       for (let r = paneLo + 2; r <= paneHi - 2; r++) {
         const y = r - paneMidY;
+        const xOff = pinziPane ? 0.5 * (r & 1) : 0;
         for (let c = cLo; c < cHi; c++) {
-          const x = c - Math.floor(nc / 2);
-          const lx = Math.abs(mod(x + hp, p) - hp);
-          const ly = Math.abs(mod(y + hp, p) - hp);
-          const d1 = lx + ly;
-          const d8 = Math.max(lx, ly);
+          const x = (c + xOff) - paneMidC;
+          const lx = Math.abs(wrapSym(x, pX));
+          const ly = Math.abs(wrapSym(y, pY));
+          const d1 = pinziPane ? (Math.round(2 * lx) + ly) : (Math.round(lx) + ly);
+          const d8 = Math.max(pinziPane ? Math.round(2 * lx) : Math.round(lx), ly);
           const oct = Math.max(d8, Math.floor((d1 * 2) / 3));
-          const tileAlt = (Math.floor((x + hp) / p) + Math.floor((y + hp) / p)) & 1;
-          if (oct === rad) grid[c * nr + r] = fCol(0);
-          else if (oct === rad - 2) grid[c * nr + r] = fCol(tileAlt ? 1 : 2);
-          else if (d1 === Math.floor(rad * 0.58)) grid[c * nr + r] = fCol(tileAlt ? 2 : 1);
-          else if (lx === 0 && ly <= rad - 3 && (ly & 1) === 0) grid[c * nr + r] = fCol(0);
-          else if (ly === 0 && lx <= rad - 3 && (lx & 1) === 0) grid[c * nr + r] = fCol(0);
-          else if (d1 <= 2) grid[c * nr + r] = d1 === 0 ? fCol(2) : fCol(0);
+          const tileAlt = (Math.floor((x + pX * 0.5) / pX) + Math.floor((y + pY * 0.5) / pY)) & 1;
+          if (pinziPane) {
+            if (d1 === rad) grid[c * nr + r] = fCol(0);
+            else if (d1 === rad - 4) grid[c * nr + r] = fCol(tileAlt ? 1 : 2);
+            else if (d1 === Math.max(4, (Math.floor(rad * 0.5) & ~1))) grid[c * nr + r] = fCol(tileAlt ? 2 : 1);
+            else if (lx <= 0.5 && ly <= rad - 6 && (ly & 1) === 0) grid[c * nr + r] = fCol(0);
+            else if (ly === 0 && lx <= (rad - 6) * 0.5) grid[c * nr + r] = fCol(0);
+            else if (d1 <= 2) grid[c * nr + r] = d1 === 0 ? fCol(2) : fCol(0);
+          } else {
+            if (oct === rad) grid[c * nr + r] = fCol(0);
+            else if (oct === rad - 2) grid[c * nr + r] = fCol(tileAlt ? 1 : 2);
+            else if (d1 === Math.floor(rad * 0.58)) grid[c * nr + r] = fCol(tileAlt ? 2 : 1);
+            else if (lx === 0 && ly <= rad - 3 && (ly & 1) === 0) grid[c * nr + r] = fCol(0);
+            else if (ly === 0 && lx <= rad - 3 && (lx & 1) === 0) grid[c * nr + r] = fCol(0);
+            else if (d1 <= 2) grid[c * nr + r] = d1 === 0 ? fCol(2) : fCol(0);
+          }
         }
       }
     } else if (centreMode === 'key') {
@@ -1054,32 +1145,37 @@ function composePanel(state, customMotif) {
         }
       }
     } else if (centreMode === 'crosses') {
-      // Heritage field:crosses (librocadelibraryheritage.code.tex)
-      // Columns of nested lozenges along the warp with thick X-crosses between them.
-      const pX = fieldDensity === 'dense' ? 18 : (fieldDensity === 'sparse' ? 26 : 22);
-      const pY = fieldDensity === 'dense' ? 10 : (fieldDensity === 'sparse' ? 14 : 12);
-      const hpX = Math.floor(pX / 2);
-      const hpY = Math.floor(pY / 2);
-      const cMid = Math.floor(nc / 2);
+      // Heritage field:crosses (librocadelibraryheritage.code.tex) — 100% lattice-aligned
+      const pX = pinziPane
+        ? (fieldDensity === 'dense' ? 10 : (fieldDensity === 'sparse' ? 14 : 12))
+        : (fieldDensity === 'dense' ? 18 : (fieldDensity === 'sparse' ? 26 : 22));
+      const pY = fieldDensity === 'dense' ? 12 : (fieldDensity === 'sparse' ? 16 : 14);
       for (let r = paneLo + 2; r <= paneHi - 2; r++) {
         const y = r - paneMidY;
+        const xOff = pinziPane ? 0.5 * (r & 1) : 0;
         for (let c = cLo; c < cHi; c++) {
-          const x = c - cMid;
-          const u = mod(x + hpX, pX) - hpX;
-          const v = mod(y + hpY, pY) - hpY;
-          const d = Math.abs(u) + Math.abs(v);
-          if (d === 6 || d === 3) {
-            grid[c * nr + r] = fCol(0);
-          } else if (d <= 1) {
-            grid[c * nr + r] = fCol(2);
+          const x = (c + xOff) - paneMidC;
+          const u = Math.abs(wrapSym(x, pX));
+          const v = Math.abs(wrapSym(y, pY));
+          const d = pinziPane ? (Math.round(2 * u) + v) : (Math.round(u) + v);
+          if (pinziPane) {
+            if (d === 6 || d === 4) grid[c * nr + r] = d === 6 ? fCol(0) : fCol(1);
+            else if (d === 0) grid[c * nr + r] = fCol(2);
+            else {
+              const aw = Math.abs(wrapSym(x + pX * 0.5, pX));
+              const az = Math.abs(wrapSym(y + pY * 0.5, pY));
+              const dw = Math.round(2 * aw) + az;
+              if (az <= 4 && Math.abs(Math.round(2 * aw) - az) === 0) grid[c * nr + r] = fCol(1);
+              else if (dw === 6) grid[c * nr + r] = fCol(2);
+            }
           } else {
-            const w = mod(x + hpX + Math.floor(pX / 2), pX) - hpX;
-            const z = mod(y + hpY + Math.floor(pY / 2), pY) - hpY;
-            const aw = Math.abs(w), az = Math.abs(z);
-            if (Math.max(aw, az) <= 4 && Math.abs(aw - az) <= 1) {
-              grid[c * nr + r] = fCol(1);
-            } else if (aw + az === 6) {
-              grid[c * nr + r] = fCol(2);
+            if (d === 6 || d === 3) grid[c * nr + r] = fCol(0);
+            else if (d <= 1) grid[c * nr + r] = fCol(2);
+            else {
+              const aw = Math.abs(wrapSym(x + pX * 0.5, pX));
+              const az = Math.abs(wrapSym(y + pY * 0.5, pY));
+              if (Math.max(aw, az) <= 4 && Math.abs(aw - az) <= 1) grid[c * nr + r] = fCol(1);
+              else if (Math.round(aw) + az === 6) grid[c * nr + r] = fCol(2);
             }
           }
         }

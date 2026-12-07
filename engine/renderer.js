@@ -613,14 +613,18 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       const base = scaleRgb(colours[gi], tone);
       const y = r * Py;
       const h = (r1 - r) * Py;
-      const valley = yarns ? mixScalar(base, 0, 0.18) : base;
+      // Realistic warp-faced plain-weave ground (continuous warp ribs with subtle matte undulation,
+      // matching real Hainan Li brocade rather than a high-contrast checkerboard!)
+      const valley = yarns ? mixScalar(base, 0, detail >= 3 ? 0.14 : 0.16) : base;
       addBucket(gfill, valley, [x - 0.15, y - 0.15, Px + 0.3, h + 0.3]);
 
       if (yarns) {
-        const crown = mixScalar(base, 1, 0.08 + 0.06 * lum(base));
+        const crown = mixScalar(base, 1, detail >= 3 ? (0.045 + 0.03 * lum(base)) : (0.07 + 0.05 * lum(base)));
         if (detail >= 3) {
           for (let j = 0; j < b; j++) {
             const xt = x + (j + 0.5) * Tx;
+            // Continuous warp thread body + gentle plain-weave crown undulation
+            addBucket(warpRib, mixScalar(base, 1, 0.015), [xt, y, xt, y + h]);
             const up = ((r * b + c * b + j + (isBack ? 1 : 0)) & 1) === 0;
             addBucket(up ? bead0 : bead1, crown, [xt, y, xt, y + h]);
           }
@@ -635,10 +639,11 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   flushRects(ctx, gfill);
   if (yarns) {
     if (detail >= 3) {
-      const on = 0.96 * Ty;
+      flushSegs(ctx, warpRib, 0.86 * Tx, 'butt');
+      const on = 0.92 * Ty;
       const off = 2 * Ty - on;
-      flushSegs(ctx, bead0, 0.94 * Tx, 'butt', [on, off], on * 0.5 - 0.5 * Ty + 4 * Ty);
-      flushSegs(ctx, bead1, 0.94 * Tx, 'butt', [on, off], on * 0.5 - 1.5 * Ty + 4 * Ty);
+      flushSegs(ctx, bead0, 0.78 * Tx, 'butt', [on, off], on * 0.5 - 0.5 * Ty + 4 * Ty);
+      flushSegs(ctx, bead1, 0.78 * Tx, 'butt', [on, off], on * 0.5 - 1.5 * Ty + 4 * Ty);
     } else {
       flushSegs(ctx, warpRib, Math.max(0.7, 0.62 * Px), 'butt');
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.09)';
@@ -1235,6 +1240,201 @@ function renderShareCard(ctx, woven, width, height, opts = {}) {
   ctx.restore();
 }
 
+/**
+ * Render an Ultra-HD printable, numbered artisan weaving chart (up to 180x180 cells)
+ * directly from the Chart Designer grid — supports both Square graph paper (标准方格)
+ * and staggered Pinzi brick paper (品字斜格), with 5/10-cell major guide lines,
+ * row/column numbering on all 4 margins, and a yarn swatch legend (zero watermark).
+ */
+function renderArtisanChart(ctx, grid, width, height, opts = {}) {
+  const { w: gw, h: gh, rows, nativePinzi } = grid;
+  const pinzi = !!nativePinzi;
+  const zh = opts.zh !== false;
+  const colors = opts.colors || ['#203E60', '#E8DFB8', '#C6834B', '#B7473A'];
+
+  ctx.save();
+  ctx.fillStyle = '#FCFBF8';
+  ctx.fillRect(0, 0, width, height);
+
+  const headerH = Math.round(height * 0.055);
+  const footerH = Math.round(height * 0.055);
+  const marginX = Math.round(width * 0.055);
+  const marginY = Math.round(height * 0.032);
+
+  const availW = Math.max(40, width - marginX * 2);
+  const availH = Math.max(40, height - headerH - footerH - marginY * 2);
+  const yRatio = pinzi ? 0.82 : 1.0;
+  const cw = Math.min(availW / gw, availH / (gh * yRatio));
+  const ch = cw * yRatio;
+  const chartW = gw * cw;
+  const chartH = gh * ch;
+  const ox = (width - chartW) / 2;
+  const oy = headerH + marginY + (availH - chartH) / 2;
+
+  const textFont = '"PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif';
+
+  // Header title & grid spec
+  ctx.fillStyle = '#1E242B';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${Math.max(18, Math.round(width * 0.022))}px ${textFont}`;
+  const modeLabel = pinzi
+    ? (zh ? '品字斜格 (1-2-1)' : 'Pinzi Staggered (1-2-1)')
+    : (zh ? '标准方格图纸' : 'Square Counted Grid');
+  const titleStr = opts.title || (zh
+    ? `黎锦织造图纸 · ${gw}×${gh} 格 · ${modeLabel}`
+    : `Li Brocade Weaving Chart · ${gw}×${gh} · ${modeLabel}`);
+  ctx.fillText(titleStr, width / 2, headerH * 0.58, width - marginX);
+
+  // Subtle chart paper backdrop
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(ox, oy, chartW, chartH);
+
+  // Count stitches & fill painted cells (batch by yarn color for speed even on 180x180!)
+  const counts = [0, 0, 0, 0];
+  const inset = Math.max(0.4, Math.min(1.6, cw * 0.06));
+  for (let s = 1; s <= 3; s++) {
+    ctx.fillStyle = colors[s] || colors[1];
+    ctx.beginPath();
+    for (let r = 0; r < gh; r++) {
+      const row = rows[r];
+      if (!row) continue;
+      const off = (pinzi && (r & 1) === 1) ? 0.5 : 0;
+      const maxC = (pinzi && (r & 1) === 1) ? (gw - 1) : gw;
+      const y = oy + (gh - 1 - r) * ch;
+      for (let c = 0; c < maxC; c++) {
+        if (row[c] === s) {
+          counts[s]++;
+          ctx.rect(ox + (c + off) * cw + inset, y + inset, Math.max(1, cw - inset * 2), Math.max(1, ch - inset * 2));
+        }
+      }
+    }
+    ctx.fill();
+  }
+
+  // Fine 1-cell grid lines
+  ctx.strokeStyle = '#D5DADF';
+  ctx.lineWidth = Math.max(0.5, Math.min(1.2, cw * 0.05));
+  ctx.beginPath();
+  for (let r = 0; r <= gh; r++) {
+    const y = oy + r * ch;
+    ctx.moveTo(ox, y);
+    ctx.lineTo(ox + chartW, y);
+  }
+  if (pinzi) {
+    for (let r = 0; r < gh; r++) {
+      const y0 = oy + (gh - 1 - r) * ch;
+      const y1 = y0 + ch;
+      const start = (r & 1) === 1 ? 0.5 : 1;
+      for (let x = start; x < gw; x += 1) {
+        const px = ox + x * cw;
+        ctx.moveTo(px, y0);
+        ctx.lineTo(px, y1);
+      }
+    }
+  } else {
+    for (let c = 0; c <= gw; c++) {
+      const px = ox + c * cw;
+      ctx.moveTo(px, oy);
+      ctx.lineTo(px, oy + chartH);
+    }
+  }
+  ctx.stroke();
+
+  // Medium 5-cell & bold 10-cell counting guides
+  const majorStep = gw >= 60 ? 10 : 5;
+  const subStep = gw >= 60 ? 5 : 0;
+  if (subStep > 0) {
+    ctx.strokeStyle = 'rgba(72, 92, 114, 0.34)';
+    ctx.lineWidth = Math.max(0.9, Math.min(1.8, cw * 0.08));
+    ctx.beginPath();
+    for (let r = subStep; r < gh; r += subStep) {
+      if (r % majorStep === 0) continue;
+      const y = oy + (gh - r) * ch;
+      ctx.moveTo(ox, y);
+      ctx.lineTo(ox + chartW, y);
+    }
+    for (let c = subStep; c < gw; c += subStep) {
+      if (c % majorStep === 0) continue;
+      const px = ox + c * cw;
+      ctx.moveTo(px, oy);
+      ctx.lineTo(px, oy + chartH);
+    }
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(30, 48, 72, 0.62)';
+  ctx.lineWidth = Math.max(1.3, Math.min(2.6, cw * 0.12));
+  ctx.beginPath();
+  for (let r = majorStep; r < gh; r += majorStep) {
+    const y = oy + (gh - r) * ch;
+    ctx.moveTo(ox, y);
+    ctx.lineTo(ox + chartW, y);
+  }
+  for (let c = majorStep; c < gw; c += majorStep) {
+    const px = ox + c * cw;
+    ctx.moveTo(px, oy);
+    ctx.lineTo(px, oy + chartH);
+  }
+  ctx.stroke();
+
+  // Crisp outer frame
+  ctx.strokeStyle = '#1E2A3A';
+  ctx.lineWidth = Math.max(2, width * 0.0012);
+  ctx.strokeRect(ox, oy, chartW, chartH);
+
+  // Margin row & column numbers (counting bottom-to-top 1..gh, left-to-right 1..gw)
+  const numFontPx = Math.max(11, Math.min(24, Math.round(cw * (majorStep === 10 ? 1.5 : 0.9))));
+  ctx.font = `600 ${numFontPx}px ${textFont}`;
+  ctx.fillStyle = '#3A4656';
+
+  ctx.textBaseline = 'middle';
+  for (let r = majorStep; r <= gh; r += majorStep) {
+    const y = oy + (gh - r + 0.5) * ch;
+    ctx.textAlign = 'right';
+    ctx.fillText(String(r), ox - 8, y);
+    ctx.textAlign = 'left';
+    ctx.fillText(String(r), ox + chartW + 8, y);
+  }
+  ctx.textAlign = 'center';
+  for (let c = majorStep; c <= gw; c += majorStep) {
+    const px = ox + (c - 0.5) * cw;
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(String(c), px, oy - 6);
+    ctx.textBaseline = 'top';
+    ctx.fillText(String(c), px, oy + chartH + 6);
+  }
+
+  // Bottom yarn legend with stitch counts
+  const legY = height - footerH * 0.5;
+  const swSize = Math.max(16, Math.round(width * 0.015));
+  const legFont = Math.max(14, Math.round(width * 0.0135));
+  ctx.font = `600 ${legFont}px ${textFont}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  const items = [
+    { col: colors[0], label: zh ? '底布地经' : 'Ground' },
+    { col: colors[1], label: zh ? `花纬1 (${counts[1]}针)` : `Yarn 1 (${counts[1]})` },
+    { col: colors[2], label: zh ? `花纬2 (${counts[2]}针)` : `Yarn 2 (${counts[2]})` },
+    { col: colors[3], label: zh ? `花纬3 (${counts[3]}针)` : `Yarn 3 (${counts[3]})` }
+  ];
+  const itemGap = Math.round(width * 0.19);
+  const startX = width / 2 - (items.length * itemGap) / 2 + swSize;
+  for (let i = 0; i < items.length; i++) {
+    const ix = startX + i * itemGap;
+    ctx.fillStyle = items[i].col;
+    ctx.fillRect(ix, legY - swSize / 2, swSize, swSize);
+    ctx.strokeStyle = '#88929E';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ix, legY - swSize / 2, swSize, swSize);
+    ctx.fillStyle = '#2A3340';
+    ctx.fillText(items[i].label, ix + swSize + 8, legY);
+  }
+
+  ctx.restore();
+}
+
 module.exports = {
   sanitizeCanvasText,
   drawChineseSealStamp,
@@ -1242,6 +1442,7 @@ module.exports = {
   renderCloth,
   renderDraft,
   renderDraftCompare,
+  renderArtisanChart,
   renderWallpaper,
   renderPostcard,
   renderShareCard

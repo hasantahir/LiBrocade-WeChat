@@ -455,7 +455,7 @@
           <view class="sub-label">{{zh ? '织造工艺与关怀显示' : 'Loom Controls & Accessibility'}}</view>
           <view class="chip-wrap" style="margin-bottom: 14rpx;">
             <view class="chip {{design.lattice === 'pinzi' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="lattice" catchtap="onToggleOption" hover-class="pill-press">
-              {{zh ? '品字斜格' : 'Pinzi Lattice'}}
+              {{design.lattice === 'pinzi' ? (zh ? '网格：品字斜格' : 'Grid: Pinzi') : (zh ? '网格：标准方格' : 'Grid: Square')}}
             </view>
             <view class="chip {{design.symmetryLR ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryLR" catchtap="onToggleOption" hover-class="pill-press">
               {{zh ? '左右对称' : 'Mirror L-R'}}

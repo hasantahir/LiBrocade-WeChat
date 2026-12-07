@@ -4,7 +4,7 @@ const app = getApp();
 const { PALETTES, setPhotoPalette } = require('../../engine/palettes');
 const { DOODLE_TEMPLATES, SAMPLE_TXT_CHART, BANDS } = require('../../engine/motifs');
 const { composeSingleMotif, composeBandPreview, weavePanel } = require('../../engine/pinzi');
-const { renderCloth, renderDraft } = require('../../engine/renderer');
+const { renderCloth, renderDraft, renderArtisanChart } = require('../../engine/renderer');
 const {
   analyzePhotoQuality,
   extractColorScheme,
@@ -22,7 +22,7 @@ const storage = require('../../engine/storage');
 
 const MAX_DOODLE_UNDO = 20;
 const MIN_DOODLE_SIZE = 11;
-const MAX_DOODLE_SIZE = 61;
+const MAX_DOODLE_SIZE = 180;
 
 Page({
   data: {
@@ -75,13 +75,15 @@ Page({
     activeGroundHex: '#203E60',
     activeThreadHexes: ['#EED898', '#D44438', '#EEC860'],
 
-    // Large, flexible Doodle pad state (11..61 any odd size + zoom/pan)
+    // Artisan Chart Designer state (11..180 cells, Pinzi or Square, L/R + T/B mirror, 1x..8x zoom + chart PNG download)
     doodleSize: 21,
     doodlePinzi: true,
     doodleMirror: true,
+    doodleMirrorTB: false,
     doodleBrush: 1,
-    doodleZoom: 1, // 1 | 2 | 3
+    doodleZoom: 1, // 1 | 2 | 4 | 8
     doodlePanMode: false,
+    savingChart: false,
     canUndoDoodle: false,
     brushColors: ['#F7F3EC', '#E8DFB8', '#C6834B', '#B7473A']
   },
@@ -96,6 +98,8 @@ Page({
   doodlePanX: 0,
   doodlePanY: 0,
   doodleLastPanTouch: null,
+  doodlePinchDist: 0,
+  doodlePinchStartZoom: 1,
   canvasCache: null,
   doodleSaveTimer: null,
   doodlePreviewTimer: null,
@@ -128,6 +132,7 @@ Page({
       doodleSize: initSize,
       doodlePinzi: savedDoodle ? savedDoodle.pinzi : true,
       doodleMirror: savedDoodle ? savedDoodle.mirror : true,
+      doodleMirrorTB: savedDoodle ? !!savedDoodle.mirrorTB : false,
       doodleBrush: savedDoodle ? savedDoodle.brush : 1
     });
 
@@ -168,6 +173,7 @@ Page({
       size: this.data.doodleSize,
       pinzi: this.data.doodlePinzi,
       mirror: this.data.doodleMirror,
+      mirrorTB: this.data.doodleMirrorTB,
       brush: this.data.doodleBrush,
       activeTab: this.data.activeTab,
       rows: this.doodleRows
@@ -814,7 +820,8 @@ Page({
       rows: this.doodleRows.map((r) => new Uint8Array(r))
     };
     this.doodleUndoStack.push(snap);
-    if (this.doodleUndoStack.length > MAX_DOODLE_UNDO) this.doodleUndoStack.shift();
+    const maxUndo = this.data.doodleSize > 100 ? 12 : MAX_DOODLE_UNDO;
+    while (this.doodleUndoStack.length > maxUndo) this.doodleUndoStack.shift();
     if (!this.data.canUndoDoodle) this.setData({ canUndoDoodle: true });
   },
 
@@ -833,7 +840,8 @@ Page({
   },
 
   resizeDoodleGrid(nextSize) {
-    const N = Math.max(MIN_DOODLE_SIZE, Math.min(MAX_DOODLE_SIZE, nextSize | 1));
+    const raw = Math.max(MIN_DOODLE_SIZE, Math.min(MAX_DOODLE_SIZE, Math.round(nextSize)));
+    const N = raw === MAX_DOODLE_SIZE ? MAX_DOODLE_SIZE : (this.data.doodlePinzi ? Math.min(MAX_DOODLE_SIZE, raw | 1) : raw);
     if (N === this.data.doodleSize) return;
     this.pushDoodleUndo();
     const oldN = this.data.doodleSize;
@@ -853,7 +861,9 @@ Page({
     this.doodleRows = out;
     this.doodlePanX = 0;
     this.doodlePanY = 0;
-    this.setData({ doodleSize: N, doodleZoom: N >= 41 && this.data.doodleZoom === 1 ? 2 : this.data.doodleZoom }, () => {
+    const autoZoom = N >= 120 ? 4 : (N >= 51 ? 2 : 1);
+    const nextZoom = this.data.doodleZoom < autoZoom ? autoZoom : (N <= 31 ? 1 : this.data.doodleZoom);
+    this.setData({ doodleSize: N, doodleZoom: nextZoom, doodlePanMode: false }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
@@ -872,8 +882,12 @@ Page({
 
   onCycleDoodleZoom() {
     app.haptic();
-    const order = [1, 2, 3];
-    const next = order[(order.indexOf(this.data.doodleZoom) + 1) % order.length];
+    const order = [1, 2, 4, 8];
+    const cur = this.data.doodleZoom;
+    let next = order[0];
+    for (let i = 0; i < order.length; i++) {
+      if (order[i] > cur + 0.1) { next = order[i]; break; }
+    }
     if (next === 1) { this.doodlePanX = 0; this.doodlePanY = 0; }
     this.setData({ doodleZoom: next, doodlePanMode: next === 1 ? false : this.data.doodlePanMode }, () => {
       this.drawDoodlePadOnly();
@@ -933,7 +947,18 @@ Page({
 
   onToggleDoodleMirror() {
     app.haptic();
-    this.setData({ doodleMirror: !this.data.doodleMirror }, () => this.scheduleDoodleSave());
+    this.setData({ doodleMirror: !this.data.doodleMirror }, () => {
+      this.drawDoodlePadOnly();
+      this.scheduleDoodleSave();
+    });
+  },
+
+  onToggleDoodleMirrorTB() {
+    app.haptic();
+    this.setData({ doodleMirrorTB: !this.data.doodleMirrorTB }, () => {
+      this.drawDoodlePadOnly();
+      this.scheduleDoodleSave();
+    });
   },
 
   onPickBrush(e) {
@@ -952,6 +977,19 @@ Page({
 
   onDoodleTouchStart(e) {
     if (!e.touches || !e.touches[0]) return;
+    // 2-finger pinch-to-zoom & pan right on the 180-cell chart canvas!
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].x - e.touches[1].x;
+      const dy = e.touches[0].y - e.touches[1].y;
+      this.doodlePinchDist = Math.hypot(dx, dy) || 1;
+      this.doodlePinchStartZoom = this.data.doodleZoom || 1;
+      this.doodleLastPanTouch = {
+        x: 0.5 * (e.touches[0].x + e.touches[1].x),
+        y: 0.5 * (e.touches[0].y + e.touches[1].y)
+      };
+      return;
+    }
+    this.doodlePinchDist = 0;
     if (this.data.doodlePanMode && this.data.doodleZoom > 1) {
       this.doodleLastPanTouch = { x: e.touches[0].x, y: e.touches[0].y };
       return;
@@ -962,6 +1000,25 @@ Page({
 
   onDoodleTouch(e) {
     if (!e.touches || !e.touches[0] || !this.doodlePadRect) return;
+    if (e.touches.length === 2 && this.doodlePinchDist > 0) {
+      const dx = e.touches[0].x - e.touches[1].x;
+      const dy = e.touches[0].y - e.touches[1].y;
+      const dist = Math.hypot(dx, dy);
+      const z = Math.max(1, Math.min(8, Math.round(this.doodlePinchStartZoom * (dist / this.doodlePinchDist) * 2) / 2));
+      const mid = { x: 0.5 * (e.touches[0].x + e.touches[1].x), y: 0.5 * (e.touches[0].y + e.touches[1].y) };
+      const maxPanX = (this.doodlePadRect.width * (z - 1)) / 2;
+      const maxPanY = (this.doodlePadRect.height * (z - 1)) / 2;
+      if (this.doodleLastPanTouch) {
+        this.doodlePanX = Math.max(-maxPanX, Math.min(maxPanX, this.doodlePanX + (mid.x - this.doodleLastPanTouch.x)));
+        this.doodlePanY = Math.max(-maxPanY, Math.min(maxPanY, this.doodlePanY + (mid.y - this.doodleLastPanTouch.y)));
+      }
+      this.doodleLastPanTouch = mid;
+      if (z !== this.data.doodleZoom) {
+        this.setData({ doodleZoom: z });
+      }
+      this.drawDoodlePadOnly();
+      return;
+    }
     if (this.data.doodlePanMode && this.data.doodleZoom > 1) {
       const t = e.touches[0];
       if (this.doodleLastPanTouch) {
@@ -999,21 +1056,43 @@ Page({
     if (c < 0 || c >= maxC) return;
 
     const brush = this.data.doodleBrush;
-    const mirrorC = maxC - 1 - c;
-    const changed = this.doodleRows[r][c] !== brush || (this.data.doodleMirror && this.doodleRows[r][mirrorC] !== brush);
+    const targets = [[r, c]];
+    if (this.data.doodleMirror) {
+      targets.push([r, maxC - 1 - c]);
+    }
+    if (this.data.doodleMirrorTB) {
+      // Keep matching Pinzi row parity when mirroring top-to-bottom on even-sized grids
+      const mirrorMaxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
+      const mr = mirrorMaxR - r;
+      if (mr >= 0 && mr < N) {
+        const mMaxC = (pinzi && (mr & 1) === 1) ? (N - 1) : N;
+        if (c >= 0 && c < mMaxC) targets.push([mr, c]);
+        if (this.data.doodleMirror && (mMaxC - 1 - c) >= 0 && (mMaxC - 1 - c) < mMaxC) {
+          targets.push([mr, mMaxC - 1 - c]);
+        }
+      }
+    }
+
+    let changed = false;
+    for (let i = 0; i < targets.length; i++) {
+      const [tr, tc] = targets[i];
+      if (this.doodleRows[tr][tc] !== brush) {
+        this.doodleRows[tr][tc] = brush;
+        changed = true;
+      }
+    }
     if (!changed) return;
 
-    this.doodleRows[r][c] = brush;
-    if (this.data.doodleMirror) {
-      this.doodleRows[r][mirrorC] = brush;
-    }
-    // Instant sub-millisecond pad repaint; throttle heavy woven previews so drawing stays 60fps!
+    // Instant sub-millisecond pad repaint; throttle heavy woven previews so 180x180 drawing stays 60fps!
     this.drawDoodlePadOnly();
     this.scheduleDoodlePreview();
   },
 
   onDoodleTouchEnd() {
+    const wasPinch = this.doodlePinchDist > 0;
     this.doodleLastPanTouch = null;
+    this.doodlePinchDist = 0;
+    if (wasPinch) return;
     if (this.doodlePreviewTimer) {
       clearTimeout(this.doodlePreviewTimer);
       this.doodlePreviewTimer = null;
@@ -1027,7 +1106,7 @@ Page({
     this.doodlePreviewTimer = setTimeout(() => {
       this.doodlePreviewTimer = null;
       this.drawDoodlePreviewsOnly();
-    }, 180);
+    }, this.data.doodleSize > 80 ? 320 : 180);
   },
 
   drawDoodlePadOnly() {
@@ -1050,43 +1129,97 @@ Page({
 
       const cw = w / N;
       const ch = h / N;
-      const gap = N > 35 ? 0.35 : 0.85;
+      const effCell = cw * z;
+      const gap = effCell >= 8 ? 0.65 : (effCell >= 4 ? 0.25 : 0);
 
-      for (let r = 0; r < N; r++) {
-        const y = (N - 1 - r) * ch;
-        const off = (pinzi && (r & 1) === 1) ? 0.5 : 0;
-        const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
-        for (let c = 0; c < maxC; c++) {
-          const v = this.doodleRows[r][c];
-          if (v > 0) {
-            ctx.fillStyle = colors[v] || colors[1];
-            ctx.fillRect((c + off) * cw + gap, y + gap, Math.max(0.5, cw - gap * 2), Math.max(0.5, ch - gap * 2));
+      // Exact viewport culling so 180x180 (32,400 cells) paints at 60 FPS!
+      const vx0 = Math.max(0, (0 - w / 2 - px) / z + w / 2);
+      const vx1 = Math.min(w, (w - w / 2 - px) / z + w / 2);
+      const vy0 = Math.max(0, (0 - h / 2 - py) / z + h / 2);
+      const vy1 = Math.min(h, (h - h / 2 - py) / z + h / 2);
+
+      const cLo = Math.max(0, Math.floor(vx0 / cw) - 1);
+      const cHi = Math.min(N - 1, Math.ceil(vx1 / cw) + 1);
+      const rFromTopLo = Math.max(0, Math.floor(vy0 / ch) - 1);
+      const rFromTopHi = Math.min(N - 1, Math.ceil(vy1 / ch) + 1);
+      const rLo = Math.max(0, N - 1 - rFromTopHi);
+      const rHi = Math.min(N - 1, N - 1 - rFromTopLo);
+
+      // Batch painted bricks by yarn color for ultra-fast GPU fill
+      for (let s = 1; s <= 3; s++) {
+        ctx.fillStyle = colors[s] || colors[1];
+        ctx.beginPath();
+        for (let r = rLo; r <= rHi; r++) {
+          const y = (N - 1 - r) * ch;
+          const off = (pinzi && (r & 1) === 1) ? 0.5 : 0;
+          const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
+          const row = this.doodleRows[r];
+          const cEnd = Math.min(maxC - 1, cHi);
+          for (let c = cLo; c <= cEnd; c++) {
+            if (row[c] === s) {
+              ctx.rect((c + off) * cw + gap, y + gap, Math.max(0.5, cw - gap * 2), Math.max(0.5, ch - gap * 2));
+            }
           }
         }
+        ctx.fill();
       }
 
-      ctx.strokeStyle = N > 35 ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.24)';
-      ctx.lineWidth = (N > 35 ? 0.45 : 0.8) / z;
-      ctx.beginPath();
-      for (let r = 0; r <= N; r++) { ctx.moveTo(0, r * ch); ctx.lineTo(w, r * ch); }
-      if (pinzi) {
-        for (let r = 0; r < N; r++) {
-          const y0 = (N - 1 - r) * ch;
-          const y1 = y0 + ch;
-          const start = (r & 1) === 1 ? 0.5 : 1;
-          for (let x = start; x < N; x += 1) { ctx.moveTo(x * cw, y0); ctx.lineTo(x * cw, y1); }
+      // 1-cell fine grid (shown whenever zoomed enough that cells are >= 3.5px)
+      if (effCell >= 3.5) {
+        ctx.strokeStyle = effCell >= 8 ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.14)';
+        ctx.lineWidth = (effCell >= 8 ? 0.75 : 0.45) / z;
+        ctx.beginPath();
+        for (let r = rLo; r <= rHi + 1; r++) {
+          const y = (N - r) * ch;
+          ctx.moveTo(vx0, y);
+          ctx.lineTo(vx1, y);
         }
-      } else {
-        for (let c = 0; c <= N; c++) { ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, h); }
+        if (pinzi) {
+          for (let r = rLo; r <= rHi; r++) {
+            const y0 = (N - 1 - r) * ch;
+            const y1 = y0 + ch;
+            const start = (r & 1) === 1 ? 0.5 : 1;
+            const firstX = Math.max(start, Math.floor(cLo) + ((r & 1) === 1 ? 0.5 : 0));
+            for (let x = firstX; x <= Math.min(N, cHi + 1); x += 1) {
+              ctx.moveTo(x * cw, y0);
+              ctx.lineTo(x * cw, y1);
+            }
+          }
+        } else {
+          for (let c = cLo; c <= cHi + 1; c++) {
+            ctx.moveTo(c * cw, vy0);
+            ctx.lineTo(c * cw, vy1);
+          }
+        }
+        ctx.stroke();
+      }
+
+      // Bold 5-cell / 10-cell loom counting guide lines (like real weaving graph paper!)
+      const majorStep = N >= 60 ? 10 : 5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.lineWidth = 1.0 / z;
+      ctx.beginPath();
+      for (let r = majorStep; r < N; r += majorStep) {
+        const y = (N - r) * ch;
+        if (y >= vy0 && y <= vy1) { ctx.moveTo(vx0, y); ctx.lineTo(vx1, y); }
+      }
+      for (let c = majorStep; c < N; c += majorStep) {
+        const x = c * cw;
+        if (x >= vx0 && x <= vx1) { ctx.moveTo(x, vy0); ctx.lineTo(x, vy1); }
       }
       ctx.stroke();
 
+      // Gold center symmetry axis lines (L/R always shown, T/B shown when T/B mirror is active)
       ctx.strokeStyle = 'rgba(217, 154, 28, 0.9)';
       ctx.lineWidth = 1.5 / z;
       ctx.setLineDash([4 / z, 4 / z]);
       ctx.beginPath();
-      ctx.moveTo(w / 2, 0);
-      ctx.lineTo(w / 2, h);
+      ctx.moveTo(w / 2, vy0);
+      ctx.lineTo(w / 2, vy1);
+      if (this.data.doodleMirrorTB) {
+        ctx.moveTo(vx0, h / 2);
+        ctx.lineTo(vx1, h / 2);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -1096,9 +1229,10 @@ Page({
   drawDoodlePreviewsOnly() {
     const N = this.data.doodleSize;
     const pinzi = this.data.doodlePinzi;
+    const lat = pinzi ? 'pinzi' : 'square';
     const palId = app.globalData.design.palette;
     const trimmed = trimMotifGrid({ w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, 0);
-    const tile = composeSingleMotif(trimmed, palId, { lattice: 'pinzi', pad: 1 });
+    const tile = composeSingleMotif(trimmed, palId, { lattice: lat, pad: 1 });
     const woven = weavePanel(tile, { maxFloat: 5, tiePattern: 'twill' });
 
     this.withCachedCanvas('#doodleWovenCanvas', (ctx, w, h) => {
@@ -1112,13 +1246,86 @@ Page({
       });
     });
     this.withCachedCanvas('#doodleDraftCanvas', (ctx, w, h) => {
-      renderDraft(ctx, woven, w, h, { draftMode: 'pinzi', guides: 8, showRods: false, highlightPinzi: false });
+      renderDraft(ctx, woven, w, h, { draftMode: lat, guides: 10, showRods: false, highlightPinzi: false });
     });
   },
 
   drawDoodleAll() {
     this.drawDoodlePadOnly();
     this.drawDoodlePreviewsOnly();
+  },
+
+  /**
+   * 1-tap Print-HD Numbered Weaving Chart PNG Download directly from the Chart Designer!
+   * Supports up to 180x180 grids (2880x3080 px), Square or Pinzi, zero watermark.
+   */
+  onDownloadDoodleChart() {
+    if (this.data.savingChart || !this.doodleRows) return;
+    app.haptic('medium');
+    const zh = this.data.zh;
+    const N = this.data.doodleSize;
+    const pinzi = this.data.doodlePinzi;
+    const outW = N > 100 ? 2880 : 2200;
+    const outH = N > 100 ? 3100 : 2400;
+    this.setData({ savingChart: true });
+
+    const q = wx.createSelectorQuery().in(this);
+    q.select('#chartExportCanvas').fields({ node: true }).exec((res) => {
+      if (!res || !res[0] || !res[0].node) {
+        this.setData({ savingChart: false });
+        wx.showToast({ title: zh ? '导出画布未就绪' : 'Export canvas not ready', icon: 'none' });
+        return;
+      }
+      try {
+        const canvas = res[0].node;
+        const ctx = canvas.getContext('2d');
+        canvas.width = outW;
+        canvas.height = outH;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, outW, outH);
+
+        renderArtisanChart(ctx, { w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, outW, outH, {
+          zh,
+          colors: this.data.brushColors
+        });
+
+        wx.canvasToTempFilePath({
+          canvas,
+          x: 0, y: 0, width: outW, height: outH,
+          destWidth: outW, destHeight: outH,
+          fileType: 'png',
+          quality: 1,
+          success: (tmp) => {
+            if (!tmp || !tmp.tempFilePath) {
+              this.setData({ savingChart: false });
+              wx.showToast({ title: zh ? '图纸生成失败' : 'Chart export failed', icon: 'none' });
+              return;
+            }
+            wx.saveImageToPhotosAlbum({
+              filePath: tmp.tempFilePath,
+              success: () => {
+                this.setData({ savingChart: false });
+                wx.showToast({ title: zh ? `${N}×${N} 高清图纸已存相册` : `${N}×${N} chart saved`, icon: 'success' });
+              },
+              fail: (err) => {
+                this.setData({ savingChart: false });
+                if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+                // Fallback to full-screen preview so the artisan can still long-press save or forward!
+                wx.previewImage({ current: tmp.tempFilePath, urls: [tmp.tempFilePath] });
+              }
+            });
+          },
+          fail: () => {
+            this.setData({ savingChart: false });
+            wx.showToast({ title: zh ? '图纸导出失败' : 'Chart export failed', icon: 'none' });
+          }
+        });
+      } catch (err) {
+        console.error('[librocade] chart download error:', err);
+        this.setData({ savingChart: false });
+        wx.showToast({ title: zh ? '图纸导出失败' : 'Chart export failed', icon: 'none' });
+      }
+    });
   },
 
   onWeaveDoodleIntoCloth() {
@@ -1132,17 +1339,23 @@ Page({
     app.globalData.customMotif = {
       ...trimmed,
       nameZh: '手绘纹样',
-      nameEn: 'My Doodle',
+      nameEn: 'My Chart',
       stats: evaluateMotifWeavability(trimmed)
     };
     const d = app.globalData.design;
     if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     d.centreMode = 'figures';
     d.customLayout = this.data.weaveLayout || 'hero';
+    if (d.customLayout === 'hero') {
+      d.paneSeeds = false;
+      if (trimmed.w >= 80) d.threadSize = 0.06;
+      else if (trimmed.w >= 55 && (d.threadSize || 0.09) > 0.07) d.threadSize = 0.07;
+    }
     d.figure = 'custom';
     d.figureSequence = ['custom', 'custom', 'custom', 'custom', 'custom'];
     d.ikat = false;
-    d.lattice = 'pinzi';
+    // Preserve exact grid type chosen by the artisan (Pinzi or Square)!
+    d.lattice = nativePinzi ? 'pinzi' : 'square';
     app.globalData.pendingStudioMode = 'face';
     app.persistState({ recordRecent: true });
     wx.navigateBack({ delta: 1 });

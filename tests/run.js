@@ -719,6 +719,60 @@ function recordingCtx() {
       `fastOps=${fastCtx.calls.length}, hqOps=${hqCtx.calls.length}`);
   }
 
+  // 8h. Exact row-by-row Pinzi & Square diamond symmetry (zero half-brick lean on heritage_diamond & allover diamonds)
+  {
+    const checkSym = (panel, rLo, rHi, cLo, cHi, axisC) => {
+      const { nr, grid, isGround, lattice } = panel;
+      const off = lattice === 'pinzi' ? 0.5 : 0;
+      let asymRows = 0;
+      for (let r = rLo; r <= rHi; r++) {
+        const xShift = (r & 1) ? off : 0;
+        for (let c = cLo; c < cHi; c++) {
+          const v = grid[c * nr + r];
+          if (v > 0 && !isGround[v]) {
+            const x = c + xShift;
+            const mc = Math.round((2 * axisC - x) - xShift);
+            if (mc >= cLo && mc < cHi && grid[mc * nr + r] !== v) { asymRows++; break; }
+          }
+        }
+      }
+      return asymRows;
+    };
+    const pDiamP = pinzi.composePanel({ format: 'heritage_diamond', palette: 'hainan_diamond', lattice: 'pinzi', threadSize: 0.08 });
+    const pAllP = pinzi.composePanel({ format: 'allover', palette: 'hainan_indigo', centreMode: 'diamonds', lattice: 'pinzi', threadSize: 0.08 });
+    const pDiamS = pinzi.composePanel({ format: 'heritage_diamond', palette: 'hainan_diamond', lattice: 'square', threadSize: 0.08 });
+    const a1 = checkSym(pDiamP, 20, pDiamP.nr - 20, 20, pDiamP.nc - 20, Math.floor(pDiamP.nc / 2));
+    const a2 = checkSym(pAllP, 16, pAllP.nr - 16, 10, pAllP.nc - 10, Math.floor(pAllP.nc / 2));
+    const a3 = checkSym(pDiamS, 20, pDiamS.nr - 20, 20, pDiamS.nc - 20, Math.floor(pDiamS.nc / 2));
+    check('heritage_diamond & allover diamonds are 100% mirror-symmetric on both Pinzi & Square lattices',
+      a1 === 0 && a2 === 0 && a3 === 0, `asym=(${a1},${a2},${a3})`);
+  }
+
+  // 8i. Artisan 180x180 Chart Designer RLE persistence & Print-HD numbered chart renderer
+  {
+    const N180 = 180;
+    const rows180 = Array.from({ length: N180 }, () => new Uint8Array(N180));
+    // Draw a symmetric diamond on a 180x180 square chart
+    for (let d = 0; d <= 30; d++) {
+      rows180[90 - d][90 - (30 - d)] = 1;
+      rows180[90 - d][90 + (30 - d)] = 1;
+      rows180[90 + d][90 - (30 - d)] = 2;
+      rows180[90 + d][90 + (30 - d)] = 2;
+    }
+    const saved180 = storageMod.saveDoodleDraft({ size: N180, pinzi: false, mirror: true, mirrorTB: true, brush: 1, activeTab: 'doodle', rows: rows180 });
+    const loaded180 = storageMod.loadDoodleDraft();
+    const chartCtx = recordingCtx();
+    let chartErr = '';
+    try {
+      renderer.renderArtisanChart(chartCtx, { w: N180, h: N180, rows: rows180, nativePinzi: false }, 2880, 3100, { zh: true });
+    } catch (e) { chartErr = e.message; }
+    const hasNumbers = chartCtx.calls.some(([k, a]) => k === 'fillText' && String(a[0]) === '180');
+    check('180x180 artisan chart persists via RLE and renders numbered 2880x3100 PNG chart cleanly',
+      saved180 && loaded180 && loaded180.size === 180 && loaded180.mirrorTB === true &&
+      loaded180.rows[60][90] === 1 && loaded180.rows[120][90] === 2 && !chartErr && hasNumbers,
+      chartErr || `ops=${chartCtx.calls.length}`);
+  }
+
   setDesign({});
 }
 
