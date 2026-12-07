@@ -134,6 +134,23 @@
         </view>
       </view>
 
+      <!-- Inherent Symmetry Correction (Auto-detected + 1-Tap Override) -->
+      <view class="row-between" style="margin-top: 10rpx;">
+        <text class="ctrl-label" style="font-size:23rpx;">{{zh ? '纹样对称' : 'Symmetry'}}</text>
+        <view class="row" style="gap: 6rpx;">
+          <view class="pill xs-pill {{symmetryMode === 'none' ? 'pill-active' : ''}}" data-sym="none" catchtap="onSetSymmetryMode" hover-class="box-press">
+            {{zh ? '原图' : 'Original'}}
+          </view>
+          <view class="pill xs-pill {{symmetryMode === 'lr' ? 'pill-active' : ''}}" data-sym="lr" catchtap="onSetSymmetryMode" hover-class="box-press">
+            ↔ {{zh ? '左右对称' : 'L/R'}}
+          </view>
+          <view class="pill xs-pill {{symmetryMode === 'quad' ? 'pill-active' : ''}}" data-sym="quad" catchtap="onSetSymmetryMode" hover-class="box-press">
+            ✚ {{zh ? '四向对称' : '4-Way'}}
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{symmetryHint}}" class="muted" style="font-size: 21rpx; margin-top: 4rpx; color: #2E6B4E;">✨ {{symmetryHint}}</view>
+
       <!-- Collapsible Fine-Tune Drawer -->
       <view class="tune-toggle" catchtap="onToggleFineTune">
         <text>{{showFineTune ? (zh ? '收起纹样微调 ▲' : 'Hide Motif Tuning ▲') : (zh ? '展开精细度与阈值微调 ▼' : 'Adjust detail & threshold ▼')}}</text>
@@ -310,7 +327,7 @@
             <view class="pill xs-pill {{doodleSize === 61 ? 'pill-active' : ''}}" data-size="61" catchtap="onSetDoodleSize" hover-class="box-press">61格</view>
             <view class="pill xs-pill {{doodleSize === 91 ? 'pill-active' : ''}}" data-size="91" catchtap="onSetDoodleSize" hover-class="box-press">91格</view>
             <view class="pill xs-pill {{doodleSize === 121 ? 'pill-active' : ''}}" data-size="121" catchtap="onSetDoodleSize" hover-class="box-press">121格</view>
-            <view class="pill xs-pill {{doodleSize === 180 ? 'pill-active' : ''}}" data-size="180" catchtap="onSetDoodleSize" hover-class="box-press">180格</view>
+            <view class="pill xs-pill {{doodleSize === 181 ? 'pill-active' : ''}}" data-size="181" catchtap="onSetDoodleSize" hover-class="box-press">181格</view>
           </view>
         </scroll-view>
         <view class="row size-stepper">
@@ -319,12 +336,14 @@
         </view>
       </view>
 
-      <!-- Brush Palette + Zoom/Pan + Undo/Clear -->
+      <!-- 5-Colour Yarn Brush Palette + Zoom/Pan + Undo/Clear -->
       <view class="row-between" style="margin-bottom:14rpx;">
-        <view class="row">
+        <view class="row" style="gap: 8rpx;">
           <view class="brush-dot {{doodleBrush === 1 ? 'brush-active' : ''}}" style="background:{{brushColors[1]}};" data-brush="1" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 2 ? 'brush-active' : ''}}" style="background:{{brushColors[2]}};" data-brush="2" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 3 ? 'brush-active' : ''}}" style="background:{{brushColors[3]}};" data-brush="3" catchtap="onPickBrush"></view>
+          <view class="brush-dot {{doodleBrush === 4 ? 'brush-active' : ''}}" style="background:{{brushColors[4]}};" data-brush="4" catchtap="onPickBrush"></view>
+          <view class="brush-dot {{doodleBrush === 5 ? 'brush-active' : ''}}" style="background:{{brushColors[5]}};" data-brush="5" catchtap="onPickBrush"></view>
           <view class="brush-dot brush-erase {{doodleBrush === 0 ? 'brush-active' : ''}}" data-brush="0" catchtap="onPickBrush">✕</view>
         </view>
         <view class="row" style="gap: 8rpx;">

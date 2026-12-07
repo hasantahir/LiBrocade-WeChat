@@ -10,7 +10,7 @@
 //   * Weavability screening + WIF 1.1 export + LaTeX snippet generator
 
 const {
-  PALETTES, mod, hash, makeRng, hexToRgb, rgbToHex, mixScalar, scaleRgb, selectFigureThreads
+  PALETTES, mod, hash, makeRng, hexToRgb, rgbToHex, mixScalar, scaleRgb, selectFigureThreads, getPaletteBrushHexes
 } = require('./palettes');
 const { getFigure } = require('./motifs');
 const { ATTRIBUTION_EN, SEAL_NAME, SEAL_ASPECT, sealSvg } = require('./seal');
@@ -662,6 +662,9 @@ function composePanel(state, customMotif) {
 
   const bandSlots = threadRgbs.map(pushCol);
   const figSlots = figThreads.map(pushCol);
+  // 5-colour custom doodle/chart slot table matching the 5-colour Draw Palette 1-to-1
+  const customBrushHexes = getPaletteBrushHexes(pal).slice(1);
+  const customSlots = customBrushHexes.map((hx) => pushCol(hexToRgb(hx)));
 
   // Authentic multi-stripe selvedge colour slots
   const selHexes = Array.isArray(pal.selvedge) && pal.selvedge.length >= 3
@@ -1249,7 +1252,8 @@ function composePanel(state, customMotif) {
         const useAlt = (k & 1) === 1;
         const fillW = isHeroCustom ? cellW * 0.96 : cellW * 0.88;
         const fillH = isHeroCustom ? paneH * 0.95 : paneH * 0.92;
-        stampFitted(figId, cx, paneMidY, fillW, fillH, useAlt ? slotSetAlt : slotSet, !!(state.symmetryLR && isRightHalf));
+        const useSlots = (figId === 'custom' && customMotif) ? customSlots : (useAlt ? slotSetAlt : slotSet);
+        stampFitted(figId, cx, paneMidY, fillW, fillH, useSlots, !!(state.symmetryLR && isRightHalf));
         figureCells.push({
           slot: k,
           c0: Math.round(cLo + cellW * k),
@@ -1352,9 +1356,9 @@ function composePanel(state, customMotif) {
 function composeSingleMotif(motif, paletteId, opts = {}) {
   const pal = PALETTES[paletteId] || PALETTES.cobalt;
   const lattice = opts.lattice || 'pinzi';
-  const paneRgb = hexToRgb(pal.paneGround || pal.ground);
-  const threadRgbs = pal.threads.map(hexToRgb);
-  const figThreads = selectFigureThreads(paneRgb, threadRgbs);
+  const brushHexes = getPaletteBrushHexes(pal);
+  const paneRgb = hexToRgb(brushHexes[0]);
+  const figThreads = brushHexes.slice(1).map(hexToRgb);
 
   const colours = [[0, 0, 0], paneRgb];
   const isGround = new Uint8Array(figThreads.length + 3);

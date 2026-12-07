@@ -579,7 +579,7 @@ function evaluateMotifWeavability(grid) {
     level = 'warn';
     labelZh = '画面偏空 · 可调低抠背景阈值';
     labelEn = 'Very sparse — lower cutoff';
-  } else if (maxIsolated > Math.max(8, Math.round(bricks * 0.045)) || maxColorsRow > 3) {
+  } else if (maxIsolated > Math.max(8, Math.round(bricks * 0.045)) || maxColorsRow > 5) {
     level = 'hint';
     labelZh = '细节偏碎 · 建议开启智能降噪';
     labelEn = 'Busy dots — try Despeckle';
@@ -622,19 +622,137 @@ function despeckleGrid(grid) {
   return { w, h, rows: out, nativePinzi: pinzi };
 }
 
+function countCellNeighbors(rows, w, h, r, c, pinzi) {
+  const maxC = (pinzi && (r & 1) === 1) ? (w - 1) : w;
+  let n = 0;
+  if (c > 0 && rows[r][c - 1] > 0) n++;
+  if (c + 1 < maxC && rows[r][c + 1] > 0) n++;
+  if (pinzi) {
+    const d = (r & 1) === 1 ? 1 : -1;
+    for (const rr of [r - 1, r + 1]) {
+      if (rr >= 0 && rr < h) {
+        if (rows[rr][c] > 0) n++;
+        if (c + d >= 0 && c + d < w && rows[rr][c + d] > 0) n++;
+      }
+    }
+  } else {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < h && cc >= 0 && cc < w && rows[rr][cc] > 0) n++;
+      }
+    }
+  }
+  return n;
+}
+
+/**
+ * Measure inherent bilateral (L/R) and vertical (T/B) symmetry of an extracted motif grid.
+ * Returns { lrScore, tbScore, suggested: 'quad' | 'lr' | 'none' }.
+ */
+function detectInherentSymmetry(grid) {
+  if (!grid || !Array.isArray(grid.rows) || grid.w < 5 || grid.h < 5) {
+    return { lrScore: 0, tbScore: 0, suggested: 'none' };
+  }
+  const { w, h, rows } = grid;
+  const pinzi = !!grid.nativePinzi;
+  let lrInter = 0, lrUnion = 0;
+  let tbInter = 0, tbUnion = 0;
+
+  for (let r = 0; r < h; r++) {
+    const maxC = (pinzi && (r & 1) === 1) ? (w - 1) : w;
+    for (let c = 0; c < Math.floor(maxC / 2); c++) {
+      const a = rows[r][c] > 0;
+      const b = rows[r][maxC - 1 - c] > 0;
+      if (a || b) {
+        lrUnion++;
+        if (a && b) lrInter++;
+      }
+    }
+  }
+
+  const maxR = (pinzi && (h & 1) === 0) ? (h - 2) : (h - 1);
+  for (let r = 0; r < Math.floor((maxR + 1) / 2); r++) {
+    const mr = maxR - r;
+    const maxC = (pinzi && (r & 1) === 1) ? (w - 1) : w;
+    for (let c = 0; c < maxC; c++) {
+      const a = rows[r][c] > 0;
+      const b = rows[mr][c] > 0;
+      if (a || b) {
+        tbUnion++;
+        if (a && b) tbInter++;
+      }
+    }
+  }
+
+  // Dice similarity (2*inter / (inter + union)) is intuitive: 1.0 = exact symmetry
+  const lrScore = lrUnion > 6 ? (2 * lrInter) / (lrInter + lrUnion) : 0;
+  const tbScore = tbUnion > 6 ? (2 * tbInter) / (tbInter + tbUnion) : 0;
+  let suggested = 'none';
+  if (lrScore >= 0.72 && tbScore >= 0.72) suggested = 'quad';
+  else if (lrScore >= 0.64) suggested = 'lr';
+  return { lrScore, tbScore, suggested };
+}
+
+/**
+ * Consensus left-right symmetrization: heals single-side lighting/shadow dropouts
+ * by keeping bricks present on both halves OR solidly connected (>= 2 neighbours) on one side,
+ * while discarding isolated 1-brick dust.
+ */
 function mirrorGridX(grid) {
   const { w, h, rows } = grid;
   const pinzi = !!grid.nativePinzi;
   const out = rows.map((r) => new Uint8Array(r));
   for (let r = 0; r < h; r++) {
-    if (pinzi && (r & 1) === 1) {
-      const nOdd = w - 1;
-      const mid = Math.floor(nOdd / 2);
-      for (let c = 0; c < mid; c++) out[r][nOdd - 1 - c] = out[r][c];
-      out[r][w - 1] = 0;
-    } else {
-      const mid = Math.floor(w / 2);
-      for (let c = 0; c < mid; c++) out[r][w - 1 - c] = out[r][c];
+    const maxC = (pinzi && (r & 1) === 1) ? (w - 1) : w;
+    const half = Math.floor(maxC / 2);
+    for (let c = 0; c < half; c++) {
+      const mc = maxC - 1 - c;
+      const vl = rows[r][c];
+      const vr = rows[r][mc];
+      let val = 0;
+      if (vl > 0 && vr > 0) {
+        val = vl;
+      } else if (vl > 0) {
+        val = countCellNeighbors(rows, w, h, r, c, pinzi) >= 2 ? vl : 0;
+      } else if (vr > 0) {
+        val = countCellNeighbors(rows, w, h, r, mc, pinzi) >= 2 ? vr : 0;
+      }
+      out[r][c] = val;
+      out[r][mc] = val;
+    }
+    if (pinzi && (r & 1) === 1) out[r][w - 1] = 0;
+  }
+  return { w, h, rows: out, nativePinzi: pinzi };
+}
+
+/**
+ * 4-way (L/R + T/B) consensus symmetrization for diamonds, stars & medallions,
+ * strictly preserving Pinzi even/odd row parity.
+ */
+function mirrorGridQuad(grid) {
+  const lr = mirrorGridX(grid);
+  const { w, h, rows } = lr;
+  const pinzi = !!lr.nativePinzi;
+  const out = rows.map((r) => new Uint8Array(r));
+  const maxR = (pinzi && (h & 1) === 0) ? (h - 2) : (h - 1);
+  for (let r = 0; r < Math.floor((maxR + 1) / 2); r++) {
+    const mr = maxR - r;
+    const maxC = (pinzi && (r & 1) === 1) ? (w - 1) : w;
+    for (let c = 0; c < maxC; c++) {
+      const vt = rows[r][c];
+      const vb = rows[mr][c];
+      let val = 0;
+      if (vt > 0 && vb > 0) {
+        val = vt;
+      } else if (vt > 0) {
+        val = countCellNeighbors(rows, w, h, r, c, pinzi) >= 2 ? vt : 0;
+      } else if (vb > 0) {
+        val = countCellNeighbors(rows, w, h, mr, c, pinzi) >= 2 ? vb : 0;
+      }
+      out[r][c] = val;
+      out[mr][c] = val;
     }
   }
   return { w, h, rows: out, nativePinzi: pinzi };
@@ -1022,12 +1140,16 @@ function rgbaToMotif(rgba, imgW, imgH, opts = {}) {
   }
 
   let grid = { w: gridW, h: gridH, rows, nativePinzi: pinzi };
-  if (mirrorX) grid = mirrorGridX(grid);
+  const detectedSymmetry = detectInherentSymmetry(grid);
+  const symMode = opts.symmetryMode || (mirrorX ? 'lr' : 'none');
+  if (symMode === 'quad') grid = mirrorGridQuad(grid);
+  else if (symMode === 'lr') grid = mirrorGridX(grid);
   if (despeckle) grid = despeckleGrid(grid);
 
   return {
     ...grid,
     trimRect: bounds,
+    detectedSymmetry,
     stats: evaluateMotifWeavability(grid)
   };
 }
@@ -1262,5 +1384,7 @@ module.exports = {
   generateSampleBitmap,
   evaluateMotifWeavability,
   despeckleGrid,
-  mirrorGridX
+  detectInherentSymmetry,
+  mirrorGridX,
+  mirrorGridQuad
 };

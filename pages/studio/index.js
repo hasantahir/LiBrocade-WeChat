@@ -629,15 +629,16 @@ Page({
           panX: this.panX,
           panY: this.panY,
           highlightSlot,
-          interactive: this.isInteracting
+          interactive: this.isInteracting || revealRatio < 0.999
         });
         this.cellRects = (layout && layout.cellRects) || [];
         if (layout && typeof layout.baseCenterY === 'number') {
           this.lastBaseCenterY = layout.baseCenterY;
         }
-        // Snapshot the full-quality static cloth into an offscreen bitmap so pinch-to-zoom & pan run at 60 FPS
+        // Cache the FULL uncropped cloth (scale=1, pan=0, transparent bg) once per design so
+        // 2-finger pinch (zoom IN & OUT) and 1-finger pan run at 60 FPS with ZERO cut-off glitches!
         if (!this.isInteracting && revealRatio >= 1 && viewMode !== 'draft') {
-          this.captureGestureSnapshot(w, h, dpr, woven);
+          this.ensureFullClothCache(w, h, dpr, woven, rotate90);
         }
 
         const patch = {};
@@ -956,11 +957,20 @@ Page({
     this.setData({ draftActiveRow: nextRow }, () => this.redraw(1));
   },
 
-  captureGestureSnapshot(w, h, dpr, woven) {
-    if (!wx.createOffscreenCanvas || !this.canvasNode) return;
+  ensureFullClothCache(w, h, dpr, woven, rotate90) {
+    if (!wx.createOffscreenCanvas) return;
+    const viewMode = this.data.viewMode;
+    const zoomLevel = this.data.zoomLevel;
+    const snap = this.gestureSnapshot;
+    if (snap && snap.woven === woven && snap.viewMode === viewMode &&
+        snap.zoomLevel === zoomLevel && snap.rotate90 === rotate90 &&
+        snap.w === w && snap.h === h) {
+      return;
+    }
     try {
-      const pw = Math.round(w * dpr);
-      const ph = Math.round(h * dpr);
+      const cacheDpr = Math.min(2, dpr || 2);
+      const pw = Math.round(w * cacheDpr);
+      const ph = Math.round(h * cacheDpr);
       if (!this.gestureCacheCanvas) {
         this.gestureCacheCanvas = wx.createOffscreenCanvas({ type: '2d', width: pw, height: ph });
         this.gestureCacheCtx = this.gestureCacheCanvas.getContext('2d');
@@ -970,17 +980,29 @@ Page({
         this.gestureCacheCanvas.height = ph;
       }
       const cctx = this.gestureCacheCtx;
-      cctx.setTransform(1, 0, 0, 1, 0, 0);
-      cctx.clearRect(0, 0, pw, ph);
-      cctx.drawImage(this.canvasNode, 0, 0, pw, ph);
+      cctx.setTransform(cacheDpr, 0, 0, cacheDpr, 0, 0);
+      cctx.clearRect(0, 0, w, h);
+      // Always render FULL uncropped cloth at 1.0x with transparent backdrop so zooming OUT never clips!
+      const info = renderCloth(cctx, woven, w, h, {
+        mode: viewMode,
+        zoomLevel,
+        rotate90,
+        userScale: 1.0,
+        fringe: zoomLevel === 'full',
+        revealRatio: 1,
+        panX: 0,
+        panY: 0,
+        bgStyle: 'transparent',
+        interactive: true
+      });
       this.gestureSnapshot = {
-        scale: this.userScale,
-        panX: this.panX,
-        panY: this.panY,
-        baseCenterY: this.lastBaseCenterY,
+        baseCenterY: (info && typeof info.baseCenterY === 'number') ? info.baseCenterY : this.lastBaseCenterY,
         woven,
-        viewMode: this.data.viewMode,
-        zoomLevel: this.data.zoomLevel
+        viewMode,
+        zoomLevel,
+        rotate90,
+        w,
+        h
       };
     } catch (e) {
       this.gestureSnapshot = null;
@@ -1000,13 +1022,12 @@ Page({
       const dpr = this.canvasDpr || 2;
       const ctx = this.canvasCtx;
 
-      // Fast GPU-accelerated bitmap transform (<1.5ms per frame = 60 FPS) when snapshot matches current cloth
+      // GPU-accelerated full-cloth bitmap transform (<1.5ms/frame = locked 60 FPS, zero clipping on zoom-out or pan!)
       if (snap && this.gestureCacheCanvas && snap.woven === this.lastWoven &&
           snap.viewMode === this.data.viewMode && snap.zoomLevel === this.data.zoomLevel) {
         try {
-          const ratio = this.userScale / Math.max(0.1, snap.scale);
-          const baseCX = w / 2 + snap.panX;
-          const baseCY = snap.baseCenterY + snap.panY;
+          const baseCX = w / 2;
+          const baseCY = snap.baseCenterY;
           const newCX = w / 2 + this.panX;
           const newCY = snap.baseCenterY + this.panY;
 
@@ -1015,7 +1036,7 @@ Page({
           ctx.fillRect(0, 0, w, h);
           ctx.save();
           ctx.translate(newCX, newCY);
-          ctx.scale(ratio, ratio);
+          ctx.scale(this.userScale, this.userScale);
           ctx.translate(-baseCX, -baseCY);
           ctx.drawImage(this.gestureCacheCanvas, 0, 0, w, h);
           ctx.restore();
@@ -1037,10 +1058,10 @@ Page({
   onCanvasTouchStart(e) {
     if (this.data.viewMode === 'draft' || !e.touches) return;
     if (this.interactEndTimer) { clearTimeout(this.interactEndTimer); this.interactEndTimer = null; }
-    if (e.touches.length === 2) {
+    if (e.touches.length >= 2) {
       const dx = e.touches[0].x - e.touches[1].x;
       const dy = e.touches[0].y - e.touches[1].y;
-      this.pinchStartDist = Math.hypot(dx, dy) || 1;
+      this.pinchStartDist = Math.max(12, Math.hypot(dx, dy));
       this.pinchStartScale = this.userScale;
       this.pinchMidX = 0.5 * (e.touches[0].x + e.touches[1].x);
       this.pinchMidY = 0.5 * (e.touches[0].y + e.touches[1].y);
@@ -1056,30 +1077,45 @@ Page({
 
   onCanvasTouchMove(e) {
     if (this.data.viewMode === 'draft' || !e.touches) return;
-    if (e.touches.length === 2 && this.pinchStartDist > 0) {
-      this.isInteracting = true;
+    if (e.touches.length >= 2) {
+      // 2-finger pinch strictly zooms IN & OUT around the midpoint between both fingers
       const dx = e.touches[0].x - e.touches[1].x;
       const dy = e.touches[0].y - e.touches[1].y;
-      const dist = Math.hypot(dx, dy);
-      const nextScale = Math.max(0.55, Math.min(4.0, this.pinchStartScale * (dist / this.pinchStartDist)));
-      const sRatio = nextScale / Math.max(0.1, this.pinchStartScale);
+      const dist = Math.max(12, Math.hypot(dx, dy));
       const mx = 0.5 * (e.touches[0].x + e.touches[1].x);
       const my = 0.5 * (e.touches[0].y + e.touches[1].y);
+      if (this.pinchStartDist <= 0) {
+        this.pinchStartDist = dist;
+        this.pinchStartScale = this.userScale;
+        this.pinchMidX = mx;
+        this.pinchMidY = my;
+        this.pinchStartPanX = this.panX;
+        this.pinchStartPanY = this.panY;
+        this.lastTouch = null;
+      }
+      this.isInteracting = true;
+      const nextScale = Math.max(0.55, Math.min(4.0, this.pinchStartScale * (dist / this.pinchStartDist)));
+      const sRatio = nextScale / Math.max(0.1, this.pinchStartScale);
       const cx0 = this.canvasW / 2;
       const cy0 = this.lastBaseCenterY || (this.canvasH / 2);
+      const maxPanX = Math.max(180, this.canvasW * 0.55 * nextScale);
+      const maxPanY = Math.max(180, this.canvasH * 0.48 * nextScale);
 
       this.userScale = nextScale;
-      this.panX = Math.max(-520, Math.min(520, (mx - cx0) - (this.pinchMidX - cx0 - this.pinchStartPanX) * sRatio));
-      this.panY = Math.max(-440, Math.min(440, (my - cy0) - (this.pinchMidY - cy0 - this.pinchStartPanY) * sRatio));
+      this.panX = Math.max(-maxPanX, Math.min(maxPanX, (mx - cx0) - (this.pinchMidX - cx0 - this.pinchStartPanX) * sRatio));
+      this.panY = Math.max(-maxPanY, Math.min(maxPanY, (my - cy0) - (this.pinchMidY - cy0 - this.pinchStartPanY) * sRatio));
       this.blitGestureFrame();
-    } else if (e.touches.length === 1 && this.lastTouch) {
+    } else if (e.touches.length === 1 && this.lastTouch && this.pinchStartDist === 0) {
+      // 1-finger drag pans smoothly across the cloth
       const t = e.touches[0];
       const ddx = t.x - this.lastTouch.x;
       const ddy = t.y - this.lastTouch.y;
       if (Math.abs(ddx) + Math.abs(ddy) < 0.8) return;
       this.isInteracting = true;
-      this.panX = Math.max(-520, Math.min(520, this.panX + ddx));
-      this.panY = Math.max(-440, Math.min(440, this.panY + ddy));
+      const maxPanX = Math.max(180, this.canvasW * 0.55 * this.userScale);
+      const maxPanY = Math.max(180, this.canvasH * 0.48 * this.userScale);
+      this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX + ddx));
+      this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY + ddy));
       this.lastTouch = { x: t.x, y: t.y };
       this.blitGestureFrame();
     }
@@ -1088,6 +1124,7 @@ Page({
   onCanvasTouchEnd(e) {
     const remaining = (e && e.touches) ? e.touches.length : 0;
     if (remaining === 1) {
+      // Clean handoff from 2-finger pinch to 1-finger pan with zero jump
       this.pinchStartDist = 0;
       this.lastTouch = { x: e.touches[0].x, y: e.touches[0].y };
       return;
@@ -1096,12 +1133,11 @@ Page({
     this.pinchStartDist = 0;
     if (this.isInteracting) {
       if (this.interactEndTimer) clearTimeout(this.interactEndTimer);
-      // Immediately sharpen to full vector yarn resolution once fingers lift
       this.interactEndTimer = setTimeout(() => {
         this.interactEndTimer = null;
         this.isInteracting = false;
         this.redraw(1);
-      }, 75);
+      }, 85);
     }
   },
 
@@ -1485,16 +1521,20 @@ Page({
   },
 
   onWeaveAnimate() {
-    app.haptic();
+    app.haptic('medium');
     this.stopAnim();
-    this.setData({ activeSheet: '', viewMode: 'face' });
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.isInteracting = false;
+    this.setData({ activeSheet: '', viewMode: 'face', zoomLevel: 'full' });
     let step = 0;
-    const total = 26;
+    const total = 56;
     this.animTimer = setInterval(() => {
       step++;
       this.redraw(step / total);
       if (step >= total) this.stopAnim();
-    }, 30);
+    }, 36);
   },
 
   onGoDoodle() {

@@ -773,6 +773,62 @@ function recordingCtx() {
       chartErr || `ops=${chartCtx.calls.length}`);
   }
 
+  // 8j. 5-colour Pinzi/Square Draw Palette + RLE persistence + 5-colour weaving
+  {
+    const brushes = palettes.getPaletteBrushHexes('hainan_indigo');
+    const N = 21;
+    const rows5 = Array.from({ length: N }, () => new Uint8Array(N));
+    for (let s = 1; s <= 5; s++) rows5[s * 2][10] = s;
+    const okSave = storageMod.saveDoodleDraft({ size: N, pinzi: true, mirror: true, brush: 5, activeTab: 'doodle', rows: rows5 });
+    const loaded5 = storageMod.loadDoodleDraft();
+    const tile5 = pinzi.composeSingleMotif({ w: N, h: N, rows: rows5, nativePinzi: true }, 'hainan_indigo', { lattice: 'pinzi', pad: 1 });
+    const distinctSlots = new Set();
+    for (let i = 0; i < tile5.grid.length; i++) {
+      if (tile5.grid[i] > 1) distinctSlots.add(tile5.grid[i]);
+    }
+    check('5-colour draw palette persists all 5 yarn colours via RLE and weaves 5 distinct yarns',
+      brushes.length === 6 && okSave && loaded5 && loaded5.brush === 5 &&
+      loaded5.rows[8][10] === 4 && loaded5.rows[10][10] === 5 && distinctSlots.size === 5,
+      `brushes=${brushes.length - 1}, slots=${distinctSlots.size}`);
+  }
+
+  // 8k. Left-to-right backstrap loom animation & zero-glitch full-cloth zoom cache
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wAnim = app.buildCurrentWoven();
+    const animCtx = recordingCtx();
+    let animErr = '';
+    try {
+      renderer.renderCloth(animCtx, wAnim, 390, 760, { mode: 'face', zoomLevel: 'full', revealRatio: 0.45 });
+    } catch (e) { animErr = e.message; }
+    const studioSrc = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    const hasLoomBeater = animCtx.calls.some(([k]) => k === 'quadraticCurveTo');
+    check('left-to-right loom animation renders sword beater/shuttle & full-cloth zoom cache exists',
+      !animErr && hasLoomBeater && studioSrc.indexOf('ensureFullClothCache') >= 0,
+      animErr || `ops=${animCtx.calls.length}`);
+  }
+
+  // 8l. Inherent symmetry auto-detection & consensus L/R + 4-way healing
+  {
+    const W = 21, H = 21;
+    const rowsSym = Array.from({ length: H }, () => new Uint8Array(W));
+    // Build a 4-way diamond with 1 missing dropout brick on right & 1 stray dust speckle
+    for (let r = 2; r <= 18; r++) {
+      const ay = Math.abs(r - 10);
+      const u = Math.max(0, 8 - ay);
+      if (10 - u >= 0) rowsSym[r][10 - u] = 1;
+      if (10 + u < W) rowsSym[r][10 + u] = 1;
+    }
+    rowsSym[10][18] = 0; // lighting dropout on right tip
+    rowsSym[1][1] = 1;   // stray 1-brick speckle dust
+    const symInfo = importer.detectInherentSymmetry({ w: W, h: H, rows: rowsSym, nativePinzi: false });
+    const healed = importer.mirrorGridQuad({ w: W, h: H, rows: rowsSym, nativePinzi: false });
+    check('inherent symmetry detector identifies 4-way diamond and heals dropouts while removing dust',
+      symInfo.suggested === 'quad' && symInfo.lrScore > 0.85 &&
+      healed.rows[10][18] === 1 && healed.rows[1][1] === 0,
+      `suggested=${symInfo.suggested}, lr=${symInfo.lrScore.toFixed(2)}, tb=${symInfo.tbScore.toFixed(2)}`);
+  }
+
   setDesign({});
 }
 

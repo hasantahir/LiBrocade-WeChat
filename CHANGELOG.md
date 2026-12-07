@@ -5,6 +5,25 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.4.1] (2026-12-07)
+
+### Added & Fixed — 5-Colour Draw Palette, Centered Mirror Axis, Glitch-Free Pinch/Pan, Aligned Yarns, Left-to-Right Loom Animation & Inherent Photo Symmetry
+- **5-Colour Draw Palette (`pages/create/`, `engine/palettes.js`, `engine/pinzi.js`, `engine/storage.js`, `engine/renderer.js`):**
+  - Expanded the Pinzi/Square Chart Designer from 3 to **5 distinct yarn colours** (`getPaletteBrushHexes`, values `1..5` + eraser `0`), preserved end-to-end across RLE local persistence, live previews, Studio cloth weaving (`customSlots`), and printable numbered PNG chart legends.
+- **Exact Dead-Center Mirror Axis (`pages/create/index.js`, `pages/create/index.wxml`):**
+  - Switched chart presets to odd dimensions (`21`, `41`, `61`, `91`, `121`, **`181` cells**) and aligned the vertical & horizontal dashed gold symmetry axes to the exact mathematical reflection coordinates `(mirrorAxisX, mirrorAxisY)`, hiding each axis cleanly when its mirror toggle is off.
+- **Glitch-Free 2-Finger Pinch (Zoom In & Out) & 1-Finger Drag Pan (`pages/studio/index.js`):**
+  - Replaced cropped viewport snapshots with an **uncropped full-cloth (`1.0×`, transparent backdrop) offscreen bitmap cache (`ensureFullClothCache`)** so zooming out from `3×` to `0.6×` or dragging with 1 finger never reveals clipped edges or blank voids, while keeping 2-finger pinch strictly for zooming in/out and 1-finger drag strictly for panning.
+- **Grid-Aligned Thread & Yarn Rendering (`engine/renderer.js`):**
+  - Removed random vertical yarn `waver` jitter, centered float body/rim/shadow symmetrically on the exact row centerline `(run.r + 0.5) * Py`, and inset diagonal S-twist shear bounds (`twistInset`) so twist grooves never protrude past cell boundaries.
+- **Left-to-Right Backstrap Loom Animation (`engine/renderer.js`, `pages/studio/index.js`):**
+  - Rebuilt `▶ 织一遍` (`onWeaveAnimate`) to weave authentically from **left to right** across taut bare unwoven warp threads, simulating the open shed (`梭口`), pulsing rosewood sword beater (`打纬木刀`), bamboo pattern heddle rod (`挑花竹竿`), and vertically sweeping bamboo shuttle (`竹梭`) trailing active pattern weft.
+- **Inherent Symmetry Detection & 1-Tap Override on Photo Upload (`engine/importer.js`, `pages/create/`):**
+  - Added `detectInherentSymmetry()` plus consensus `mirrorGridX()` and `mirrorGridQuad()` (healing single-side lighting dropouts while discarding isolated 1-brick dust), automatically suggesting L/R or 4-way symmetry on photo upload and exposing 1-tap `原图 / 左右对称 / 四向对称` controls directly on Card 1.
+- **Tests (`tests/run.js`):** Expanded to **57 automated checks** verifying all 6 upgrades.
+
+---
+
 ## [3.4.0] (2026-12-07)
 
 ### Added & Fixed — Artisan Weaver Feedback (Exact Diamond Symmetry, Realistic Warp-Faced Ground & 180-Cell Downloadable Chart Designer)

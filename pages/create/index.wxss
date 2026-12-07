@@ -618,10 +618,10 @@
 }
 
 .brush-dot {
-  width: 52rpx;
-  height: 52rpx;
+  width: 46rpx;
+  height: 46rpx;
   border-radius: 50%;
-  margin-right: 12rpx;
+  flex-shrink: 0;
   border: 4rpx solid transparent;
   box-shadow: 0 3rpx 8rpx rgba(0, 0, 0, 0.16);
 }

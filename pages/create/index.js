@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 const app = getApp();
-const { PALETTES, setPhotoPalette } = require('../../engine/palettes');
+const { PALETTES, setPhotoPalette, getPaletteBrushHexes } = require('../../engine/palettes');
 const { DOODLE_TEMPLATES, SAMPLE_TXT_CHART, BANDS } = require('../../engine/motifs');
 const { composeSingleMotif, composeBandPreview, weavePanel } = require('../../engine/pinzi');
 const { renderCloth, renderDraft, renderArtisanChart } = require('../../engine/renderer');
@@ -16,13 +16,15 @@ const {
   generateSampleBitmap,
   evaluateMotifWeavability,
   despeckleGrid,
-  mirrorGridX
+  detectInherentSymmetry,
+  mirrorGridX,
+  mirrorGridQuad
 } = require('../../engine/importer');
 const storage = require('../../engine/storage');
 
 const MAX_DOODLE_UNDO = 20;
 const MIN_DOODLE_SIZE = 11;
-const MAX_DOODLE_SIZE = 180;
+const MAX_DOODLE_SIZE = 181;
 
 Page({
   data: {
@@ -59,6 +61,8 @@ Page({
     invert: false,
     despeckle: false,
     mirrorX: false,
+    symmetryMode: 'none', // 'none' | 'lr' | 'quad'
+    symmetryHint: '',
     extractedGridText: '25×25',
     stats: { bricks: 0, maxColorsRow: 2, level: 'good', labelZh: '很好织 · 品字对齐', labelEn: 'Pinzi Ready' },
 
@@ -85,7 +89,7 @@ Page({
     doodlePanMode: false,
     savingChart: false,
     canUndoDoodle: false,
-    brushColors: ['#F7F3EC', '#E8DFB8', '#C6834B', '#B7473A']
+    brushColors: ['#203E60', '#EFE2C4', '#D44B3E', '#E3A93C', '#4EA980', '#58B6D6']
   },
 
   currentRgba: null,
@@ -149,7 +153,7 @@ Page({
     this.setData({
       zh: app.globalData.lang === 'zh',
       careMode: !!app.globalData.careMode,
-      brushColors: [pal.paneGround, pal.threads[0], pal.threads[1], pal.threads[2] || pal.threads[0]]
+      brushColors: getPaletteBrushHexes(pal)
     }, () => {
       if (this.data.activeTab === 'upload') this.recomputeUpload();
       else this.drawDoodleAll();
@@ -415,8 +419,29 @@ Page({
     const detectedCount = Array.isArray(scheme.detectedThreadRgbs) ? scheme.detectedThreadRgbs.length : 1;
     const autoNumColors = Math.max(1, Math.min(3, detectedCount));
 
-    // Default to 'motif' + autoTrim + mirrorX=false so uploaded motif sketches & photos
-    // preserve both sides accurately and automatically zoom tightly onto the foreground motif!
+    // Probe inherent symmetry of the uploaded motif so bilateral/4-way Li brocades heal lighting dropouts cleanly!
+    const probe = rgbaToMotif(rgbaData, width, height, {
+      gridSize: 29,
+      lattice: 'pinzi',
+      numColors: autoNumColors,
+      cutoff: 0.32,
+      autoTrim: true,
+      preserveAspect: true,
+      autoBg: true,
+      despeckle: false,
+      symmetryMode: 'none',
+      knownGroundRgb: scheme.groundRgb,
+      knownThreadRgbs: scheme.detectedThreadRgbs
+    });
+    const sym = probe.detectedSymmetry || { lrScore: 0, tbScore: 0, suggested: 'none' };
+    const autoSym = sym.suggested || 'none';
+    const symPct = Math.round(Math.max(sym.lrScore, sym.tbScore) * 100);
+    const symmetryHint = autoSym === 'quad'
+      ? (zh ? `已检测到四向对称 (${symPct}%)` : `4-way symmetry detected (${symPct}%)`)
+      : (autoSym === 'lr'
+        ? (zh ? `已检测到左右对称 (${symPct}%)` : `L/R symmetry detected (${symPct}%)`)
+        : '');
+
     this.setData({
       sourceKind: 'image',
       sampleId: 'photo',
@@ -429,7 +454,9 @@ Page({
       bandReasonText: zh ? bandInfo.reasonZh : bandInfo.reasonEn,
       cropMode: 'motif',
       autoTrim: true,
-      mirrorX: false,
+      mirrorX: autoSym !== 'none',
+      symmetryMode: autoSym,
+      symmetryHint,
       despeckle: false,
       cutoffPct: 32,
       numColors: autoNumColors,
@@ -579,7 +606,7 @@ Page({
         autoBg: this.data.autoBg,
         invert: this.data.invert,
         despeckle: this.data.despeckle,
-        mirrorX: this.data.mirrorX,
+        symmetryMode: this.data.symmetryMode || 'none',
         palette: palId,
         knownGroundRgb: this.data.extractedScheme ? this.data.extractedScheme.groundRgb : null,
         knownThreadRgbs: this.data.extractedScheme ? this.data.extractedScheme.detectedThreadRgbs : null
@@ -590,7 +617,8 @@ Page({
         h: this.currentFileGrid.h,
         rows: this.currentFileGrid.rows.map((r) => new Uint8Array(r))
       };
-      if (this.data.mirrorX) g = mirrorGridX(g);
+      if (this.data.symmetryMode === 'quad') g = mirrorGridQuad(g);
+      else if (this.data.symmetryMode === 'lr' || this.data.mirrorX) g = mirrorGridX(g);
       if (this.data.despeckle) g = despeckleGrid(g);
       motif = { ...g, stats: evaluateMotifWeavability(g) };
     } else {
@@ -698,6 +726,12 @@ Page({
   onSetWeaveLayout(e) {
     app.haptic();
     this.setData({ weaveLayout: e.currentTarget.dataset.layout });
+  },
+
+  onSetSymmetryMode(e) {
+    app.haptic();
+    const mode = e.currentTarget.dataset.sym || 'none';
+    this.setData({ symmetryMode: mode, mirrorX: mode !== 'none' }, () => this.recomputeUpload());
   },
 
   onToggleFineTune() {
@@ -841,13 +875,14 @@ Page({
 
   resizeDoodleGrid(nextSize) {
     const raw = Math.max(MIN_DOODLE_SIZE, Math.min(MAX_DOODLE_SIZE, Math.round(nextSize)));
-    const N = raw === MAX_DOODLE_SIZE ? MAX_DOODLE_SIZE : (this.data.doodlePinzi ? Math.min(MAX_DOODLE_SIZE, raw | 1) : raw);
+    // Keep odd grid size so vertical AND horizontal mirror axes align 100% dead-center on both Pinzi & Square grids!
+    const N = Math.min(MAX_DOODLE_SIZE, raw | 1);
     if (N === this.data.doodleSize) return;
     this.pushDoodleUndo();
     const oldN = this.data.doodleSize;
     const oldRows = this.doodleRows || Array.from({ length: oldN }, () => new Uint8Array(oldN));
     const out = Array.from({ length: N }, () => new Uint8Array(N));
-    // Center existing pattern preserving even-row Pinzi parity
+    // Center existing pattern preserving even-row Pinzi parity & exact vertical axis alignment
     const rShift = Math.floor((N - oldN) / 2) & ~1;
     const cShift = Math.floor((N - oldN) / 2);
     for (let r = 0; r < oldN; r++) {
@@ -1145,8 +1180,8 @@ Page({
       const rLo = Math.max(0, N - 1 - rFromTopHi);
       const rHi = Math.min(N - 1, N - 1 - rFromTopLo);
 
-      // Batch painted bricks by yarn color for ultra-fast GPU fill
-      for (let s = 1; s <= 3; s++) {
+      // Batch painted bricks by yarn color (1..5) for ultra-fast GPU fill
+      for (let s = 1; s <= 5; s++) {
         ctx.fillStyle = colors[s] || colors[1];
         ctx.beginPath();
         for (let r = rLo; r <= rHi; r++) {
@@ -1209,19 +1244,26 @@ Page({
       }
       ctx.stroke();
 
-      // Gold center symmetry axis lines (L/R always shown, T/B shown when T/B mirror is active)
-      ctx.strokeStyle = 'rgba(217, 154, 28, 0.9)';
-      ctx.lineWidth = 1.5 / z;
-      ctx.setLineDash([4 / z, 4 / z]);
-      ctx.beginPath();
-      ctx.moveTo(w / 2, vy0);
-      ctx.lineTo(w / 2, vy1);
-      if (this.data.doodleMirrorTB) {
-        ctx.moveTo(vx0, h / 2);
-        ctx.lineTo(vx1, h / 2);
+      // Gold symmetry axis lines — aligned 100% dead-center with the exact mirror reflection coordinates!
+      if (this.data.doodleMirror || this.data.doodleMirrorTB) {
+        const mirrorAxisX = (N * 0.5) * cw;
+        const mirrorMaxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
+        const mirrorAxisY = (N - 0.5 - mirrorMaxR * 0.5) * ch;
+        ctx.strokeStyle = 'rgba(217, 154, 28, 0.92)';
+        ctx.lineWidth = 1.6 / z;
+        ctx.setLineDash([4 / z, 4 / z]);
+        ctx.beginPath();
+        if (this.data.doodleMirror) {
+          ctx.moveTo(mirrorAxisX, vy0);
+          ctx.lineTo(mirrorAxisX, vy1);
+        }
+        if (this.data.doodleMirrorTB) {
+          ctx.moveTo(vx0, mirrorAxisY);
+          ctx.lineTo(vx1, mirrorAxisY);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
-      ctx.stroke();
-      ctx.setLineDash([]);
       ctx.restore();
     });
   },

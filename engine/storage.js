@@ -48,9 +48,9 @@ function encodeRowRle(row) {
   const parts = [];
   let i = 0;
   while (i < n) {
-    const v = row[i] & 3;
+    const v = Math.max(0, Math.min(5, row[i] || 0));
     let j = i + 1;
-    while (j < n && (row[j] & 3) === v) j++;
+    while (j < n && Math.max(0, Math.min(5, row[j] || 0)) === v) j++;
     parts.push(`${v}:${j - i}`);
     i = j;
   }
@@ -67,7 +67,7 @@ function decodeRowRle(raw, width) {
       for (let i = 0; i < parts.length && col < width; i++) {
         const sep = parts[i].indexOf(':');
         if (sep < 0) continue;
-        const v = Math.max(0, Math.min(3, parseInt(parts[i].slice(0, sep), 10) || 0));
+        const v = Math.max(0, Math.min(5, parseInt(parts[i].slice(0, sep), 10) || 0));
         const cnt = Math.max(0, parseInt(parts[i].slice(sep + 1), 10) || 0);
         const end = Math.min(width, col + cnt);
         if (v > 0) {
@@ -79,13 +79,13 @@ function decodeRowRle(raw, width) {
     }
     for (let c = 0; c < width && c < raw.length; c++) {
       const v = raw.charCodeAt(c) - 48;
-      arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
+      arr[c] = Math.max(0, Math.min(5, isNaN(v) ? 0 : v));
     }
     return arr;
   }
   for (let c = 0; c < width && c < raw.length; c++) {
     const v = Number(raw[c]);
-    arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
+    arr[c] = Math.max(0, Math.min(5, isNaN(v) ? 0 : v));
   }
   return arr;
 }
@@ -294,7 +294,7 @@ function loadDoodleDraft() {
     pinzi: raw.pinzi !== false,
     mirror: raw.mirror !== false,
     mirrorTB: !!raw.mirrorTB,
-    brush: Math.max(0, Math.min(3, Number(raw.brush) || 1)),
+    brush: Math.max(0, Math.min(5, Number(raw.brush) || 1)),
     activeTab: raw.activeTab === 'doodle' ? 'doodle' : 'upload',
     rows
   };

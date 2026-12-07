@@ -352,10 +352,48 @@ function findNearestPalette(groundRgb, threadRgbs) {
   return best;
 }
 
+/**
+ * Return [paneGroundHex, yarn1, yarn2, yarn3, yarn4, yarn5] — always 5 distinct
+ * high-contrast Li brocade yarn colours for the 5-colour Pinzi/Square Chart Designer
+ * and matching custom-motif weaving slots.
+ */
+function getPaletteBrushHexes(palOrId) {
+  const pal = typeof palOrId === 'string' ? (PALETTES[palOrId] || PALETTES.hainan_indigo || PALETTES.cobalt) : (palOrId || PALETTES.cobalt);
+  const groundHex = pal.paneGround || pal.ground || '#1B3858';
+  const gRgb = hexToRgb(groundHex);
+  const out = [];
+  const used = [gRgb];
+
+  const tryPush = (hx) => {
+    if (!hx || out.length >= 5) return;
+    const rgb = hexToRgb(hx);
+    const tooClose = used.some((u) => {
+      const dr = u[0] - rgb[0], dg = u[1] - rgb[1], db = u[2] - rgb[2];
+      return Math.sqrt((dr * dr + dg * dg + db * db) / 3) < 0.14;
+    });
+    if (!tooClose) {
+      out.push(hx);
+      used.push(rgb);
+    }
+  };
+
+  if (Array.isArray(pal.threads)) {
+    for (let i = 0; i < pal.threads.length; i++) tryPush(pal.threads[i]);
+  }
+  // Authentic Hainan Li supplementary yarn extras when a palette defines < 5 threads
+  const heritageExtras = ['#EFE2C4', '#D44B3E', '#E3A93C', '#4EA980', '#58B6D6', '#C95690'];
+  for (let i = 0; i < heritageExtras.length && out.length < 5; i++) {
+    tryPush(heritageExtras[i]);
+  }
+  while (out.length < 5) out.push(heritageExtras[out.length % heritageExtras.length]);
+  return [groundHex, ...out];
+}
+
 module.exports = {
   PALETTES,
   setPhotoPalette,
   findNearestPalette,
+  getPaletteBrushHexes,
   PALETTE_LIST,
   mod,
   clamp,
