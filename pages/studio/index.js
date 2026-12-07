@@ -17,6 +17,8 @@ const {
   renderCloth, renderDraft, renderDraftCompare,
   renderWallpaper, renderPostcard, renderShareCard
 } = require('../../engine/renderer');
+const { MOCKUP_SCENES, renderProductMockup } = require('../../engine/mockup');
+const { encodeRemixCode, decodeRemixCode } = require('../../engine/remix-qr');
 const { renderMotifThumb, renderColorwayThumb } = require('../../engine/thumb');
 const storage = require('../../engine/storage');
 
@@ -169,6 +171,9 @@ Page({
     blessings: BLESSINGS,
     subtitlePresets: SUBTITLE_PRESETS,
     exportKind: 'postcard',
+    mockupScene: 'frame',
+    mockupScenes: MOCKUP_SCENES,
+    showRemixQr: false,
     exportBg: 'paper',
     exportBgList: EXPORT_BG_LIST,
     blessingId: 'coconut',
@@ -286,6 +291,8 @@ Page({
       customTitle,
       customSubtitle,
       sealText: typeof pc.sealText === 'string' ? pc.sealText.slice(0, 4) : '',
+      mockupScene: pc.mockupScene === 'scarf' || pc.mockupScene === 'pillow' ? pc.mockupScene : 'frame',
+      showRemixQr: !!pc.showRemixQr,
       showSharedBanner: !!app.globalData.launchedFromShare,
       hasPreviousDraft: !!app.globalData.previousDraft
     });
@@ -328,7 +335,9 @@ Page({
       subtitlePresetId: this.data.subtitlePresetId,
       customTitle: this.data.customTitle,
       customSubtitle: this.data.customSubtitle,
-      sealText: this.data.sealText || ''
+      sealText: this.data.sealText || '',
+      mockupScene: this.data.mockupScene || 'frame',
+      showRemixQr: !!this.data.showRemixQr
     };
   },
 
@@ -2026,6 +2035,77 @@ Page({
     wx.navigateTo({ url: '/packages/artisan/spec/index' });
   },
 
+  onSelectMockupScene(e) {
+    app.haptic();
+    const sc = e.currentTarget.dataset.scene;
+    if (!sc) return;
+    this.setData({ mockupScene: sc }, () => {
+      this.drawExportThumb();
+      this.queuePersist();
+    });
+  },
+
+  onToggleRemixQr() {
+    app.haptic();
+    this.setData({ showRemixQr: !this.data.showRemixQr }, () => {
+      this.drawExportThumb();
+      this.queuePersist();
+    });
+  },
+
+  onCopyRemixCode() {
+    app.haptic('medium');
+    const zh = this.data.zh;
+    const code = encodeRemixCode(app.globalData.design);
+    wx.setClipboardData({
+      data: code,
+      success: () => {
+        wx.showToast({
+          title: zh ? `已复制续织码：${code.slice(0, 12)}…` : `Copied ${code.slice(0, 12)}…`,
+          icon: 'none',
+          duration: 2000
+        });
+      }
+    });
+  },
+
+  onImportRemixCode() {
+    app.haptic();
+    const zh = this.data.zh;
+    wx.showModal({
+      title: zh ? '输入好友 32 位续织码' : 'Load 32-Char Remix Code',
+      editable: true,
+      placeholderText: 'LB3-XXXX-XXXX-XXXX-XXXX-XXXX',
+      confirmText: zh ? '立即续织' : 'Load',
+      success: (res) => {
+        if (!res.confirm) return;
+        const decoded = decodeRemixCode(String(res.content || '').trim());
+        if (!decoded) {
+          wx.showToast({
+            title: zh ? '续织码无效，请检查是否完整复制' : 'Invalid remix code — please check and retry',
+            icon: 'none'
+          });
+          return;
+        }
+        this.pushUndoSnapshot();
+        Object.assign(app.globalData.design, decoded);
+        app.ensureFigureSequence(app.globalData.design);
+        this.gestureSnapshot = null;
+        this.panX = 0;
+        this.panY = 0;
+        this.userScale = 1.0;
+        this.setData({ activeSheet: '' });
+        this.syncState();
+        this.redraw(1);
+        this.queuePersist(true);
+        wx.showToast({
+          title: zh ? '已加载好友同款黎锦 ✨' : 'Loaded shared brocade ✨',
+          icon: 'success'
+        });
+      }
+    });
+  },
+
   scheduleExportThumb() {
     if (this.exportThumbTimer) clearTimeout(this.exportThumbTimer);
     this.exportThumbTimer = setTimeout(() => this.drawExportThumb(), 120);
@@ -2037,6 +2117,7 @@ Page({
     const clothGroundHex = pal.paneGround || pal.ground;
     const kind = this.data.exportKind;
     const bgStyle = this.data.exportBg || 'paper';
+    const remixCode = this.data.showRemixQr ? encodeRemixCode(app.globalData.design) : '';
 
     if (kind === 'card') {
       const meta = app.getShareMeta({
@@ -2050,6 +2131,17 @@ Page({
         subtitle: meta.cardSubtitle,
         highQuality
       });
+    } else if (kind === 'mockup') {
+      renderProductMockup(ctx, woven, w, h, this.data.mockupScene || 'frame', {
+        bgStyle,
+        clothGroundHex,
+        highQuality,
+        title: this.data.customTitle,
+        subtitle: this.data.customSubtitle,
+        sealText: this.data.sealText || '',
+        showRemixQr: !!this.data.showRemixQr,
+        remixCode
+      });
     } else if (kind === 'wallpaper') {
       renderWallpaper(ctx, woven, w, h, clothGroundHex, bgStyle, { highQuality });
     } else if (kind === 'draft') {
@@ -2061,7 +2153,9 @@ Page({
     } else {
       renderPostcard(ctx, woven, w, h, this.data.customTitle, this.data.customSubtitle, bgStyle, clothGroundHex, {
         highQuality,
-        sealText: this.data.sealText || ''
+        sealText: this.data.sealText || '',
+        showRemixQr: !!this.data.showRemixQr,
+        remixCode
       });
     }
   },

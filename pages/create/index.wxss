@@ -689,6 +689,61 @@
   box-shadow: 0 0 0 4rpx rgba(183, 71, 58, 0.12);
 }
 
+.stamp-pill-active {
+  background: #243447;
+  color: #FFFDF8;
+  border-color: #161C26;
+}
+
+.doodle-canvas-stamping {
+  border: 3rpx solid #243447;
+  box-shadow: 0 0 0 4rpx rgba(36, 52, 71, 0.14);
+}
+
+.stamp-bar {
+  background: rgba(36, 52, 71, 0.055);
+  border-radius: 18rpx;
+  padding: 12rpx 14rpx;
+  margin-bottom: 12rpx;
+}
+
+.stamp-hint {
+  font-size: 19rpx;
+  color: #4B5563;
+  flex: 1;
+}
+
+.stamp-tile-btn {
+  background: #B7473A;
+  color: #FFFDF8;
+  font-weight: 700;
+  margin-right: 0;
+}
+
+.stamp-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.stamp-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 8rpx 16rpx;
+  margin-right: 10rpx;
+  border-radius: 999rpx;
+  background: #FFFFFF;
+  color: #1E2A38;
+  font-size: 21rpx;
+  font-weight: 600;
+  border: 1.5rpx solid rgba(30, 42, 56, 0.14);
+}
+
+.stamp-chip-active {
+  background: #243447;
+  color: #FFFDF8;
+  border-color: #243447;
+}
+
 /* Reliable off-screen DOM Canvas 2D for aspect-preserving photo pixel decoding */
 .hidden-decode-canvas {
   position: fixed;

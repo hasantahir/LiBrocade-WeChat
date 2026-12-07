@@ -1097,6 +1097,107 @@ function recordingCtx() {
       createJs.indexOf('eraserSize') >= 0);
   }
 
+  // ==================== STAGE 3 MOBILE CHARTING & ORGANIC REACH TESTS ====================
+  const mockupMod = require(path.join(ROOT, 'engine/mockup'));
+  const remixQr = require(path.join(ROOT, 'engine/remix-qr'));
+
+  // 11a. Motif Stamp Library for 181x181 Chart Designer (1x/2x scale, 4-way mirror, Pinzi parity)
+  {
+    const N = 181;
+    const grid181 = Array.from({ length: N }, () => new Uint8Array(N));
+    const stamp = motifs.getStampMotif('diamond');
+    const changed = motifs.stampMotifOntoDoodleGrid(grid181, N, stamp, 40, 40, {
+      pinzi: true, mirrorLR: true, mirrorTB: true, scale: 2, brush: 2
+    });
+    const deerStamp = motifs.getStampMotif('deer');
+    const changed2 = motifs.stampMotifOntoDoodleGrid(grid181, N, deerStamp, 90, 90, {
+      pinzi: true, mirrorLR: false, mirrorTB: false, scale: 1, brush: 1
+    });
+    // Check 4-way mirror placement: upper-left (40,40) mirrored to upper-right (40,140) and lower-left (140,40)
+    const hasTopLeft = grid181[40][40] > 0;
+    const hasTopRight = grid181[40][140] > 0;
+    const hasBotLeft = grid181[140][40] > 0;
+    check('Motif Stamp Library stamps geometric & heritage motifs cleanly onto 181x181 Pinzi chart with 4-way mirror',
+      motifs.STAMP_LIBRARY.length >= 10 && changed >= 200 && changed2 >= 40 &&
+      hasTopLeft && hasTopRight && hasBotLeft,
+      `stamps=${motifs.STAMP_LIBRARY.length}, changed=${changed}+${changed2}`);
+  }
+
+  // 11b. Soft Product Mockups (Wall Frame, Draped Scarf, Cushion Pillow) on Postcard Export
+  {
+    setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', fiberProfile: 'silk', threadSize: 0.08 });
+    const wMock = app.buildCurrentWoven();
+    const code = remixQr.encodeRemixCode(app.globalData.design);
+    let allScenesOk = mockupMod.MOCKUP_SCENES.length === 3;
+    const opsList = [];
+    for (const sc of mockupMod.MOCKUP_SCENES) {
+      const mCtx = recordingCtx();
+      mockupMod.renderProductMockup(mCtx, wMock, 1200, 1500, sc.id, {
+        bgStyle: 'paper', clothGroundHex: '#164A6C', highQuality: true,
+        title: '海南黎锦', subtitle: '文创实物预览', sealText: '黎锦',
+        showRemixQr: true, remixCode: code
+      });
+      opsList.push(`${sc.id}:${mCtx.calls.length}`);
+      if (mCtx.calls.length < 200) allScenesOk = false;
+    }
+    check('all 3 soft product mockup scenes (frame, scarf, pillow) render cleanly with seal & QR badge',
+      allScenesOk, opsList.join(', '));
+  }
+
+  // 11c. Compact <=32-Char Remix Code round-trip encoding, checksum & app.applyQuery(?remix=...)
+  {
+    const sampleDesign = {
+      format: 'scarf',
+      palette: 'hainan_festival',
+      technique: 'brocade',
+      lattice: 'pinzi',
+      symmetryLR: true,
+      symmetryTB: true,
+      fiberProfile: 'kapok',
+      warpStripeMode: 'full',
+      warpStripeSeq: pinzi.WARP_STRIPE_PRESETS.find((p) => p.id === 'li_skirt').seq,
+      paneSeeds: true,
+      centreMode: 'figures',
+      band: 'diamond',
+      threadSize: 0.10,
+      seed: 421,
+      yarnSlotOrder: [2, 0, 4, 1, 3],
+      figure: 'peacock',
+      figureSequence: ['peacock', 'deer', 'frog']
+    };
+    const code = remixQr.encodeRemixCode(sampleDesign);
+    const decoded = remixQr.decodeRemixCode(`https://librocade.app/r/${code}`);
+    const badDecoded = remixQr.decodeRemixCode(code.slice(0, -1) + (code.endsWith('0') ? '1' : '0'));
+    check('<=32-char Remix Code round-trips full canonical state & rejects tampered checksums',
+      code.length <= 32 && decoded !== null && badDecoded === null &&
+      decoded.format === 'scarf' && decoded.palette === 'hainan_festival' &&
+      decoded.fiberProfile === 'kapok' && decoded.warpStripeMode === 'full' &&
+      decoded.symmetryTB === true && decoded.seed === 421 &&
+      JSON.stringify(decoded.yarnSlotOrder) === JSON.stringify([2, 0, 4, 1, 3]) &&
+      JSON.stringify(decoded.figureSequence) === JSON.stringify(['peacock', 'deer', 'frog']),
+      `code=${code} (len=${code.length})`);
+  }
+
+  // 11d. ISO/IEC 18004 Version 3-L (29x29) Pure-JS QR Matrix & Postcard QR Badge rendering
+  {
+    const code = remixQr.encodeRemixCode(app.globalData.design);
+    const qr = remixQr.makeQrMatrix(`https://librocade.app/r/${code}`);
+    // Verify 3 corner 7x7 finder centers, alignment center (22,22), dark module (21,8) & timing patterns
+    const finderOk = qr.size === 29 &&
+      qr.modules[3][3] === 1 && qr.modules[3][25] === 1 && qr.modules[25][3] === 1 &&
+      qr.modules[1][1] === 0 && qr.modules[22][22] === 1 && qr.modules[21][8] === 1 &&
+      qr.modules[6][8] === 1 && qr.modules[6][9] === 0;
+    const pcCtx = recordingCtx();
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wQr = app.buildCurrentWoven();
+    renderer.renderPostcard(pcCtx, wQr, 1200, 1500, '织锦续织', '扫码同款', 'paper', '#164A6C', {
+      showRemixQr: true, remixCode: code
+    });
+    const drewCodeTxt = pcCtx.calls.some(([k, a]) => k === 'fillText' && String(a[0]) === code);
+    check('pure-JS Version 3-L (29x29) QR matrix meets ISO finder/alignment/timing spec and stamps onto postcards',
+      finderOk && drewCodeTxt, `size=${qr.size}x${qr.size}, code=${code}`);
+  }
+
   setDesign({});
 }
 

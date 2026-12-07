@@ -5,6 +5,7 @@
 const { composePanel, weavePanel } = require('./engine/pinzi');
 const { PALETTES, setPhotoPalette } = require('./engine/palettes');
 const { CENTRE_MODES, FIGURE_META } = require('./engine/motifs');
+const { decodeRemixCode } = require('./engine/remix-qr');
 const storage = require('./engine/storage');
 
 const FORMAT_BASE = {
@@ -22,7 +23,7 @@ const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'crosses', 'str
 const VALID_FRINGE_DIRS = ['auto', 'vertical', 'horizontal', 'none'];
 const VALID_TECHNIQUES = ['brocade', 'ikat', 'embroidery'];
 const VALID_FIBERS = ['handspun', 'kapok', 'combed', 'silk'];
-const DESIGN_QUERY_KEYS = ['palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech'];
+const DESIGN_QUERY_KEYS = ['remix', 'palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech'];
 
 function makeDefaultGauge() {
   return {
@@ -309,6 +310,10 @@ App({
   applyQuery(q) {
     if (!q) return;
     const d = this.globalData.design;
+    if (q.remix) {
+      const remixed = decodeRemixCode(String(q.remix));
+      if (remixed) Object.assign(d, remixed);
+    }
     if (q.cmotif) {
       const decoded = storage.decodeCustomMotif(q.cmotif);
       if (decoded) this.globalData.customMotif = decoded;

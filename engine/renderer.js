@@ -12,6 +12,7 @@ const { lum, hexToRgb, mixScalar, scaleRgb, rgbCss, hash } = require('./palettes
 const { rowOffset, scanLongFloats } = require('./pinzi');
 const { drawSeal, SEAL_ASPECT } = require('./seal');
 const { getFiberProfile, getTintedFiberTile } = require('./fibers');
+const { drawQrBadge } = require('./remix-qr');
 
 function addBucket(map, rgb, item) {
   const k = rgbCss(rgb);
@@ -1621,6 +1622,23 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
       ctx.font = `${subPx}px ${textFont}`;
       fillTextWithFlags(ctx, subStr, width / 2, Math.round(height * (titleStr.length > 0 ? 0.878 : 0.835)), subPx, width - m * 5.2);
     }
+  }
+
+  // Optional Scannable Remix QR Badge (lower-left corner, opt-in via opts.showRemixQr)
+  const remixCode = (opts && opts.showRemixQr && opts.remixCode) ? String(opts.remixCode).trim() : '';
+  if (remixCode.length > 0) {
+    const qrSize = Math.round(width * 0.105);
+    const qrX = m * 1.4;
+    const qrY = height - m * 1.5 - qrSize;
+    drawQrBadge(ctx, qrX, qrY, qrSize, `https://librocade.app/r/${remixCode}`, '#1E2A38', '#FFFFFF');
+    ctx.save();
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = theme.subCol;
+    ctx.font = `600 ${Math.max(8, Math.round(width * 0.0155))}px monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(remixCode, qrX + qrSize + Math.round(width * 0.016), height - m * 1.6);
+    ctx.restore();
   }
 
   // Optional user-editable Weaver Signature Seal (only stamped when opts.sealText is non-empty)

@@ -344,11 +344,14 @@
           <view class="brush-dot {{doodleBrush === 3 ? 'brush-active' : ''}}" style="background:{{brushColors[3]}};" data-brush="3" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 4 ? 'brush-active' : ''}}" style="background:{{brushColors[4]}};" data-brush="4" catchtap="onPickBrush"></view>
           <view class="brush-dot {{doodleBrush === 5 ? 'brush-active' : ''}}" style="background:{{brushColors[5]}};" data-brush="5" catchtap="onPickBrush"></view>
-          <view class="eraser-pill {{doodleBrush === 0 ? 'eraser-pill-active' : ''}}" catchtap="onToggleEraser" hover-class="box-press">
+          <view class="eraser-pill {{doodleBrush === 0 && !doodleStampMode ? 'eraser-pill-active' : ''}}" catchtap="onToggleEraser" hover-class="box-press">
             🧽 {{zh ? '橡皮' : 'Erase'}}
           </view>
-          <view wx:if="{{doodleBrush === 0}}" class="pill xs-pill eraser-size-pill" catchtap="onCycleEraserSize" hover-class="box-press">
+          <view wx:if="{{doodleBrush === 0 && !doodleStampMode}}" class="pill xs-pill eraser-size-pill" catchtap="onCycleEraserSize" hover-class="box-press">
             {{eraserSize === 3 ? '3×3' : '1×1'}}
+          </view>
+          <view class="eraser-pill {{doodleStampMode ? 'stamp-pill-active' : ''}}" catchtap="onToggleStampMode" hover-class="box-press">
+            🔖 {{zh ? '印章' : 'Stamp'}}
           </view>
         </view>
         <view class="row" style="gap: 6rpx;">
@@ -359,10 +362,35 @@
         </view>
       </view>
 
+      <!-- Stage 3: Motif Stamp Library Bar for 21..181 Chart Designer -->
+      <view wx:if="{{doodleStampMode}}" class="stamp-bar">
+        <view class="row-between" style="margin-bottom: 8rpx;">
+          <text class="stamp-hint">{{zh ? '点画布任意位置盖印纹样（自动跟随对称与色号）' : 'Tap anywhere on grid to stamp motif (honors mirror & colour)'}}</text>
+          <view class="row" style="gap: 8rpx;">
+            <view class="pill xs-pill {{doodleStampScale === 2 ? 'pill-active' : ''}}" catchtap="onToggleStampScale" hover-class="box-press">{{doodleStampScale}}×</view>
+            <view class="pill xs-pill stamp-tile-btn" catchtap="onTileStampRow" hover-class="box-press">{{zh ? '铺满一行' : 'Tile Row'}}</view>
+          </view>
+        </view>
+        <scroll-view scroll-x class="stamp-scroll">
+          <view class="cat-row-inline">
+            <view
+              class="stamp-chip {{doodleStampId === item.id ? 'stamp-chip-active' : ''}}"
+              wx:for="{{stampLibrary}}"
+              wx:key="id"
+              data-stamp="{{item.id}}"
+              catchtap="onSelectStamp"
+              hover-class="box-press"
+            >
+              <text>{{item.icon}} {{zh ? item.nameZh : item.nameEn}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+
       <canvas
         type="2d"
         id="doodlePadCanvas"
-        class="doodle-canvas {{doodleBrush === 0 ? 'doodle-canvas-erasing' : ''}}"
+        class="doodle-canvas {{doodleBrush === 0 && !doodleStampMode ? 'doodle-canvas-erasing' : (doodleStampMode ? 'doodle-canvas-stamping' : '')}}"
         disable-scroll="true"
         bindtouchstart="onDoodleTouchStart"
         bindtouchmove="onDoodleTouch"

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 const app = getApp();
 const { PALETTES, setPhotoPalette, getPaletteBrushHexes } = require('../../engine/palettes');
-const { DOODLE_TEMPLATES, SAMPLE_TXT_CHART, BANDS } = require('../../engine/motifs');
+const { DOODLE_TEMPLATES, SAMPLE_TXT_CHART, BANDS, STAMP_LIBRARY, getStampMotif, stampMotifOntoDoodleGrid } = require('../../engine/motifs');
 const { composeSingleMotif, composeBandPreview, weavePanel } = require('../../engine/pinzi');
 const { renderCloth, renderDraft, renderArtisanChart } = require('../../engine/renderer');
 const {
@@ -87,6 +87,10 @@ Page({
     doodleBrush: 1,
     lastPaintBrush: 1,
     eraserSize: 1, // 1 = single brick, 3 = 3x3 area eraser
+    doodleStampMode: false,
+    doodleStampId: 'diamond',
+    doodleStampScale: 1,
+    stampLibrary: STAMP_LIBRARY,
     doodleZoom: 1, // 1 | 2 | 4 | 8
     doodlePanMode: false,
     savingChart: false,
@@ -1001,21 +1005,22 @@ Page({
   onPickBrush(e) {
     app.haptic();
     const b = Number(e.currentTarget.dataset.brush);
-    const patch = { doodleBrush: b, doodlePanMode: false };
+    const patch = { doodleBrush: b, doodlePanMode: false, doodleStampMode: false };
     if (b > 0) patch.lastPaintBrush = b;
     this.setData(patch, () => this.scheduleDoodleSave());
   },
 
   onToggleEraser() {
     app.haptic();
-    if (this.data.doodleBrush === 0) {
+    if (this.data.doodleBrush === 0 && !this.data.doodleStampMode) {
       const restore = this.data.lastPaintBrush > 0 ? this.data.lastPaintBrush : 1;
-      this.setData({ doodleBrush: restore, doodlePanMode: false }, () => this.scheduleDoodleSave());
+      this.setData({ doodleBrush: restore, doodlePanMode: false, doodleStampMode: false }, () => this.scheduleDoodleSave());
     } else {
       this.setData({
         lastPaintBrush: this.data.doodleBrush > 0 ? this.data.doodleBrush : 1,
         doodleBrush: 0,
-        doodlePanMode: false
+        doodlePanMode: false,
+        doodleStampMode: false
       }, () => this.scheduleDoodleSave());
     }
   },
@@ -1024,6 +1029,49 @@ Page({
     app.haptic();
     const next = this.data.eraserSize === 3 ? 1 : 3;
     this.setData({ eraserSize: next });
+  },
+
+  onToggleStampMode() {
+    app.haptic();
+    const next = !this.data.doodleStampMode;
+    const patch = { doodleStampMode: next, doodlePanMode: false };
+    if (next && this.data.doodleBrush === 0) {
+      patch.doodleBrush = this.data.lastPaintBrush > 0 ? this.data.lastPaintBrush : 1;
+    }
+    this.setData(patch);
+  },
+
+  onSelectStamp(e) {
+    app.haptic();
+    this.setData({ doodleStampId: e.currentTarget.dataset.stamp || 'diamond', doodleStampMode: true, doodlePanMode: false });
+  },
+
+  onToggleStampScale() {
+    app.haptic();
+    this.setData({ doodleStampScale: this.data.doodleStampScale === 2 ? 1 : 2 });
+  },
+
+  onTileStampRow() {
+    app.haptic('medium');
+    if (!this.doodleRows) return;
+    const N = this.data.doodleSize;
+    const motif = getStampMotif(this.data.doodleStampId || 'diamond');
+    const scale = this.data.doodleStampScale === 2 ? 2 : 1;
+    const step = Math.max(4, motif.w * scale + 2);
+    const centerR = this.lastStampRow !== undefined ? Math.max(0, Math.min(N - 1, this.lastStampRow)) : Math.floor(N / 2);
+    const brush = this.data.doodleBrush > 0 ? this.data.doodleBrush : (this.data.lastPaintBrush || 1);
+    this.pushDoodleUndo();
+    for (let c = Math.floor(step / 2); c < N; c += step) {
+      stampMotifOntoDoodleGrid(this.doodleRows, N, motif, centerR, c, {
+        pinzi: this.data.doodlePinzi,
+        mirrorLR: false,
+        mirrorTB: this.data.doodleMirrorTB,
+        scale,
+        brush
+      });
+    }
+    this.drawDoodleAll();
+    this.scheduleDoodleSave();
   },
 
   onClearDoodle() {
@@ -1055,7 +1103,43 @@ Page({
       return;
     }
     this.pushDoodleUndo();
+    if (this.data.doodleStampMode) {
+      this.stampDoodleAt(e.touches[0]);
+      return;
+    }
     this.paintDoodleAt(e.touches[0]);
+  },
+
+  stampDoodleAt(t) {
+    if (!this.doodlePadRect || !this.doodleRows) return;
+    const rect = this.doodlePadRect;
+    const N = this.data.doodleSize;
+    const pinzi = this.data.doodlePinzi;
+    const z = this.data.doodleZoom || 1;
+    const gx = (t.x - rect.width / 2 - this.doodlePanX) / z + rect.width / 2;
+    const gy = (t.y - rect.height / 2 - this.doodlePanY) / z + rect.height / 2;
+    const r = N - 1 - Math.floor((gy / rect.height) * N);
+    if (r < 0 || r >= N) return;
+    const off = (pinzi && (r & 1) === 1) ? 0.5 : 0;
+    const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
+    const c = Math.floor((gx / rect.width) * N - off);
+    if (c < 0 || c >= maxC) return;
+
+    this.lastStampRow = r;
+    const motif = getStampMotif(this.data.doodleStampId || 'diamond');
+    const brush = this.data.doodleBrush > 0 ? this.data.doodleBrush : (this.data.lastPaintBrush || 1);
+    const changed = stampMotifOntoDoodleGrid(this.doodleRows, N, motif, r, c, {
+      pinzi,
+      mirrorLR: this.data.doodleMirror,
+      mirrorTB: this.data.doodleMirrorTB,
+      scale: this.data.doodleStampScale || 1,
+      brush
+    });
+    if (changed > 0) {
+      app.haptic();
+      this.drawDoodlePadOnly();
+      this.scheduleDoodlePreview();
+    }
   },
 
   onDoodleTouch(e) {
@@ -1092,6 +1176,7 @@ Page({
       }
       return;
     }
+    if (this.data.doodleStampMode) return; // single tap stamps cleanly without smearing
     this.paintDoodleAt(e.touches[0]);
   },
 

@@ -899,11 +899,121 @@ function getMotifCulture(id) {
   };
 }
 
+// =========================================================================
+// STAGE 3: REUSABLE MOTIF STAMP LIBRARY FOR 181x181 CHART DESIGNER
+// =========================================================================
+
+const GEOMETRIC_STAMPS = {
+  diamond: parseAscii([
+    '....1....',
+    '...121...',
+    '..1.2.1..',
+    '.1..3..1.',
+    '12.313.21',
+    '.1..3..1.',
+    '..1.2.1..',
+    '...121...',
+    '....1....'
+  ]),
+  zigzag: parseAscii([
+    '..1.....1..',
+    '.121...121.',
+    '1..21.12..1',
+    '....121....',
+    '.....1.....'
+  ])
+};
+
+const STAMP_LIBRARY = [
+  { id: 'diamond', nameZh: '回纹菱', nameEn: 'Diamond', icon: '❖' },
+  { id: 'zigzag',  nameZh: '水波纹', nameEn: 'Wave',    icon: '〰️' },
+  { id: 'star',    nameZh: '八角星', nameEn: '8-Star',  icon: '✴️' },
+  { id: 'saltire', nameZh: '斜十字', nameEn: 'Cross',   icon: '✖️' },
+  { id: 'hill',    nameZh: '叠山纹', nameEn: 'Hill',    icon: '⛰️' },
+  { id: 'deer',    nameZh: '坡鹿',   nameEn: 'Deer',    icon: '🦌' },
+  { id: 'peacock', nameZh: '孔雀',   nameEn: 'Peacock', icon: '🦚' },
+  { id: 'frog',    nameZh: '青蛙',   nameEn: 'Frog',    icon: '🐸' },
+  { id: 'human',   nameZh: '大力神', nameEn: 'Hero',    icon: '🧍' },
+  { id: 'coconut', nameZh: '椰树',   nameEn: 'Palm',    icon: '🌴' }
+];
+
+function getStampMotif(stampId) {
+  if (GEOMETRIC_STAMPS[stampId]) return GEOMETRIC_STAMPS[stampId];
+  return getFigure(stampId || 'star');
+}
+
+/**
+ * Stamp a reusable motif onto a Chart Designer grid (`rows: Uint8Array[]` of size N x N),
+ * respecting Pinzi odd-row stagger, active brush channel (1..5), scale (1 | 2), and L/R + T/B mirrors.
+ * Returns count of modified bricks.
+ */
+function stampMotifOntoDoodleGrid(rows, N, stampMotif, centerR, centerC, opts = {}) {
+  if (!rows || !stampMotif || !stampMotif.rows) return 0;
+  const pinzi = !!opts.pinzi;
+  const mirrorLR = !!opts.mirrorLR;
+  const mirrorTB = !!opts.mirrorTB;
+  const scale = opts.scale === 2 ? 2 : 1;
+  const baseBrush = Math.max(1, Math.min(5, Number(opts.brush) || 1));
+
+  const sw = stampMotif.w * scale;
+  const sh = stampMotif.h * scale;
+  let r0 = Math.round(centerR) - Math.floor(sh / 2);
+  if (pinzi && (r0 & 1) === 1) r0 -= 1; // keep even-row anchor so Pinzi shapes never lean
+  const c0 = Math.round(centerC) - Math.floor(sw / 2);
+
+  let changed = 0;
+  const put = (r, c, val) => {
+    if (r < 0 || r >= N) return;
+    const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
+    if (c < 0 || c >= maxC) return;
+    if (rows[r][c] !== val) {
+      rows[r][c] = val;
+      changed++;
+    }
+  };
+
+  const stampAt = (dr, dc, val) => {
+    const r = r0 + dr;
+    const c = c0 + dc;
+    if (r < 0 || r >= N) return;
+    const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
+    put(r, c, val);
+    if (mirrorLR) put(r, maxC - 1 - c, val);
+    if (mirrorTB) {
+      const mirrorMaxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
+      const mr = mirrorMaxR - r;
+      if (mr >= 0 && mr < N) {
+        const mMaxC = (pinzi && (mr & 1) === 1) ? (N - 1) : N;
+        put(mr, c, val);
+        if (mirrorLR) put(mr, mMaxC - 1 - c, val);
+      }
+    }
+  };
+
+  for (let mr = 0; mr < stampMotif.h; mr++) {
+    const srcRow = stampMotif.rows[mr];
+    for (let mc = 0; mc < stampMotif.w; mc++) {
+      const s = srcRow[mc];
+      if (!s) continue;
+      const paintVal = ((baseBrush - 1 + (s - 1)) % 5) + 1;
+      for (let sy = 0; sy < scale; sy++) {
+        for (let sx = 0; sx < scale; sx++) {
+          stampAt(mr * scale + sy, mc * scale + sx, paintVal);
+        }
+      }
+    }
+  }
+  return changed;
+}
+
 module.exports = {
   FIGURE_CATEGORIES,
   FIGURE_META,
   FIGURE_LIST,
+  STAMP_LIBRARY,
   getFigure,
+  getStampMotif,
+  stampMotifOntoDoodleGrid,
   getMotifCulture,
   CENTRE_MODES,
   BANDS,

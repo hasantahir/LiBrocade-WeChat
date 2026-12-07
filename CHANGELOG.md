@@ -5,6 +5,21 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.7.0] (2026-12-07)
+
+### Added — Textile CAD Stage 3: Mobile Charting & Organic Reach
+- **Motif Stamp Library for the `181×181` Chart Designer (`engine/motifs.js`, `pages/create/`):**
+  - Added a dedicated **`🔖 印章 / 🔖 Stamp`** mode beside Brush & Eraser in Pinzi Draw with **10 reusable Hainan Li geometric & heritage stamps** (`回纹菱`, `水波纹`, `八角星`, `斜十字`, `叠山纹`, `坡鹿`, `孔雀`, `青蛙`, `大力神`, `椰树`).
+  - Supports **`1× / 2×` scale**, **1-tap `铺满一行` (Tile Row)** horizontal band fill, automatic `L/R` & `T/B` symmetry mirroring, active yarn channel colour mapping, Pinzi even-row parity alignment, and full Undo history.
+- **Soft Product Mockups on Postcard Export (`engine/mockup.js`, `pages/studio/`):**
+  - Added **`文创实物` (`Mockup`)** directly inside the Export sheet with 3 zero-dependency Canvas 2D scenes: **🖼️ 胡桃木画框 (Museum Wall Frame)**, **🧣 丝棉围巾 (Draped Scarf with vertical fold shading)**, and **🛋️ 民族抱枕 (Curved Brocade Cushion)** — rendered live in the Export preview and exported at Print-HD `2400×3000`.
+- **32-Char Remix Code & Pure-JS Scannable QR Badge (`engine/remix-qr.js`, `engine/renderer.js`, `app.js`, `pages/studio/`):**
+  - Added `encodeRemixCode()` / `decodeRemixCode()` packing canonical Studio state (format, palette, fiber, yarn-slot permutation, lattice, warp stripes, figures, seed, symmetry) into a human-typeable **27-char checksummed Base36 code (`LB3-XXXX-XXXX-XXXX-XXXX-XXXX`)**.
+  - Added a pure-JS **ISO/IEC 18004 Version 3-L (`29×29`) QR code generator** (`makeQrMatrix`, `drawQrBadge`) stamped optionally (`📱 附续织二维码`) onto Postcards & Product Mockups, paired with 1-tap **`🔑 复制续织码`** in Export and **`🔑 输入好友 32 位续织码`** in the Style sheet (plus `?remix=` share-link decoding in `app.js`).
+- **Tests (`tests/run.js`):** Expanded to **75 automated checks** verifying all 3 stages end-to-end while keeping the main package compact (~710 KB, well under 1.5 MB).
+
+---
+
 ## [3.6.0] (2026-12-07)
 
 ### Added — Textile CAD Stage 2: Waist-Loom Mechanics + Pinzi Draw Eraser Tool

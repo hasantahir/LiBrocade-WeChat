@@ -2168,3 +2168,41 @@
   padding-left: 4rpx;
   line-height: 1;
 }
+
+/* ==================== STAGE 3 REMIX IMPORT BAR ==================== */
+.remix-import-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 20rpx;
+  margin-bottom: 18rpx;
+  border-radius: 20rpx;
+  background: rgba(183, 71, 58, 0.08);
+  border: 1.5rpx solid rgba(183, 71, 58, 0.22);
+}
+
+.remix-import-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  flex: 1;
+}
+
+.remix-import-title {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #8F2B20;
+}
+
+.remix-import-sub {
+  font-size: 19rpx;
+  color: #6B4D45;
+}
+
+.remix-import-arrow {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #B7473A;
+  margin-left: 10rpx;
+}

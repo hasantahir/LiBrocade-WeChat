@@ -210,8 +210,16 @@
         <view class="sheet-close" catchtap="onCloseSheet" hover-class="pill-press">✕</view>
       </view>
 
-      <!-- 1. STYLE SHEET (+ Recent Interruption-Safe Works) -->
+      <!-- 1. STYLE SHEET (+ Recent Interruption-Safe Works & 32-Char Remix Code Import) -->
       <scroll-view wx:if="{{activeSheet === 'style'}}" scroll-y class="sheet-body">
+        <view class="remix-import-bar" catchtap="onImportRemixCode" hover-class="pill-press">
+          <view class="remix-import-left">
+            <text class="remix-import-title">🔑 {{zh ? '输入好友 32 位续织码 · 一键同款' : 'Load 32-Char Remix Code'}}</text>
+            <text class="remix-import-sub">{{zh ? '粘贴 LB3-... 织码或链接，直接织出好友同款配色与纹样' : 'Paste any LB3-... code to load & remix a shared brocade'}}</text>
+          </view>
+          <text class="remix-import-arrow">›</text>
+        </view>
+
         <view wx:if="{{recentDesigns.length > 0}}" class="recent-section">
           <view class="sub-label">{{zh ? '最近作品 · 一键续织' : 'Recent Works · Resume Instantly'}}</view>
           <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 16rpx;">
@@ -745,8 +753,26 @@
               <view class="chip-wrap" style="margin-bottom: 10rpx;">
                 <view class="chip sm-chip {{exportKind === 'card' ? 'chip-active' : ''}}" data-kind="card" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '微信卡片' : 'Chat Card'}}</view>
                 <view class="chip sm-chip {{exportKind === 'postcard' ? 'chip-active' : ''}}" data-kind="postcard" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '明信片' : 'Postcard'}}</view>
+                <view class="chip sm-chip {{exportKind === 'mockup' ? 'chip-active' : ''}}" data-kind="mockup" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '文创实物' : 'Mockup'}}</view>
                 <view class="chip sm-chip {{exportKind === 'wallpaper' ? 'chip-active' : ''}}" data-kind="wallpaper" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '壁纸' : 'Wallpaper'}}</view>
                 <view class="chip sm-chip {{exportKind === 'draft' ? 'chip-active' : ''}}" data-kind="draft" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '品字稿' : 'Draft'}}</view>
+              </view>
+
+              <!-- Stage 3: Soft Product Mockup Scene Switcher -->
+              <view wx:if="{{exportKind === 'mockup'}}" style="margin-bottom: 8rpx;">
+                <view class="mini-label">{{zh ? '实物展示场景' : 'Product Scene'}}</view>
+                <view class="row" style="gap: 8rpx;">
+                  <view
+                    class="chip xs-chip {{mockupScene === item.id ? 'chip-active' : ''}}"
+                    wx:for="{{mockupScenes}}"
+                    wx:key="id"
+                    data-scene="{{item.id}}"
+                    catchtap="onSelectMockupScene"
+                    hover-class="pill-press"
+                  >
+                    {{item.icon}} {{zh ? item.nameZh : item.nameEn}}
+                  </view>
+                </view>
               </view>
 
               <!-- Export Background Swatch Picker -->
@@ -770,7 +796,7 @@
           </view>
 
           <!-- Zero-Typing Tap-First Blessing & Subtitle Selector -->
-          <view wx:if="{{exportKind === 'postcard' || exportKind === 'card'}}" class="postcard-text-box">
+          <view wx:if="{{exportKind === 'postcard' || exportKind === 'card' || exportKind === 'mockup'}}" class="postcard-text-box">
             <view class="row-between" style="margin-bottom: 8rpx;">
               <text class="mini-label" style="margin-bottom: 0;">{{zh ? '点选吉语（免打字）' : 'One-Tap Greeting (Zero Typing)'}}</text>
               <text class="clear-text-btn" catchtap="onToggleCustomTextInput">
@@ -791,8 +817,8 @@
               </view>
             </view>
 
-            <!-- Tap-based Subtitle Presets (for Postcard) -->
-            <view wx:if="{{exportKind === 'postcard'}}" style="margin-top: 8rpx;">
+            <!-- Tap-based Subtitle Presets (for Postcard & Product Mockup) -->
+            <view wx:if="{{exportKind === 'postcard' || exportKind === 'mockup'}}" style="margin-top: 8rpx;">
               <view class="mini-label">{{zh ? '副标题样式' : 'Subtitle Style'}}</view>
               <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 0;">
                 <view class="cat-row">
@@ -829,6 +855,16 @@
                   bindinput="onSealTextInput"
                 />
                 <view class="clear-pill" data-seal="" catchtap="onSetSealPreset">{{zh ? '清除' : 'Clear'}}</view>
+              </view>
+
+              <!-- Stage 3: Compact 32-Char Remix Code & Optional Scannable QR Badge -->
+              <view class="row-between" style="margin-top: 10rpx;">
+                <view class="chip xs-chip {{showRemixQr ? 'chip-active' : ''}}" catchtap="onToggleRemixQr" hover-class="pill-press">
+                  📱 {{showRemixQr ? (zh ? '已附续织二维码' : 'Remix QR: ON') : (zh ? '附续织二维码' : 'Add Remix QR')}}
+                </view>
+                <view class="chip xs-chip" catchtap="onCopyRemixCode" hover-class="pill-press">
+                  🔑 {{zh ? '复制续织码' : 'Copy Code'}}
+                </view>
               </view>
             </view>
 
