@@ -3,7 +3,7 @@
   <canvas
     type="2d"
     id="studioCanvas"
-    class="full-canvas"
+    class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{isDevtools && activeSheet ? 'full-canvas-devtools-hidden' : ''}}"
     bindtap="onTapCanvas"
     bindlongpress="onLongPressCanvas"
     bindtouchstart="onCanvasTouchStart"
@@ -737,7 +737,7 @@
             {{zh ? '分享卡片与高清图' : 'Share & Image'}}
           </view>
           <view class="seg-item {{exportTab === 'files' ? 'seg-item-active' : ''}}" data-tab="files" catchtap="onSwitchExportTab">
-            {{zh ? '专业织稿文件 (6)' : 'Loom Files (6)'}}
+            {{zh ? '专业织稿文件 (12)' : 'Pro Files (12)'}}
           </view>
         </view>
 
@@ -895,6 +895,15 @@
             </view>
           </view>
 
+          <!-- Image Output Format (PNG / JPG) -->
+          <view class="row-between" style="margin: 10rpx 0 12rpx;">
+            <text class="sub-label" style="margin-bottom:0;">{{zh ? '图片格式' : 'Image Format'}}</text>
+            <view class="row" style="gap: 10rpx; flex-shrink: 0;">
+              <view class="chip {{exportImgFormat === 'png' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="png" catchtap="onSetExportImgFormat" hover-class="pill-press">PNG 无损</view>
+              <view class="chip {{exportImgFormat === 'jpg' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="jpg" catchtap="onSetExportImgFormat" hover-class="pill-press">JPG 高清</view>
+            </view>
+          </view>
+
           <!-- Primary WeChat Share + Native Image Menu + Album Save (Localized Loading) -->
           <view class="export-action-stack">
             <button class="btn-wechat export-full-btn" open-type="share" hover-class="btn-press">
@@ -923,16 +932,52 @@
             <text class="spec-entry-arrow">›</text>
           </view>
 
-          <view class="sub-label">{{zh ? '织造与专业文件（纯本机直出，直接转发微信聊天）' : 'Professional Loom & Vector Files (On-Device)'}}</view>
+          <view class="sub-label">{{zh ? '矢量与打印（适合放大打印 / AI / CDR 色块编辑）' : 'Vector & Print (Infinite Zoom / AI / CDR)'}}</view>
+          <view class="export-file-grid">
+            <view class="file-chip" data-fmt="pdf" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">📕 PDF 矢量图纸</view>
+              <view class="file-chip-sub">{{zh ? '无限放大清晰 · 含色卡' : 'Vector PDF 1.4 + legend'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="svg-cad" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">📐 SVG 矢量图纸</view>
+              <view class="file-chip-sub">{{zh ? '纯色分色 · 适配 AI/CDR' : 'Flat colour CAD SVG'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="svg" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🧶 SVG 织物纹理</view>
+              <view class="file-chip-sub">{{zh ? '哑光棉纱质感矢量' : 'Matte yarn vector'}}</view>
+            </view>
+            <view class="file-chip" catchtap="onExportJpg" hover-class="pill-press">
+              <view class="file-chip-title">🖼️ JPG 高清图</view>
+              <view class="file-chip-sub">{{zh ? '通用图片 · 方便发群' : 'High-res JPEG'}}</view>
+            </view>
+          </view>
+
+          <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '提花 / 贾卡机（适合电子提花与意匠打版）' : 'Jacquard & Loom Formats'}}</view>
           <view class="export-file-grid">
             <view class="file-chip" data-fmt="wif" catchtap="onExportFile" hover-class="pill-press">
               <view class="file-chip-title">🧵 WIF 1.1</view>
               <view class="file-chip-sub">{{zh ? '织布机通用格式' : 'Loom draft'}}</view>
             </view>
-            <view class="file-chip" data-fmt="svg" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📐 SVG 矢量</view>
-              <view class="file-chip-sub">{{zh ? '哑光棉纱矢量' : 'Matte vector'}}</view>
+            <view class="file-chip" data-fmt="tif" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🏁 1bit TIFF</view>
+              <view class="file-chip-sub">{{zh ? '300 DPI 单色分色图' : '1-bit separation'}}</view>
             </view>
+            <view class="file-chip" data-fmt="bmp" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🧩 BMP 意匠图</view>
+              <view class="file-chip-sub">{{zh ? '1像素=1针 无压缩' : '24-bit pixel chart'}}</view>
+            </view>
+          </view>
+
+          <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '绣花机（适合田岛/通用电脑绣花机读卡）' : 'Embroidery Machine'}}</view>
+          <view class="export-file-grid">
+            <view class="file-chip" data-fmt="dst" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🪡 DST 田岛绣花</view>
+              <view class="file-chip-sub">{{zh ? '标准针迹 · 自动分色' : 'Tajima stitch file'}}</view>
+            </view>
+          </view>
+
+          <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '计数表与科研排版（手工挑花 / 表格 / 论文）' : 'Counted Charts & Data'}}</view>
+          <view class="export-file-grid">
             <view class="file-chip" data-fmt="txt" catchtap="onExportFile" hover-class="pill-press">
               <view class="file-chip-title">📄 TXT 织稿</view>
               <view class="file-chip-sub">{{zh ? '挑花计数表' : 'Counted chart'}}</view>

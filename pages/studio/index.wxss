@@ -14,6 +14,24 @@
   display: block;
 }
 
+/* DevTools 2.x simulator workaround: keep native Canvas 2D clear of floating UI & sheets (real devices unaffected) */
+.full-canvas-devtools {
+  position: fixed;
+  top: 128px;
+  left: 12px;
+  right: 78px;
+  bottom: 216px;
+  width: auto;
+  height: auto;
+}
+
+.full-canvas-devtools-hidden {
+  left: -200vw;
+  right: auto;
+  width: 1px;
+  height: 1px;
+}
+
 /* Perceived-Speed Woven Cloth Skeleton Overlay */
 .cloth-skeleton {
   position: fixed;

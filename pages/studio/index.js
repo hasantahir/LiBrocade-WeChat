@@ -12,6 +12,9 @@ const {
   composeSingleMotif, weavePanel, scanLongFloats, extractPatternRodPlan,
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
+const {
+  generatePdf, generateVectorChartSvg, generateBmp, generateTiff1Bit, generateDst
+} = require('../../engine/exporters');
 const { buildRowCrossSection, renderCrossSection } = require('../../engine/cross-section');
 const {
   renderCloth, renderDraft, renderDraftCompare,
@@ -104,6 +107,7 @@ Page({
   data: {
     zh: true,
     careMode: false,
+    isDevtools: false,
     canvasReady: false,
     navTop: 48,
     navHeight: 32,
@@ -171,6 +175,7 @@ Page({
     blessings: BLESSINGS,
     subtitlePresets: SUBTITLE_PRESETS,
     exportKind: 'postcard',
+    exportImgFormat: 'png',
     mockupScene: 'frame',
     mockupScenes: MOCKUP_SCENES,
     showRemixQr: false,
@@ -277,9 +282,15 @@ Page({
       : resolveSubtitlePreset(subtitlePresetId, zh);
 
     const nav = app.computeNavMetrics();
+    let isDevtools = false;
+    try {
+      const dev = wx.getDeviceInfo ? wx.getDeviceInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
+      isDevtools = !!(dev && dev.platform === 'devtools');
+    } catch (e) {}
     this.setData({
       ...nav,
       zh,
+      isDevtools,
       careMode: !!app.globalData.careMode,
       stories: enrichedStories,
       viewMode: ui.viewMode || 'face',
@@ -2174,8 +2185,15 @@ Page({
     });
   },
 
-  renderHdTempFile(cb) {
+  onSetExportImgFormat(e) {
+    app.haptic();
+    const fmt = e.currentTarget.dataset.fmt === 'jpg' ? 'jpg' : 'png';
+    this.setData({ exportImgFormat: fmt });
+  },
+
+  renderHdTempFile(cb, imgFmtOverride) {
     const kind = this.data.exportKind;
+    const fileType = (imgFmtOverride || this.data.exportImgFormat) === 'jpg' ? 'jpg' : 'png';
     // Print/Retina Ultra-HD output dimensions (4x pixel count vs earlier 1200x1500, within 4096px GPU texture cap)
     const outW = kind === 'wallpaper' ? 1620 : (kind === 'card' ? 2000 : 2400);
     const outH = kind === 'wallpaper' ? 3510 : (kind === 'card' ? 1600 : (kind === 'draft' ? 1920 : 3000));
@@ -2195,8 +2213,8 @@ Page({
           canvas,
           x: 0, y: 0, width: outW, height: outH,
           destWidth: outW, destHeight: outH,
-          fileType: 'png',
-          quality: 1,
+          fileType,
+          quality: fileType === 'jpg' ? 0.95 : 1,
           success: (tmp) => cb(tmp && tmp.tempFilePath ? tmp.tempFilePath : null),
           fail: () => cb(null)
         });
@@ -2266,32 +2284,96 @@ Page({
     });
   },
 
+  onExportJpg() {
+    if (this.data.sharingImg) return;
+    app.haptic();
+    this.setData({ sharingImg: true });
+    this.renderHdTempFile((filePath) => {
+      this.setData({ sharingImg: false });
+      if (!filePath) {
+        wx.showToast({ title: this.data.zh ? 'JPG 生成失败' : 'JPG failed', icon: 'none' });
+        return;
+      }
+      if (wx.showShareImageMenu) {
+        wx.showShareImageMenu({
+          path: filePath,
+          fail: (err) => {
+            if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+            wx.previewImage({ current: filePath, urls: [filePath] });
+          }
+        });
+      } else {
+        wx.previewImage({ current: filePath, urls: [filePath] });
+      }
+    }, 'jpg');
+  },
+
   onExportFile(e) {
     app.haptic();
     const fmt = e.currentTarget.dataset.fmt;
     try {
       const woven = app.buildCurrentWoven();
-      let content = '';
+      const meta = app.getShareMeta();
+      const title = meta.formatEn || 'Li Brocade Pinzi Cloth';
+      let content = null;
+      let isBinary = false;
       let fileName = `librocade-pinzi.${fmt}`;
-      if (fmt === 'wif') content = generateWif(woven, 'Li Brocade Pinzi Draft');
-      else if (fmt === 'svg') content = generateSvg(woven, 'Li Brocade Pinzi Cloth');
-      else if (fmt === 'txt') content = generateChart(woven, 'txt');
-      else if (fmt === 'csv') content = generateChart(woven, 'csv');
-      else if (fmt === 'json') content = generateJson(woven, 'Li Brocade Pinzi Cloth');
-      else return;
+
+      if (fmt === 'pdf') {
+        content = generatePdf(woven, { title: `${title} - Vector Chart`, showGrid: true });
+        isBinary = true;
+      } else if (fmt === 'svg-cad') {
+        content = generateVectorChartSvg(woven, `${title} CAD Vector`, { showGrid: true });
+        fileName = 'librocade-cad-vector.svg';
+      } else if (fmt === 'svg') {
+        content = generateSvg(woven, title);
+      } else if (fmt === 'wif') {
+        content = generateWif(woven, 'Li Brocade Pinzi Draft');
+      } else if (fmt === 'tif') {
+        content = generateTiff1Bit(woven);
+        isBinary = true;
+        fileName = 'librocade-1bit.tif';
+      } else if (fmt === 'bmp') {
+        content = generateBmp(woven, { scale: 1 });
+        isBinary = true;
+        fileName = 'librocade-jacquard.bmp';
+      } else if (fmt === 'dst') {
+        content = generateDst(woven, title);
+        isBinary = true;
+        fileName = 'librocade-embroidery.dst';
+      } else if (fmt === 'txt') {
+        content = generateChart(woven, 'txt');
+      } else if (fmt === 'csv') {
+        content = generateChart(woven, 'csv');
+      } else if (fmt === 'json') {
+        content = generateJson(woven, title);
+      } else {
+        return;
+      }
 
       const fs = wx.getFileSystemManager();
       const filePath = `${wx.env.USER_DATA_PATH}/${fileName}`;
-      fs.writeFileSync(filePath, content, 'utf8');
+      if (isBinary) {
+        fs.writeFileSync(filePath, content);
+      } else {
+        fs.writeFileSync(filePath, content, 'utf8');
+      }
 
       wx.shareFileMessage({
         filePath,
         fileName,
         fail: () => {
-          wx.setClipboardData({
-            data: content.slice(0, 6000),
-            success: () => wx.showToast({ title: this.data.zh ? `${fmt.toUpperCase()} 已复制` : `${fmt.toUpperCase()} copied`, icon: 'none' })
-          });
+          if (!isBinary && typeof content === 'string') {
+            wx.setClipboardData({
+              data: content.slice(0, 6000),
+              success: () => wx.showToast({ title: this.data.zh ? `${fmt.toUpperCase()} 已复制` : `${fmt.toUpperCase()} copied`, icon: 'none' })
+            });
+          } else {
+            wx.showToast({
+              title: this.data.zh ? `已生成 ${fileName}（请在真机转发）` : `Generated ${fileName}`,
+              icon: 'none'
+            });
+          }
         }
       });
     } catch (err) {

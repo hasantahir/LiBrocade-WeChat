@@ -1,0 +1,630 @@
+// Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+// engine/exporters.js — Zero-dependency, pure-JS vector & industrial textile exporters:
+//   - Vector PDF 1.4 (.pdf) — crisp infinite-zoom Pinzi/Square stitch chart with colour legend
+//   - Flat-Colour CAD SVG (.svg) — AI/CorelDRAW-ready grouped colour blocks (no gradients)
+//   - 1-bit Monochrome TIFF (.tif) — Jacquard separation / film bitmap (300 DPI)
+//   - 24-bit Uncompressed BMP (.bmp) — Jacquard / CAD意匠图 pixel bitmap
+//   - Tajima DST (.dst) — Standard industrial embroidery machine stitch file
+
+const ATTRIBUTION_ASCII = 'Li Brocade Studio (Hasan T Abbas & Guiying Fu) - AGPL-3.0-or-later OR Commercial';
+
+function clampByte(v) {
+  return v < 0 ? 0 : (v > 255 ? 255 : (v | 0));
+}
+
+function rgbToHex(rgb) {
+  const r = clampByte(Math.round(((rgb && rgb[0]) || 0) * 255)).toString(16).padStart(2, '0');
+  const g = clampByte(Math.round(((rgb && rgb[1]) || 0) * 255)).toString(16).padStart(2, '0');
+  const b = clampByte(Math.round(((rgb && rgb[2]) || 0) * 255)).toString(16).padStart(2, '0');
+  return `#${r}${g}${b}`.toUpperCase();
+}
+
+function rgbToBytes(rgb) {
+  return [
+    clampByte(Math.round(((rgb && rgb[0]) || 0) * 255)),
+    clampByte(Math.round(((rgb && rgb[1]) || 0) * 255)),
+    clampByte(Math.round(((rgb && rgb[2]) || 0) * 255))
+  ];
+}
+
+function sanitizeAscii(str, fallback = 'Li Brocade') {
+  const cleaned = String(str || fallback).replace(/[^\x20-\x7E]/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned || fallback;
+}
+
+function pdfEscape(str) {
+  return sanitizeAscii(str, '').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+
+function asciiToBytes(str) {
+  const n = str.length;
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) out[i] = str.charCodeAt(i) & 0x7F;
+  return out;
+}
+
+/**
+ * Resolve the effective colour index of cell (c, r) on the woven panel.
+ */
+function cellColorIndex(panel, c, r) {
+  const idx = c * panel.nr + r;
+  const ci = panel.grid[idx];
+  if (ci > 0 && !panel.isGround[ci]) return ci;
+  if (panel.warpDyed && panel.warpDyed[idx] > 0) return panel.warpDyed[idx];
+  return (panel.gground && panel.gground[idx]) || 1;
+}
+
+/**
+ * 1. Native Vector PDF 1.4 (.pdf)
+ * Draws exact Pinzi / Square vector bricks + hairline grid + colour swatch legend.
+ * Infinitely sharp at any zoom level — never blurs even on tiny stitch cells.
+ */
+function generatePdf(woven, opts = {}) {
+  const { panel, warpAspect } = woven;
+  const { nc, nr, colours, isGround, lattice } = panel;
+  const pinzi = lattice === 'pinzi';
+  const aspect = warpAspect || 0.9;
+  const showGrid = opts.showGrid !== false;
+  const title = sanitizeAscii(opts.title || 'Li Brocade Vector Chart', 'Li Brocade Vector Chart');
+
+  // Choose A4 portrait or landscape to maximize chart size
+  const clothRatio = ((nc + (pinzi ? 0.5 : 0)) * aspect) / Math.max(1, nr);
+  const landscape = clothRatio > 1.05;
+  const pageW = landscape ? 841.89 : 595.28;
+  const pageH = landscape ? 595.28 : 841.89;
+  const margin = 36;
+  const headerH = 38;
+  const footerH = 44;
+
+  const availW = pageW - margin * 2;
+  const availH = pageH - margin * 2 - headerH - footerH;
+  const gridCols = nc + (pinzi ? 0.5 : 0);
+  const cellH = Math.min(availH / Math.max(1, nr), availW / Math.max(1, gridCols * aspect));
+  const cellW = cellH * aspect;
+  const drawW = gridCols * cellW;
+  const drawH = nr * cellH;
+  const ox = margin + (availW - drawW) * 0.5;
+  const oy = margin + footerH + (availH - drawH) * 0.5;
+
+  const f = (v) => v.toFixed(2);
+  const cmds = [];
+
+  // White page backdrop
+  cmds.push('1 1 1 rg');
+  cmds.push(`0 0 ${f(pageW)} ${f(pageH)} re f`);
+
+  // Header text (Helvetica)
+  const latticeTag = pinzi ? 'Pinzi (Staggered)' : 'Square (Grid)';
+  cmds.push('0.09 0.11 0.15 rg');
+  cmds.push('BT /F1 13 Tf');
+  cmds.push(`${f(margin)} ${f(pageH - margin - 12)} Td (${pdfEscape(title)}) Tj ET`);
+  cmds.push('0.35 0.38 0.44 rg');
+  cmds.push('BT /F1 8.5 Tf');
+  cmds.push(`${f(margin)} ${f(pageH - margin - 26)} Td (${pdfEscape(`${nc} x ${nr} cells | ${latticeTag} | Vector PDF 1.4`)}) Tj ET`);
+
+  // Ground backdrop rectangle
+  const g1 = colours[1] || [0.12, 0.25, 0.4];
+  cmds.push(`${g1[0].toFixed(3)} ${g1[1].toFixed(3)} ${g1[2].toFixed(3)} rg`);
+  cmds.push(`${f(ox)} ${f(oy)} ${f(drawW)} ${f(drawH)} re f`);
+
+  // Bucket cells by colour index to keep PDF compact and clean for Illustrator / CorelDRAW
+  const byColor = {};
+  const counts = {};
+  for (let r = 0; r < nr; r++) {
+    const off = pinzi ? 0.5 * (r & 1) : 0;
+    const y = oy + r * cellH;
+    for (let c = 0; c < nc; c++) {
+      const ci = cellColorIndex(panel, c, r);
+      counts[ci] = (counts[ci] || 0) + 1;
+      if (ci === 1) continue;
+      if (!byColor[ci]) byColor[ci] = [];
+      const x = ox + (c + off) * cellW;
+      byColor[ci].push(`${f(x)} ${f(y)} ${f(cellW)} ${f(cellH)} re`);
+    }
+  }
+
+  const colorKeys = Object.keys(byColor).map(Number).sort((a, b) => a - b);
+  for (let k = 0; k < colorKeys.length; k++) {
+    const ci = colorKeys[k];
+    const col = colours[ci] || [0.8, 0.7, 0.4];
+    cmds.push(`${col[0].toFixed(3)} ${col[1].toFixed(3)} ${col[2].toFixed(3)} rg`);
+    // Flush in chunks so no single PDF path is overly long
+    const rects = byColor[ci];
+    const CHUNK = 120;
+    for (let i = 0; i < rects.length; i += CHUNK) {
+      cmds.push(rects.slice(i, i + CHUNK).join(' ') + ' f');
+    }
+  }
+
+  // Crisp hairline grid (light separator lines + outer frame)
+  if (showGrid) {
+    const lw = Math.max(0.15, Math.min(0.45, cellH * 0.08));
+    cmds.push(`0.08 0.08 0.08 RG ${lw.toFixed(2)} w`);
+    // Horizontal weft lines
+    const hLines = [];
+    for (let r = 0; r <= nr; r++) {
+      const y = oy + r * cellH;
+      hLines.push(`${f(ox)} ${f(y)} m ${f(ox + drawW)} ${f(y)} l`);
+    }
+    cmds.push(hLines.join(' ') + ' S');
+    // Outer frame
+    cmds.push(`0.15 0.15 0.18 RG 0.75 w ${f(ox)} ${f(oy)} ${f(drawW)} ${f(drawH)} re S`);
+  }
+
+  // Colour Legend Swatches in footer
+  const usedCols = Object.keys(counts).map(Number).sort((a, b) => a - b);
+  let lx = margin;
+  const ly = margin + 18;
+  for (let i = 0; i < usedCols.length; i++) {
+    const ci = usedCols[i];
+    const col = colours[ci] || [0.5, 0.5, 0.5];
+    const hex = rgbToHex(col);
+    const role = isGround[ci] ? 'G' : 'P';
+    if (lx + 92 > pageW - margin) break;
+    cmds.push(`${col[0].toFixed(3)} ${col[1].toFixed(3)} ${col[2].toFixed(3)} rg`);
+    cmds.push(`${f(lx)} ${f(ly)} 10 10 re f`);
+    cmds.push(`0.2 0.2 0.2 RG 0.4 w ${f(lx)} ${f(ly)} 10 10 re S`);
+    cmds.push('0.15 0.18 0.22 rg');
+    cmds.push(`BT /F1 7.5 Tf ${f(lx + 14)} ${f(ly + 2)} Td (${pdfEscape(`${role}${ci} ${hex}`)}) Tj ET`);
+    lx += 88;
+  }
+
+  // Attribution footer line
+  cmds.push('0.45 0.48 0.54 rg');
+  cmds.push(`BT /F1 7 Tf ${f(margin)} ${f(margin + 3)} Td (${pdfEscape(ATTRIBUTION_ASCII)}) Tj ET`);
+
+  const stream = cmds.join('\n') + '\n';
+  const objects = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(pageW)} ${f(pageH)}] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`,
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    `5 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}endstream\nendobj\n`,
+    `6 0 obj\n<< /Title (${pdfEscape(title)}) /Creator (${pdfEscape('Li Brocade Studio')}) /Author (${pdfEscape(ATTRIBUTION_ASCII)}) >>\nendobj\n`
+  ];
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(pdf.length);
+    pdf += objects[i];
+  }
+  const xrefStart = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  for (let i = 1; i < offsets.length; i++) {
+    pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 6 0 R >>\n`;
+  pdf += `startxref\n${xrefStart}\n%%EOF\n`;
+
+  return asciiToBytes(pdf).buffer;
+}
+
+/**
+ * 2. Flat-Colour CAD Vector SVG (.svg)
+ * Clean flat color blocks grouped by yarn channel (no gradients) — ready for
+ * CorelDRAW / Adobe Illustrator color-block selection and high-precision printing.
+ */
+function generateVectorChartSvg(woven, title = 'Li Brocade Vector Chart', opts = {}) {
+  const { panel, warpAspect } = woven;
+  const { nc, nr, colours, lattice } = panel;
+  const pinzi = lattice === 'pinzi';
+  const aspect = warpAspect || 0.9;
+  const Py = 12;
+  const Px = +(Py * aspect).toFixed(2);
+  const gridW = (nc + (pinzi ? 0.5 : 0)) * Px;
+  const gridH = nr * Py;
+  const pad = 10;
+  const svgW = Math.ceil(gridW + pad * 2);
+  const svgH = Math.ceil(gridH + pad * 2);
+  const showGrid = opts.showGrid !== false;
+
+  const byColor = {};
+  for (let r = 0; r < nr; r++) {
+    const off = pinzi ? 0.5 * (r & 1) : 0;
+    const y = (nr - 1 - r) * Py;
+    for (let c = 0; c < nc; c++) {
+      const ci = cellColorIndex(panel, c, r);
+      if (ci === 1) continue;
+      if (!byColor[ci]) byColor[ci] = [];
+      const x = (c + off) * Px;
+      byColor[ci].push(`M${x.toFixed(1)},${y.toFixed(1)}h${Px.toFixed(1)}v${Py}h${(-Px).toFixed(1)}Z`);
+    }
+  }
+
+  const out = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" shape-rendering="crispEdges">`,
+    `  <title>${String(title).replace(/[<>&"]/g, '')}</title>`,
+    `  <desc>${ATTRIBUTION_ASCII} (CAD flat-colour vector chart, no gradients)</desc>`,
+    `  <g transform="translate(${pad},${pad})">`,
+    `    <rect id="ground-base" x="0" y="0" width="${gridW.toFixed(1)}" height="${gridH.toFixed(1)}" fill="${rgbToHex(colours[1])}"/>`
+  ];
+
+  const keys = Object.keys(byColor).map(Number).sort((a, b) => a - b);
+  for (let i = 0; i < keys.length; i++) {
+    const ci = keys[i];
+    const hex = rgbToHex(colours[ci]);
+    out.push(`    <g id="yarn-${ci}" data-color="${hex}" fill="${hex}">`);
+    out.push(`      <path d="${byColor[ci].join('')}"/>`);
+    out.push('    </g>');
+  }
+
+  if (showGrid) {
+    const hPath = [];
+    for (let r = 0; r <= nr; r++) {
+      hPath.push(`M0,${(r * Py).toFixed(1)}H${gridW.toFixed(1)}`);
+    }
+    out.push(`    <path id="weft-grid" d="${hPath.join('')}" stroke="#000000" stroke-opacity="0.22" stroke-width="0.6" fill="none"/>`);
+    out.push(`    <rect x="0" y="0" width="${gridW.toFixed(1)}" height="${gridH.toFixed(1)}" stroke="#000000" stroke-opacity="0.45" stroke-width="1" fill="none"/>`);
+  }
+
+  out.push('  </g>', '</svg>');
+  return out.join('\n') + '\n';
+}
+
+/**
+ * 3. Uncompressed 24-bit Windows BMP (.bmp)
+ * Exact 1 pixel = 1 stitch cell意匠图 (or upscaled integer factor) for Jacquard / CAD software.
+ * Bottom-up BGR DIB with 4-byte row alignment.
+ */
+function generateBmp(woven, opts = {}) {
+  const { panel } = woven;
+  const { nc, nr, colours } = panel;
+  const scale = Math.max(1, Math.min(8, (opts.scale | 0) || 1));
+  const width = nc * scale;
+  const height = nr * scale;
+  const rowBytes = width * 3;
+  const stride = (rowBytes + 3) & ~3;
+  const pixelDataSize = stride * height;
+  const fileSize = 54 + pixelDataSize;
+
+  const buf = new ArrayBuffer(fileSize);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  // BITMAPFILEHEADER (14 bytes)
+  bytes[0] = 0x42; // 'B'
+  bytes[1] = 0x4D; // 'M'
+  view.setUint32(2, fileSize, true);
+  view.setUint32(6, 0, true);
+  view.setUint32(10, 54, true);
+
+  // BITMAPINFOHEADER (40 bytes)
+  view.setUint32(14, 40, true);          // biSize
+  view.setInt32(18, width, true);        // biWidth
+  view.setInt32(22, height, true);       // biHeight (positive = bottom-up, row 0 at bottom)
+  view.setUint16(26, 1, true);           // biPlanes
+  view.setUint16(28, 24, true);          // biBitCount
+  view.setUint32(30, 0, true);           // biCompression (BI_RGB)
+  view.setUint32(34, pixelDataSize, true);
+  view.setInt32(38, 11811, true);        // 300 DPI (~11811 px/m)
+  view.setInt32(42, 11811, true);
+  view.setUint32(46, 0, true);
+  view.setUint32(50, 0, true);
+
+  const palBytes = colours.map((c) => rgbToBytes(c));
+  for (let r = 0; r < nr; r++) {
+    for (let sy = 0; sy < scale; sy++) {
+      const dstRow = r * scale + sy;
+      const rowOffset = 54 + dstRow * stride;
+      for (let c = 0; c < nc; c++) {
+        const ci = cellColorIndex(panel, c, r);
+        const rgb = palBytes[ci] || palBytes[1] || [0, 0, 0];
+        for (let sx = 0; sx < scale; sx++) {
+          const p = rowOffset + (c * scale + sx) * 3;
+          bytes[p] = rgb[2];     // B
+          bytes[p + 1] = rgb[1]; // G
+          bytes[p + 2] = rgb[0]; // R
+        }
+      }
+    }
+  }
+  return buf;
+}
+
+/**
+ * 4. Standard 1-bit Monochrome TIFF 6.0 (.tif)
+ * PhotometricInterpretation = 0 (WhiteIsZero): bit 1 = pattern float (black), bit 0 = ground (white).
+ * 300 DPI, Little-Endian ('II' 42), MSB-first packed bitplane for Jacquard separation/punching.
+ */
+function generateTiff1Bit(woven, opts = {}) {
+  const { panel } = woven;
+  const { nc, nr, grid, isGround } = panel;
+  const invert = !!opts.invert;
+  const rowBytes = Math.ceil(nc / 8);
+  const stripByteCount = rowBytes * nr;
+
+  // Layout:
+  //   0..7       : TIFF Header (8 bytes)
+  //   8..159     : IFD (2 + 12*12 + 4 = 150 bytes) -> ends at 158, pad to 160
+  //   160..175   : XResolution (8) + YResolution (8) RATIONALs
+  //   176..end   : 1-bit packed image strip
+  const NUM_TAGS = 12;
+  const ifdOffset = 8;
+  const xResOffset = 160;
+  const yResOffset = 168;
+  const stripOffset = 176;
+  const totalSize = stripOffset + stripByteCount;
+
+  const buf = new ArrayBuffer(totalSize);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  // Header: Little-endian 'II', magic 42, first IFD at offset 8
+  bytes[0] = 0x49; // 'I'
+  bytes[1] = 0x49; // 'I'
+  view.setUint16(2, 42, true);
+  view.setUint32(4, ifdOffset, true);
+
+  let pos = ifdOffset;
+  view.setUint16(pos, NUM_TAGS, true);
+  pos += 2;
+
+  const writeTag = (tag, type, count, value) => {
+    view.setUint16(pos, tag, true);
+    view.setUint16(pos + 2, type, true);
+    view.setUint32(pos + 4, count, true);
+    if (type === 3 && count === 1) {
+      view.setUint16(pos + 8, value, true);
+      view.setUint16(pos + 10, 0, true);
+    } else {
+      view.setUint32(pos + 8, value, true);
+    }
+    pos += 12;
+  };
+
+  // Tags MUST be in ascending numeric order per TIFF 6.0 spec
+  writeTag(256, 4, 1, nc);             // ImageWidth (LONG)
+  writeTag(257, 4, 1, nr);             // ImageLength (LONG)
+  writeTag(258, 3, 1, 1);              // BitsPerSample = 1 (SHORT)
+  writeTag(259, 3, 1, 1);              // Compression = 1 (None)
+  writeTag(262, 3, 1, invert ? 1 : 0); // PhotometricInterpretation (0=WhiteIsZero)
+  writeTag(273, 4, 1, stripOffset);    // StripOffsets
+  writeTag(277, 3, 1, 1);              // SamplesPerPixel = 1
+  writeTag(278, 4, 1, nr);             // RowsPerStrip = nr
+  writeTag(279, 4, 1, stripByteCount); // StripByteCounts
+  writeTag(282, 5, 1, xResOffset);     // XResolution (RATIONAL)
+  writeTag(283, 5, 1, yResOffset);     // YResolution (RATIONAL)
+  writeTag(296, 3, 1, 2);              // ResolutionUnit = 2 (inch)
+
+  // Next IFD offset = 0
+  view.setUint32(pos, 0, true);
+
+  // RATIONALs: 300 / 1 DPI
+  view.setUint32(xResOffset, 300, true);
+  view.setUint32(xResOffset + 4, 1, true);
+  view.setUint32(yResOffset, 300, true);
+  view.setUint32(yResOffset + 4, 1, true);
+
+  // Pack 1-bit pixels top-to-bottom (r = nr - 1 down to 0 so image is right-side up)
+  for (let y = 0; y < nr; y++) {
+    const r = nr - 1 - y;
+    const rowStart = stripOffset + y * rowBytes;
+    for (let c = 0; c < nc; c++) {
+      const ci = grid[c * nr + r];
+      const isPattern = ci > 0 && !isGround[ci];
+      if (isPattern) {
+        bytes[rowStart + (c >> 3)] |= (0x80 >> (c & 7));
+      }
+    }
+  }
+  return buf;
+}
+
+/**
+ * Balanced-ternary encoder for a single Tajima DST stitch step (dx, dy in [-121..121]).
+ * flag: 'stitch' (0x03) | 'jump' (0x83) | 'color' (0xC3) | 'end' (0xF3)
+ */
+function encodeDstRecord(dx, dy, flag = 'stitch') {
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0x03;
+  if (flag === 'jump') b2 = 0x83;
+  else if (flag === 'color') return [0x00, 0x00, 0xC3];
+  else if (flag === 'end') return [0x00, 0x00, 0xF3];
+
+  let x = Math.max(-121, Math.min(121, Math.round(dx)));
+  let y = Math.max(-121, Math.min(121, Math.round(dy)));
+
+  if (x >= 41)  { b2 |= 0x04; x -= 81; }
+  if (x <= -41) { b2 |= 0x08; x += 81; }
+  if (x >= 14)  { b1 |= 0x04; x -= 27; }
+  if (x <= -14) { b1 |= 0x08; x += 27; }
+  if (x >= 5)   { b0 |= 0x04; x -= 9; }
+  if (x <= -5)  { b0 |= 0x08; x += 9; }
+  if (x >= 2)   { b1 |= 0x01; x -= 3; }
+  if (x <= -2)  { b1 |= 0x02; x += 3; }
+  if (x >= 1)   { b0 |= 0x01; x -= 1; }
+  if (x <= -1)  { b0 |= 0x02; x += 1; }
+
+  if (y >= 41)  { b2 |= 0x20; y -= 81; }
+  if (y <= -41) { b2 |= 0x10; y += 81; }
+  if (y >= 14)  { b1 |= 0x20; y -= 27; }
+  if (y <= -14) { b1 |= 0x10; y += 27; }
+  if (y >= 5)   { b0 |= 0x20; y -= 9; }
+  if (y <= -5)  { b0 |= 0x10; y += 9; }
+  if (y >= 2)   { b1 |= 0x80; y -= 3; }
+  if (y <= -2)  { b1 |= 0x40; y += 3; }
+  if (y >= 1)   { b0 |= 0x80; y -= 1; }
+  if (y <= -1)  { b0 |= 0x40; y += 1; }
+
+  return [b0, b1, b2];
+}
+
+/**
+ * Decode a 3-byte Tajima DST record back to (dx, dy, flag) — useful for verification.
+ */
+function decodeDstRecord(b0, b1, b2) {
+  let dx = 0;
+  let dy = 0;
+  if (b0 & 0x01) dx += 1;
+  if (b0 & 0x02) dx -= 1;
+  if (b0 & 0x04) dx += 9;
+  if (b0 & 0x08) dx -= 9;
+  if (b1 & 0x01) dx += 3;
+  if (b1 & 0x02) dx -= 3;
+  if (b1 & 0x04) dx += 27;
+  if (b1 & 0x08) dx -= 27;
+  if (b2 & 0x04) dx += 81;
+  if (b2 & 0x08) dx -= 81;
+
+  if (b0 & 0x80) dy += 1;
+  if (b0 & 0x40) dy -= 1;
+  if (b0 & 0x20) dy += 9;
+  if (b0 & 0x10) dy -= 9;
+  if (b1 & 0x80) dy += 3;
+  if (b1 & 0x40) dy -= 3;
+  if (b1 & 0x20) dy += 27;
+  if (b1 & 0x10) dy -= 27;
+  if (b2 & 0x20) dy += 81;
+  if (b2 & 0x10) dy -= 81;
+
+  let flag = 'stitch';
+  if (b2 === 0xF3) flag = 'end';
+  else if ((b2 & 0xC3) === 0xC3) flag = 'color';
+  else if (b2 & 0x80) flag = 'jump';
+  return { dx, dy, flag };
+}
+
+/**
+ * 5. Standard Tajima Embroidery File (.dst)
+ * 512-byte ASCII header + colour-grouped serpentine satin/running stitch records.
+ * Default pitch: 15 units = 1.5 mm per stitch cell (typical Li brocade density).
+ */
+function generateDst(woven, title = 'LIBROCADE', opts = {}) {
+  const { panel, runs } = woven;
+  const { nc, nr, lattice } = panel;
+  const pinzi = lattice === 'pinzi';
+  const stepX = Math.max(5, Math.min(40, Math.round(opts.stepUnits || 15))); // 0.1 mm units
+  const stepY = stepX;
+
+  // Group pattern runs by colour index
+  const runsByColor = {};
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i];
+    if (!runsByColor[run.ci]) runsByColor[run.ci] = [];
+    runsByColor[run.ci].push(run);
+  }
+  const colorIds = Object.keys(runsByColor).map(Number).sort((a, b) => a - b);
+
+  // Center coordinates around (0, 0) in 0.1 mm units
+  const halfW = (nc * stepX) * 0.5;
+  const halfH = (nr * stepY) * 0.5;
+  const toX = (c, r) => Math.round((c + (pinzi ? 0.5 * (r & 1) : 0)) * stepX - halfW);
+  const toY = (r) => Math.round(r * stepY - halfH);
+
+  const records = [];
+  let curX = 0;
+  let curY = 0;
+  let minX = 0, maxX = 0, minY = 0, maxY = 0;
+
+  const moveTo = (tx, ty, isJump) => {
+    let remX = tx - curX;
+    let remY = ty - curY;
+    if (remX === 0 && remY === 0 && isJump) return;
+    while (Math.abs(remX) > 121 || Math.abs(remY) > 121) {
+      const sx = Math.max(-121, Math.min(121, remX));
+      const sy = Math.max(-121, Math.min(121, remY));
+      records.push(encodeDstRecord(sx, sy, 'jump'));
+      curX += sx;
+      curY += sy;
+      remX -= sx;
+      remY -= sy;
+      if (curX < minX) minX = curX;
+      if (curX > maxX) maxX = curX;
+      if (curY < minY) minY = curY;
+      if (curY > maxY) maxY = curY;
+    }
+    records.push(encodeDstRecord(remX, remY, isJump ? 'jump' : 'stitch'));
+    curX += remX;
+    curY += remY;
+    if (curX < minX) minX = curX;
+    if (curX > maxX) maxX = curX;
+    if (curY < minY) minY = curY;
+    if (curY > maxY) maxY = curY;
+  };
+
+  let colorChanges = 0;
+  for (let ciIdx = 0; ciIdx < colorIds.length; ciIdx++) {
+    if (ciIdx > 0) {
+      records.push(encodeDstRecord(0, 0, 'color'));
+      colorChanges++;
+    }
+    const list = runsByColor[colorIds[ciIdx]].slice().sort((a, b) => (a.r - b.r) || (a.a - b.a));
+    for (let i = 0; i < list.length; i++) {
+      const run = list[i];
+      const forward = (run.r & 1) === 0;
+      const startC = forward ? run.a : run.b + 1;
+      const endC = forward ? run.b + 1 : run.a;
+      const sx = toX(startC, run.r);
+      const sy = toY(run.r);
+      const ex = toX(endC, run.r);
+
+      // Jump to start of run if far from current needle position
+      const dist = Math.hypot(sx - curX, sy - curY);
+      if (dist > stepX * 2.5) {
+        moveTo(sx, sy, true);
+        moveTo(sx, sy, false); // lock stitch
+      } else {
+        moveTo(sx, sy, false);
+      }
+
+      // Stitch along the float (break long floats at intermediate stitch points)
+      const cols = Math.max(1, run.b - run.a + 1);
+      const segs = Math.max(1, Math.ceil((cols * stepX) / 35)); // <= 3.5 mm max embroidery stitch
+      for (let s = 1; s <= segs; s++) {
+        const px = Math.round(sx + ((ex - sx) * s) / segs);
+        moveTo(px, sy, false);
+      }
+    }
+  }
+
+  // End-of-file record
+  records.push(encodeDstRecord(0, 0, 'end'));
+
+  // Build 512-byte Tajima header
+  const label = sanitizeAscii(title, 'LIBROCADE').slice(0, 16).padEnd(16, ' ');
+  const padNum = (v, n) => String(Math.max(0, Math.round(v))).slice(0, n).padStart(n, ' ');
+  const headerLines = [
+    `LA:${label}`,
+    `ST:${padNum(records.length, 7)}`,
+    `CO:${padNum(colorChanges, 3)}`,
+    `+X:${padNum(Math.max(0, maxX), 5)}`,
+    `-X:${padNum(Math.max(0, -minX), 5)}`,
+    `+Y:${padNum(Math.max(0, maxY), 5)}`,
+    `-Y:${padNum(Math.max(0, -minY), 5)}`,
+    'AX:+    0',
+    'AY:+    0',
+    'MX:+    0',
+    'MY:+    0',
+    'PD:******'
+  ].join('\r') + '\r\x1A';
+
+  const buf = new ArrayBuffer(512 + records.length * 3);
+  const bytes = new Uint8Array(buf);
+  bytes.fill(0x20, 0, 512);
+  for (let i = 0; i < headerLines.length && i < 512; i++) {
+    bytes[i] = headerLines.charCodeAt(i) & 0x7F;
+  }
+  let offset = 512;
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    bytes[offset++] = rec[0];
+    bytes[offset++] = rec[1];
+    bytes[offset++] = rec[2];
+  }
+  return buf;
+}
+
+module.exports = {
+  generatePdf,
+  generateVectorChartSvg,
+  generateBmp,
+  generateTiff1Bit,
+  generateDst,
+  encodeDstRecord,
+  decodeDstRecord
+};

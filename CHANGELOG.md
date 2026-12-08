@@ -12,7 +12,12 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 - Binding is slightly denser than before (the star has 80 binding points instead of 55), since both halves of a float are bound alike.
 
 ### Added
-- `tests/run.js`: four checks that binding points are palindromic, stay inside their float and respect `maxFloat` (4800 floats over every tie pattern and limit), and that symmetric figures keep mirrored binding points on the face and back on both lattices (79 checks in all).
+- **Extended Vector & Industrial Textile Exporters (`engine/exporters.js`, `pages/studio/`):**
+  - Added pure-JS zero-dependency encoders for **Native Vector PDF 1.4 (`.pdf`)**, **Flat-Colour CAD SVG (`.svg`, AI/CorelDRAW-ready with zero gradients)**, **1-bit Monochrome 300 DPI TIFF 6.0 (`.tif`)**, **24-bit Uncompressed Jacquard BMP (`.bmp`)**, and **Tajima Embroidery DST (`.dst`, 512-byte header + balanced-ternary stitches + auto colour-change)**.
+  - Added **`PNG / JPG`** image format switcher and scenario-grouped 12-format Export drawer (`矢量与打印` / `提花与贾卡` / `绣花机` / `计数表与科研排版`).
+  - Added `devtools`-only Canvas 2D safe-area workaround in `pages/studio/` so WeChat DevTools 2.x simulators never obscure floating controls or modal sheets (zero impact on real devices).
+  - Added project task roadmap (`ROADMAP.md`).
+- `tests/run.js`: expanded to **84 automated checks** (4 palindromic binding checks + 5 format-level exporter checks including DST balanced-ternary round-trip).
 
 ---
 

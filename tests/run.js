@@ -1264,5 +1264,87 @@ function recordingCtx() {
     bad === 0 && total > 0, `${total} binding points, ${bad} unmirrored`);
 }
 
+// 10. Extended vector & industrial exporters (PDF 1.4, flat CAD SVG, 1-bit TIFF, 24-bit BMP, Tajima DST)
+{
+  const exporters = require('../engine/exporters');
+  setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', lattice: 'pinzi' });
+  const woven = app.buildCurrentWoven();
+  const { nc, nr } = woven.panel;
+
+  // 10a. Native vector PDF 1.4
+  const pdfBuf = exporters.generatePdf(woven, { title: 'Heritage Indigo Chart' });
+  const pdfStr = Buffer.from(pdfBuf).toString('ascii');
+  check('vector PDF 1.4 generates valid header, xref, EOF and vector bricks without NaN',
+    pdfBuf.byteLength > 2000 &&
+    pdfStr.startsWith('%PDF-1.4\n') &&
+    pdfStr.includes('xref\n') &&
+    pdfStr.trimEnd().endsWith('%%EOF') &&
+    !pdfStr.includes('NaN'),
+    `${pdfBuf.byteLength} bytes`);
+
+  // 10b. Flat-colour CAD SVG (no gradients, grouped by yarn channel)
+  const cadSvg = exporters.generateVectorChartSvg(woven, 'Heritage CAD');
+  check('CAD vector SVG groups flat yarn blocks with zero gradients for AI/CorelDRAW',
+    cadSvg.startsWith('<?xml') &&
+    cadSvg.includes('id="yarn-') &&
+    cadSvg.includes('shape-rendering="crispEdges"') &&
+    !cadSvg.includes('<linearGradient') &&
+    !cadSvg.includes('<radialGradient'),
+    `${cadSvg.length} chars`);
+
+  // 10c. 24-bit uncompressed Windows BMP
+  const bmpBuf = exporters.generateBmp(woven, { scale: 1 });
+  const bmpView = new DataView(bmpBuf);
+  const expectedStride = (nc * 3 + 3) & ~3;
+  check('24-bit Jacquard BMP has valid BM header, dimensions and exact file size',
+    bmpView.getUint8(0) === 0x42 && bmpView.getUint8(1) === 0x4D &&
+    bmpView.getInt32(18, true) === nc && bmpView.getInt32(22, true) === nr &&
+    bmpView.getUint16(28, true) === 24 &&
+    bmpBuf.byteLength === 54 + expectedStride * nr,
+    `${nc}x${nr}, ${bmpBuf.byteLength} bytes`);
+
+  // 10d. 1-bit monochrome TIFF 6.0 (300 DPI)
+  const tifBuf = exporters.generateTiff1Bit(woven);
+  const tifView = new DataView(tifBuf);
+  const tifBytes = new Uint8Array(tifBuf);
+  const rowBytes = Math.ceil(nc / 8);
+  let setBits = 0;
+  for (let i = 176; i < tifBytes.length; i++) {
+    let v = tifBytes[i];
+    while (v) { setBits += v & 1; v >>= 1; }
+  }
+  check('1-bit monochrome TIFF 6.0 has valid II* header, 12 IFD tags and non-empty pattern plane',
+    tifBytes[0] === 0x49 && tifBytes[1] === 0x49 &&
+    tifView.getUint16(2, true) === 42 &&
+    tifView.getUint16(8, true) === 12 &&
+    tifBuf.byteLength === 176 + rowBytes * nr &&
+    setBits > 100,
+    `${nc}x${nr}, ${tifBuf.byteLength} bytes, ${setBits} pattern bits`);
+
+  // 10e. Tajima DST balanced-ternary round-trip & full file structure
+  let ternaryOk = true;
+  for (let dx = -121; dx <= 121; dx += 11) {
+    for (let dy = -121; dy <= 121; dy += 11) {
+      const [b0, b1, b2] = exporters.encodeDstRecord(dx, dy, 'stitch');
+      const dec = exporters.decodeDstRecord(b0, b1, b2);
+      if (dec.dx !== dx || dec.dy !== dy || dec.flag !== 'stitch') ternaryOk = false;
+    }
+  }
+  const dstBuf = exporters.generateDst(woven, 'HERITAGE INDIGO');
+  const dstBytes = new Uint8Array(dstBuf);
+  const dstHdr = Buffer.from(dstBuf, 0, 512).toString('ascii');
+  const nRec = (dstBuf.byteLength - 512) / 3;
+  const lastEnd = dstBytes[dstBytes.length - 3] === 0x00 &&
+    dstBytes[dstBytes.length - 2] === 0x00 &&
+    dstBytes[dstBytes.length - 1] === 0xF3;
+  check('Tajima DST encoder round-trips balanced-ternary steps and emits valid 512B header + EOF',
+    ternaryOk && dstHdr.startsWith('LA:HERITAGE INDIGO') &&
+    dstHdr.includes('ST:') && dstHdr.includes('CO:') &&
+    Number.isInteger(nRec) && nRec > 50 && lastEnd,
+    `${nRec} stitch records, ${dstBuf.byteLength} bytes`);
+
+  setDesign({});
+}
+
 console.log(`\n${passed} of ${passed + failed} checks passed`);
 process.exit(failed ? 1 : 0);
