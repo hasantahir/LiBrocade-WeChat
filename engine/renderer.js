@@ -912,6 +912,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
   // 4. Matte Spun-Cotton Pattern Floats — strictly aligned to horizontal repp rows (zero vertical waver or protruding twist ticks)
   const activeRuns = (isBack && !isEmbroidery) ? backFloats : runs;
+  const renderStyle = (opts.renderStyle === 'dot' || opts.renderStyle === 'vector') ? opts.renderStyle : 'stitch';
   const hh = (isEmbroidery ? 0.86 : 0.84) * Py;
   const ge = (isEmbroidery ? 0.06 : 0.055) * Px;
   const useCellSeparators = opts.cellSeparators !== false && !isInteractive && P >= 2.2;
@@ -924,6 +925,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   const cellSep = new Map();
   const bind = new Map();
   const flatRects = new Map();
+  const dotCircles = new Map();
   const spriteFloats = (!isInteractive && detail >= 3 && P >= 5.2 && !isEmbroidery) ? [] : null;
   const slubAmp = fiber.slubAmp !== undefined ? fiber.slubAmp : 0.03;
   const fiberSheen = Math.min(0.30, (isEmbroidery ? Math.max(0.16, fiber.sheen) : fiber.sheen) + 0.04);
@@ -957,8 +959,26 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     // Exact grid-row centreline (keeps every yarn strictly aligned with grid rows & columns)
     const yc = (run.r + 0.5) * Py;
 
-    if (!yarns) {
-      addBucket(flatRects, base, [x0, yc - hh * 0.5, w, hh]);
+    if (renderStyle === 'dot') {
+      const pureCol = boostVivid(colours[run.ci]);
+      const rad = Math.max(0.8, Math.min(Px, Py) * 0.38);
+      for (let sc = run.a; sc <= run.b; sc++) {
+        addBucket(dotCircles, pureCol, [(sc + 0.5 + off) * Px, yc, rad]);
+      }
+      continue;
+    }
+
+    if (renderStyle === 'vector' || !yarns) {
+      const pureCol = renderStyle === 'vector' ? boostVivid(colours[run.ci]) : base;
+      addBucket(flatRects, pureCol, [x0, yc - hh * 0.5, w, hh]);
+      if (renderStyle === 'vector' && useCellSeparators && len > 1) {
+        const gcolV = colours[gground[run.a * nr + run.r] || 1];
+        const sepColV = mixScalar(gcolV, 0, 0.45);
+        for (let sc = run.a + 1; sc <= run.b; sc++) {
+          const sxc = (sc + off) * Px;
+          addBucket(cellSep, sepColV, [sxc, yc - hh * 0.5, sxc, yc + hh * 0.5]);
+        }
+      }
       continue;
     }
 
@@ -1017,7 +1037,22 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   }
 
   flushRects(ctx, flatRects);
-  if (yarns) {
+  if (dotCircles.size > 0) {
+    for (const [color, list] of dotCircles.entries()) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < list.length; i++) {
+        const d = list[i];
+        ctx.moveTo(d[0] + d[2], d[1]);
+        ctx.arc(d[0], d[1], d[2], 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+  }
+  if (renderStyle === 'vector' && cellSep.size > 0) {
+    flushSegs(ctx, cellSep, Math.max(0.6, Px * 0.12), 'butt');
+  }
+  if (yarns && renderStyle === 'stitch') {
     flushSegs(ctx, yshadow, hh * 0.90, 'butt');
     if (yrim.size > 0) flushSegs(ctx, yrim, hh * 0.88, 'butt');
     flushSegs(ctx, ybody, yrim.size > 0 ? hh * 0.72 : hh * 0.84, 'butt');

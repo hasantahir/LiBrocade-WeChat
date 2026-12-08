@@ -3,7 +3,7 @@
   <canvas
     type="2d"
     id="studioCanvas"
-    class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{isDevtools && activeSheet ? 'full-canvas-devtools-hidden' : ''}}"
+    class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{isDevtools && (activeSheet || showTutorialModal) ? 'full-canvas-devtools-hidden' : ''}}"
     bindtap="onTapCanvas"
     bindlongpress="onLongPressCanvas"
     bindtouchstart="onCanvasTouchStart"
@@ -35,6 +35,7 @@
 
     <view class="row top-actions">
       <view wx:if="{{canUndo}}" class="glass icon-pill" catchtap="onUndo" hover-class="pill-press" aria-label="Undo">↩</view>
+      <view class="glass icon-pill" catchtap="onOpenTutorial" hover-class="pill-press" aria-label="Tutorial">?</view>
       <view class="glass icon-pill" catchtap="onSurprise" hover-class="pill-press" aria-label="Surprise">🎲</view>
       <view class="glass export-pill" catchtap="onOpenExport" hover-class="pill-press">
         <text>{{zh ? '导出' : 'Export'}}</text>
@@ -95,6 +96,9 @@
     </view>
     <view class="glass-dark float-btn {{viewMode === 'back' ? 'float-btn-active' : ''}}" catchtap="onToggleBack" hover-class="pill-press">
       <text>{{viewMode === 'back' ? (zh ? '正面' : 'Face') : (zh ? '背面' : 'Back')}}</text>
+    </view>
+    <view class="glass-dark float-btn {{renderStyle !== 'stitch' ? 'float-btn-active' : ''}}" catchtap="onCycleRenderStyle" hover-class="pill-press">
+      <text>{{renderStyle === 'dot' ? (zh ? '点阵' : 'Dot') : (renderStyle === 'vector' ? (zh ? '矢量' : 'Vector') : (zh ? '针迹' : 'Stitch'))}}</text>
     </view>
     <view class="glass-dark float-btn {{viewMode === 'draft' ? 'float-btn-active' : ''}}" catchtap="onToggleDraft" hover-class="pill-press">
       <text>{{viewMode === 'draft' ? (zh ? '实织' : 'Cloth') : (zh ? '织稿' : 'Draft')}}</text>
@@ -382,6 +386,17 @@
               >
                 <image wx:if="{{customMotifThumb}}" class="motif-thumb-img" src="{{customMotifThumb}}" mode="aspectFit" />
                 <text class="motif-thumb-name">✨ {{customMotifName}}</text>
+              </view>
+              <view
+                wx:for="{{savedMotifUnits}}"
+                wx:key="id"
+                class="motif-thumb-card"
+                data-id="{{item.id}}"
+                catchtap="onSelectMotifUnit"
+                hover-class="pill-press"
+              >
+                <image wx:if="{{item.thumb}}" class="motif-thumb-img" src="{{item.thumb}}" mode="aspectFit" />
+                <text class="motif-thumb-name">📌 {{zh ? item.nameZh : item.nameEn}}</text>
               </view>
               <view
                 class="motif-thumb-card {{activeSlotFigure === item.id ? 'motif-thumb-active' : ''}}"
@@ -1022,6 +1037,26 @@
           </view>
         </scroll-view>
       </view>
+    </view>
+  </view>
+
+  <!-- Built-in Tool Usage Tutorial Modal (工具使用教学) -->
+  <view wx:if="{{showTutorialModal}}" style="position: fixed; inset: 0; z-index: 90; background: rgba(22,28,38,0.48); display: flex; align-items: center; justify-content: center; padding: 32rpx;" catchtap="onCloseTutorial">
+    <view class="glass" style="width: 100%; max-width: 660rpx; border-radius: 32rpx; padding: 32rpx 28rpx; background: #FFFDF9;" catchtap="onNoop">
+      <view class="row-between" style="margin-bottom: 16rpx;">
+        <text style="font-size: 32rpx; font-weight: 700; color: #161C26;">📖 {{zh ? '织锦工坊 · 工具使用教学' : 'Li Brocade Studio Guide'}}</text>
+        <view class="sheet-close" catchtap="onCloseTutorial">✕</view>
+      </view>
+      <view style="font-size: 24rpx; color: #374151; line-height: 1.7;">
+        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">1. 双网格法度：</text>{{zh ? '在「工艺」里可切换「品字斜格」（斜向对称）与「田字方格」（水平垂直排布），并可调节纱线粗细与格数。' : 'Switch Pinzi (diagonal symmetry) or Square lattice and adjust thread gauge under Craft.'}}</view>
+        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">2. 纹样选择与创作：</text>{{zh ? '在「中心织面」按「传统纹样（6大类）/ 创新纹样」选纹，或点「品字手绘 / 拍照」自制纹样；填写创作者署名后自动存入纹样单元库反复复用。' : 'Browse Traditional (6 subcats) / Innovative motifs, or draw/scan your own with creator credit to save reusable motif units.'}}</view>
+        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">3. 三视图与精调缩放：</text>{{zh ? '右侧悬浮栏支持「针迹 / 点阵 / 矢量」三视图一键切换、＋/－ 无级放大到 6× 检查每颗花纬黑线分隔，及「织稿」查看挑花杆单与剖面。' : 'Toggle Stitch / Dot / Vector preview modes, zoom up to 6x with +/- buttons, or inspect Loom Draft & Rods.'}}</view>
+        <view style="margin-bottom: 14rpx;"><text style="font-weight: 700; color: #B7473A;">4. 专业导出（12种格式）：</text>{{zh ? '右上角「导出」支持高清 PNG/JPG、无限放大矢量 PDF、适配 AI/CDR 的纯色 CAD SVG、提花 1bit TIFF / BMP / WIF 及田岛绣花 DST。' : 'Export HD PNG/JPG, native vector PDF, flat CAD SVG, Jacquard 1-bit TIFF/BMP/WIF, and Tajima DST.'}}</view>
+        <view style="padding: 12rpx 16rpx; border-radius: 14rpx; background: rgba(183,71,58,0.08); color: #7F2B21; font-size: 22rpx;">
+          💡 {{zh ? '完整的海南黎锦手工织造教学视频与历史文化专栏，将在后续「织锦学习」「文化介绍」独立板块中上线。' : 'Full traditional Li brocade weaving videos & cultural history will arrive in the dedicated Learning & Culture tabs.'}}
+        </view>
+      </view>
+      <view class="btn-primary" style="margin-top: 22rpx;" catchtap="onCloseTutorial" hover-class="btn-press">{{zh ? '我知道了，开始创作' : 'Got it, start weaving'}}</view>
     </view>
   </view>
 

@@ -1392,6 +1392,27 @@ function recordingCtx() {
     ser && ser.creator === '阿婆符氏' && ser.primaryCat === 'innovative',
     `traditionalSubs=${trad ? trad.subcategories.length : 0}, uniqueFigures=${allTaxIds.size}`);
 
+  // 10h. Phase 2.2: Dot / Vector render styles & reusable motif unit library
+  let arcCount = 0;
+  const dotCtx = new Proxy(recordingCtx(), {
+    get(target, k) {
+      if (k === 'arc') return (...a) => { arcCount++; return target.arc(...a); };
+      return target[k];
+    }
+  });
+  renderer.renderCloth(dotCtx, woven, 800, 800, { detail: 3, bgStyle: 'none', shadow: false, renderStyle: 'dot' });
+  const vecCtx = recordingCtx();
+  renderer.renderCloth(vecCtx, woven, 800, 800, { detail: 3, bgStyle: 'none', shadow: false, renderStyle: 'vector' });
+  storageMod.saveMotifUnit({ w: 3, h: 3, rows: [[1, 0, 1], [0, 2, 0], [1, 0, 1]], nameZh: '菱花单元', creator: '黎族织娘' });
+  const u2 = storageMod.saveMotifUnit({ w: 3, h: 3, rows: [[1, 0, 1], [0, 2, 0], [1, 0, 1]], nameZh: '菱花单元', creator: '黎族织娘' }); // dedup
+  const unitsAfterSave = storageMod.loadMotifUnits();
+  const unitFound = unitsAfterSave.length === 1 && unitsAfterSave[0].id === u2.id && unitsAfterSave[0].creator === '黎族织娘';
+  storageMod.deleteMotifUnit(u2.id);
+  const unitsAfterDel = storageMod.loadMotifUnits();
+  check('Dot & Vector 3-view modes render cleanly and motif unit library saves, deduplicates & deletes',
+    arcCount > 200 && vecCtx.calls.length > 50 && unitFound && unitsAfterDel.length === 0,
+    `dotArcs=${arcCount}, vectorOps=${vecCtx.calls.length}, savedUnits=${unitsAfterSave.length}`);
+
   setDesign({});
 }
 

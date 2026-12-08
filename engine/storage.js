@@ -8,9 +8,11 @@ const KEY_RECENTS = 'librocade_recents_v1';
 const KEY_RECENT_MOTIFS = 'librocade_recent_motifs_v1';
 const KEY_DOODLE = 'librocade_doodle_v1';
 const KEY_FLAGS = 'librocade_flags_v1';
+const KEY_MOTIF_UNITS = 'librocade_motif_units_v1';
 
 const MAX_RECENTS = 6;
 const MAX_RECENT_MOTIFS = 8;
+const MAX_MOTIF_UNITS = 12;
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 function safeGet(key) {
@@ -306,6 +308,38 @@ function loadDoodleDraft() {
   };
 }
 
+function saveMotifUnit(motif) {
+  const ser = serializeMotif(motif);
+  if (!ser) return null;
+  const sig = `${ser.w}x${ser.h}:${ser.rows.join('|')}`;
+  const rawList = safeGet(KEY_MOTIF_UNITS);
+  const existing = Array.isArray(rawList) ? rawList : [];
+  const filtered = existing.filter((u) => u && `${u.w}x${u.h}:${(u.rows || []).join('|')}` !== sig);
+  const id = (motif && motif.id) || `unit_${Date.now()}`;
+  const entry = { ...ser, id, savedAt: Date.now() };
+  filtered.unshift(entry);
+  safeSet(KEY_MOTIF_UNITS, filtered.slice(0, MAX_MOTIF_UNITS));
+  return entry;
+}
+
+function loadMotifUnits() {
+  const rawList = safeGet(KEY_MOTIF_UNITS);
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const raw = rawList[i];
+    const m = deserializeMotif(raw);
+    if (m) out.push({ ...m, id: raw.id || `unit_${i}`, savedAt: raw.savedAt || 0 });
+  }
+  return out;
+}
+
+function deleteMotifUnit(id) {
+  const rawList = safeGet(KEY_MOTIF_UNITS);
+  if (!Array.isArray(rawList)) return false;
+  return safeSet(KEY_MOTIF_UNITS, rawList.filter((u) => u && u.id !== id));
+}
+
 function getFlag(name, fallback = false) {
   const flags = safeGet(KEY_FLAGS);
   if (!flags || typeof flags !== 'object' || !(name in flags)) return fallback;
@@ -324,6 +358,7 @@ module.exports = {
   KEY_RECENT_MOTIFS,
   KEY_DOODLE,
   KEY_FLAGS,
+  KEY_MOTIF_UNITS,
   serializeMotif,
   deserializeMotif,
   encodeCustomMotif,
@@ -336,6 +371,9 @@ module.exports = {
   loadRecentMotifs,
   saveDoodleDraft,
   loadDoodleDraft,
+  saveMotifUnit,
+  loadMotifUnits,
+  deleteMotifUnit,
   getFlag,
   setFlag
 };

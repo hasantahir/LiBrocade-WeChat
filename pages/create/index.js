@@ -822,6 +822,7 @@ Page({
       subCat: primaryCat === 'traditional' ? 'traditional_symbol' : 'innovative_original',
       stats: evaluateMotifWeavability(trimmed)
     };
+    storage.saveMotifUnit(app.globalData.customMotif);
     const d = app.globalData.design;
     d.palette = palId;
     d.band = this.data.selectedBand || d.band;
@@ -1529,6 +1530,7 @@ Page({
       subCat: primaryCat === 'traditional' ? 'traditional_symbol' : 'innovative_original',
       stats: evaluateMotifWeavability(trimmed)
     };
+    storage.saveMotifUnit(app.globalData.customMotif);
     const d = app.globalData.design;
     if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     d.centreMode = 'figures';

@@ -120,7 +120,10 @@ Page({
     hasPreviousDraft: false,
     design: {},
     viewMode: 'face',
+    renderStyle: 'stitch', // 'stitch' (针迹) | 'dot' (点阵) | 'vector' (矢量)
     zoomLevel: 'full',
+    showTutorialModal: false,
+    savedMotifUnits: [],
     draftMode: 'pinzi',
     draftStepMode: false,
     draftActiveRow: 0,
@@ -540,15 +543,23 @@ Page({
         rawFigures = getTaxonomyFigures(priId, subId);
       }
 
-      const thumbKey = `${priId}|${subId}|${d.palette}|${pal.ground}|${pal.threads[0]}|${cm ? cm.w + 'x' + cm.h : 0}|${recentMotifItems.length}`;
       patch.activePrimaryCat = priId;
       patch.activeSubCat = subId;
       patch.activeSubList = activeSubList;
       patch.recentMotifItems = recentMotifItems;
+      const units = storage.loadMotifUnits();
+      const thumbKey = `${priId}|${subId}|${d.palette}|${pal.ground}|${pal.threads[0]}|${cm ? cm.w + 'x' + cm.h : 0}|${recentMotifItems.length}|${units.length}`;
       if (thumbKey !== this._lastThumbKey) {
         this._lastThumbKey = thumbKey;
         patch.visibleFigures = this.decorateFiguresWithThumbs(rawFigures, pal);
         patch.customMotifThumb = cm ? renderMotifThumb('custom', cm, pal, 28) : '';
+        patch.savedMotifUnits = units.map((u) => ({
+          id: u.id,
+          nameZh: u.nameZh || '纹样单元',
+          nameEn: u.nameEn || 'Motif Unit',
+          creator: u.creator || '',
+          thumb: renderMotifThumb(u.id, u, pal, 28)
+        }));
       }
     }
 
@@ -754,6 +765,7 @@ Page({
 
         const layout = renderCloth(ctx, woven, w, h, {
           mode: viewMode,
+          renderStyle: this.data.renderStyle || 'stitch',
           zoomLevel,
           rotate90,
           userScale: this.userScale,
@@ -1069,6 +1081,55 @@ Page({
     this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX * ratio));
     this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY * ratio));
     this.redraw(1);
+  },
+
+  onCycleRenderStyle() {
+    app.haptic();
+    const order = ['stitch', 'dot', 'vector'];
+    const next = order[(order.indexOf(this.data.renderStyle || 'stitch') + 1) % order.length];
+    this.gestureSnapshot = null;
+    this.setData({
+      renderStyle: next,
+      viewMode: this.data.viewMode === 'draft' ? 'face' : this.data.viewMode
+    }, () => this.redraw(1));
+  },
+
+  onOpenTutorial() {
+    app.haptic();
+    this.setData({ showTutorialModal: true });
+  },
+
+  onCloseTutorial() {
+    app.haptic();
+    this.setData({ showTutorialModal: false });
+  },
+
+  onNoop() {},
+
+  onSelectMotifUnit(e) {
+    app.haptic();
+    const unitId = e.currentTarget.dataset.id;
+    const units = storage.loadMotifUnits();
+    const target = units.find((u) => u.id === unitId);
+    if (!target) return;
+    this.pushUndo();
+    app.globalData.customMotif = target;
+    const d = app.globalData.design;
+    d.centreMode = 'figures';
+    d.ikat = false;
+    const seq = app.ensureFigureSequence(d);
+    if (this.data.activeSlot >= 0 && this.data.activeSlot < seq.length) {
+      seq[this.data.activeSlot] = 'custom';
+    } else {
+      for (let i = 0; i < seq.length; i++) seq[i] = 'custom';
+    }
+    d.figureSequence = seq;
+    d.figure = 'custom';
+    this._lastThumbKey = '';
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist(true);
+    wx.showToast({ title: this.data.zh ? `已复用「${target.nameZh}」` : `Applied ${target.nameEn}`, icon: 'none' });
   },
 
   onCycleZoom() {
