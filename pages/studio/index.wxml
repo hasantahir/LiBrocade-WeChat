@@ -773,7 +773,7 @@
             {{zh ? '分享卡片与高清图' : 'Share & Image'}}
           </view>
           <view class="seg-item {{exportTab === 'files' ? 'seg-item-active' : ''}}" data-tab="files" catchtap="onSwitchExportTab">
-            {{zh ? '专业织稿文件 (12)' : 'Pro Files (12)'}}
+            {{zh ? '专业织稿文件 (16)' : 'Pro Files (16)'}}
           </view>
         </view>
 
@@ -1004,11 +1004,27 @@
             </view>
           </view>
 
-          <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '绣花机（适合田岛/通用电脑绣花机读卡）' : 'Embroidery Machine'}}</view>
+          <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '绣花机（优先 DST，兼容 Brother / Melco / Janome / Pfaff）' : 'Embroidery Machines (DST, PES, EXP, JEF, VP3)'}}</view>
           <view class="export-file-grid">
             <view class="file-chip" data-fmt="dst" catchtap="onExportFile" hover-class="pill-press">
               <view class="file-chip-title">🪡 DST 田岛绣花</view>
-              <view class="file-chip-sub">{{zh ? '标准针迹 · 自动分色' : 'Tajima stitch file'}}</view>
+              <view class="file-chip-sub">{{zh ? '通用首选 · 自动分色' : 'Tajima standard'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="pes" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🧵 PES 兄弟绣花</view>
+              <view class="file-chip-sub">{{zh ? 'Brother #PES0001' : 'Brother PES/PEC'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="exp" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">⚙️ EXP 梅尔科</view>
+              <view class="file-chip-sub">{{zh ? 'Melco / Bernina' : 'Melco / Bernina'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="jef" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🧷 JEF 车乐美</view>
+              <view class="file-chip-sub">{{zh ? 'Janome 标准色表' : 'Janome thread map'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="vp3" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">✨ VP3 百福</view>
+              <view class="file-chip-sub">{{zh ? 'Pfaff / Viking' : 'Pfaff / Viking'}}</view>
             </view>
           </view>
 

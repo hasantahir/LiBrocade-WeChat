@@ -1413,6 +1413,33 @@ function recordingCtx() {
     arcCount > 200 && vecCtx.calls.length > 50 && unitFound && unitsAfterDel.length === 0,
     `dotArcs=${arcCount}, vectorOps=${vecCtx.calls.length}, savedUnits=${unitsAfterSave.length}`);
 
+  // 10i. Phase 2.3: Additional embroidery machine formats (EXP, PES, JEF, VP3)
+  const expBuf = exporters.generateExp(woven);
+  const expB = new Uint8Array(expBuf);
+  const expOk = expB.length > 100 && expB[expB.length - 2] === 0x80 && expB[expB.length - 1] === 0x10;
+
+  const pesBuf = exporters.generatePes(woven, 'HERITAGE');
+  const pesStr = Buffer.from(pesBuf, 0, 8).toString('ascii');
+  const pesView = new DataView(pesBuf);
+  const pesOk = pesStr === '#PES0001' && pesView.getUint32(8, true) === 46 && pesBuf.byteLength > 1000;
+
+  const jefBuf = exporters.generateJef(woven);
+  const jefView = new DataView(jefBuf);
+  const jefB = new Uint8Array(jefBuf);
+  const jefStOff = jefView.getUint32(0, true);
+  const jefOk = jefStOff >= 124 && jefView.getUint32(4, true) === 0x0A &&
+    jefB[jefB.length - 2] === 0x80 && jefB[jefB.length - 1] === 0x10;
+
+  const vp3Buf = exporters.generateVp3(woven, 'HERITAGE');
+  const vp3Magic = Buffer.from(vp3Buf, 0, 5).toString('ascii');
+  const vp3B = new Uint8Array(vp3Buf);
+  const vp3Ok = vp3Magic === '%vsm%' && vp3Buf.byteLength > 500 &&
+    vp3B[vp3B.length - 2] === 0x80 && vp3B[vp3B.length - 1] === 0x03;
+
+  check('Embroidery encoders emit valid EXP, PES (#PES0001), JEF and VP3 (%vsm%) binary files',
+    expOk && pesOk && jefOk && vp3Ok,
+    `EXP=${expBuf.byteLength}B, PES=${pesBuf.byteLength}B, JEF=${jefBuf.byteLength}B, VP3=${vp3Buf.byteLength}B`);
+
   setDesign({});
 }
 

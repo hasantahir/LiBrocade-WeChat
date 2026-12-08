@@ -619,12 +619,420 @@ function generateDst(woven, title = 'LIBROCADE', opts = {}) {
   return buf;
 }
 
+/**
+ * Shared canonical embroidery stitch plan (0.1 mm units, grouped by colour channel).
+ * Used by EXP, PES, JEF, and VP3 so every machine format shares identical stitch geometry.
+ */
+function buildEmbroideryPlan(woven, opts = {}) {
+  const { panel, runs } = woven;
+  const { nc, nr, lattice, colours } = panel;
+  const pinzi = lattice === 'pinzi';
+  const stepX = Math.max(5, Math.min(40, Math.round(opts.stepUnits || 15)));
+  const stepY = stepX;
+
+  const runsByColor = {};
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i];
+    if (!runsByColor[run.ci]) runsByColor[run.ci] = [];
+    runsByColor[run.ci].push(run);
+  }
+  const colorIds = Object.keys(runsByColor).map(Number).sort((a, b) => a - b);
+  const colorRgbs = colorIds.map((ci) => rgbToBytes(colours[ci] || [0.8, 0.7, 0.4]));
+
+  const halfW = (nc * stepX) * 0.5;
+  const halfH = (nr * stepY) * 0.5;
+  const toX = (c, r) => Math.round((c + (pinzi ? 0.5 * (r & 1) : 0)) * stepX - halfW);
+  const toY = (r) => Math.round(r * stepY - halfH);
+
+  const blocks = [];
+  let minX = 0, maxX = 0, minY = 0, maxY = 0;
+  let curX = 0, curY = 0;
+
+  for (let ciIdx = 0; ciIdx < colorIds.length; ciIdx++) {
+    const ops = [];
+    const list = runsByColor[colorIds[ciIdx]].slice().sort((a, b) => (a.r - b.r) || (a.a - b.a));
+    for (let i = 0; i < list.length; i++) {
+      const run = list[i];
+      const forward = (run.r & 1) === 0;
+      const startC = forward ? run.a : run.b + 1;
+      const endC = forward ? run.b + 1 : run.a;
+      const sx = toX(startC, run.r);
+      const sy = toY(run.r);
+      const ex = toX(endC, run.r);
+
+      const pushStep = (tx, ty, jump) => {
+        ops.push({ x: tx, y: ty, dx: tx - curX, dy: ty - curY, jump });
+        curX = tx;
+        curY = ty;
+        if (curX < minX) minX = curX;
+        if (curX > maxX) maxX = curX;
+        if (curY < minY) minY = curY;
+        if (curY > maxY) maxY = curY;
+      };
+
+      const dist = Math.hypot(sx - curX, sy - curY);
+      if (dist > stepX * 2.5) {
+        pushStep(sx, sy, true);
+        pushStep(sx, sy, false);
+      } else {
+        pushStep(sx, sy, false);
+      }
+
+      const cols = Math.max(1, run.b - run.a + 1);
+      const segs = Math.max(1, Math.ceil((cols * stepX) / 35));
+      for (let s = 1; s <= segs; s++) {
+        const px = Math.round(sx + ((ex - sx) * s) / segs);
+        pushStep(px, sy, false);
+      }
+    }
+    blocks.push({ colorIndex: colorIds[ciIdx], rgb: colorRgbs[ciIdx], ops });
+  }
+
+  return { blocks, colorRgbs, minX, maxX, minY, maxY };
+}
+
+function nearestPaletteIndex(rgb, palette) {
+  let best = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < palette.length; i++) {
+    const p = palette[i];
+    const dr = rgb[0] - p[0], dg = rgb[1] - p[1], db = rgb[2] - p[2];
+    const d = dr * dr + dg * dg + db * db;
+    if (d < bestDist) { bestDist = d; best = i; }
+  }
+  return best;
+}
+
+// Representative Brother PEC palette (index 1..15, 1-based in PEC)
+const PEC_PALETTE = [
+  [26, 10, 148], [15, 117, 255], [0, 147, 76], [186, 189, 254], [236, 0, 0],
+  [228, 153, 90], [204, 72, 171], [253, 196, 250], [221, 132, 50], [154, 147, 236],
+  [207, 104, 41], [64, 134, 26], [219, 23, 151], [237, 23, 31], [0, 0, 0],
+  [255, 255, 255], [240, 240, 50], [176, 128, 72], [20, 62, 110], [240, 226, 196]
+];
+
+// Representative Janome JEF thread colours (id, r, g, b)
+const JEF_PALETTE = [
+  [1, 0, 0, 0], [2, 255, 255, 255], [3, 240, 226, 196], [10, 212, 68, 56],
+  [12, 26, 58, 108], [14, 227, 169, 60], [16, 46, 125, 82], [22, 168, 92, 48],
+  [28, 88, 182, 214], [34, 154, 62, 116]
+];
+
+/**
+ * 6. Melco / Bernina EXP Embroidery Format (.exp)
+ */
+function generateExp(woven, opts = {}) {
+  const plan = buildEmbroideryPlan(woven, opts);
+  const out = [];
+  const emitMove = (dx, dy, jump) => {
+    let rx = dx, ry = dy;
+    while (Math.abs(rx) > 127 || Math.abs(ry) > 127) {
+      const sx = Math.max(-127, Math.min(127, rx));
+      const sy = Math.max(-127, Math.min(127, ry));
+      out.push(0x80, 0x04, sx & 0xFF, sy & 0xFF);
+      rx -= sx;
+      ry -= sy;
+    }
+    if (jump) {
+      out.push(0x80, 0x04, rx & 0xFF, ry & 0xFF);
+    } else {
+      out.push(rx & 0xFF, ry & 0xFF);
+    }
+  };
+
+  for (let b = 0; b < plan.blocks.length; b++) {
+    if (b > 0) out.push(0x80, 0x01, 0x00, 0x00); // Color change
+    const ops = plan.blocks[b].ops;
+    for (let i = 0; i < ops.length; i++) {
+      emitMove(ops[i].dx, ops[i].dy, ops[i].jump);
+    }
+  }
+  out.push(0x80, 0x10); // End of design
+  return new Uint8Array(out).buffer;
+}
+
+/**
+ * 7. Brother PES (#PES0001 + embedded PEC stitch section) Embroidery Format (.pes)
+ */
+function generatePes(woven, title = 'LIBROCADE', opts = {}) {
+  const plan = buildEmbroideryPlan(woven, opts);
+  const numColors = Math.max(1, plan.blocks.length);
+
+  // Encode PEC stitch stream (Y inverted in PEC: dyPec = -dy)
+  const stitches = [];
+  const encodePecVal = (val, isJump) => {
+    if (!isJump && val >= -63 && val <= 63) {
+      stitches.push(val & 0x7F);
+    } else {
+      const clamped = Math.max(-2047, Math.min(2047, val));
+      const v12 = clamped & 0x0FFF;
+      const hi = (isJump ? 0x90 : 0x80) | ((v12 >> 8) & 0x0F);
+      stitches.push(hi, v12 & 0xFF);
+    }
+  };
+
+  let colorToggle = 0;
+  for (let b = 0; b < plan.blocks.length; b++) {
+    if (b > 0) {
+      stitches.push(0xFE, 0xB0, colorToggle ? 0x01 : 0x02);
+      colorToggle ^= 1;
+    }
+    const ops = plan.blocks[b].ops;
+    for (let i = 0; i < ops.length; i++) {
+      const op = ops[i];
+      let rx = op.dx, ry = -op.dy;
+      while (Math.abs(rx) > 2047 || Math.abs(ry) > 2047) {
+        const sx = Math.max(-2047, Math.min(2047, rx));
+        const sy = Math.max(-2047, Math.min(2047, ry));
+        encodePecVal(sx, true);
+        encodePecVal(sy, true);
+        rx -= sx;
+        ry -= sy;
+      }
+      encodePecVal(rx, op.jump);
+      encodePecVal(ry, op.jump);
+    }
+  }
+  stitches.push(0xFF); // PEC end marker
+
+  // Minimal valid #PES0001 header (46 bytes) pointing to PEC at offset 46
+  const pesHeaderLen = 46;
+  const pecHeaderLen = 512;
+  const pecGraphicHeaderLen = 20;
+  const thumbLen = 228 * (numColors + 1); // 48x38 1-bit thumbnail per block (6*38 = 228B)
+  const totalSize = pesHeaderLen + pecHeaderLen + pecGraphicHeaderLen + stitches.length + thumbLen;
+
+  const buf = new ArrayBuffer(totalSize);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  // #PES0001 header
+  const sig = '#PES0001';
+  for (let i = 0; i < 8; i++) bytes[i] = sig.charCodeAt(i);
+  view.setUint32(8, pesHeaderLen, true); // PEC section offset
+  view.setUint16(12, 1, true);           // Hoop 100x100
+  view.setUint16(14, 1, true);           // Use existing design area
+
+  // 512-byte PEC header
+  bytes.fill(0x20, pesHeaderLen, pesHeaderLen + pecHeaderLen);
+  const label = `LA:${sanitizeAscii(title, 'LIBROCADE').slice(0, 16).padEnd(16, ' ')}\r`;
+  for (let i = 0; i < label.length; i++) bytes[pesHeaderLen + i] = label.charCodeAt(i);
+  bytes[pesHeaderLen + 48] = Math.max(0, numColors - 1);
+  for (let i = 0; i < numColors && i < 463; i++) {
+    const idx = nearestPaletteIndex(plan.blocks[i].rgb, PEC_PALETTE) + 1;
+    bytes[pesHeaderLen + 49 + i] = idx;
+  }
+
+  // 20-byte PEC graphic header
+  const gh = pesHeaderLen + pecHeaderLen;
+  bytes[gh] = 0x00;
+  bytes[gh + 1] = 0x00;
+  const stitchBlockSize = stitches.length + 18;
+  bytes[gh + 2] = stitchBlockSize & 0xFF;
+  bytes[gh + 3] = (stitchBlockSize >> 8) & 0xFF;
+  bytes[gh + 4] = (stitchBlockSize >> 16) & 0xFF;
+  bytes[gh + 5] = 0x31;
+  bytes[gh + 6] = 0xFF;
+  bytes[gh + 7] = 0xF0;
+  const designW = Math.max(1, Math.min(65535, Math.round(plan.maxX - plan.minX)));
+  const designH = Math.max(1, Math.min(65535, Math.round(plan.maxY - plan.minY)));
+  view.setUint16(gh + 8, designW, true);
+  view.setUint16(gh + 10, designH, true);
+  view.setUint16(gh + 12, 0x01E0, true);
+  view.setUint16(gh + 14, 0x01B0, true);
+  view.setUint16(gh + 16, 0x9000 | ((0x0F00 & (designW >> 1)) >> 8), true);
+  view.setUint16(gh + 18, 0x9000 | ((0x0F00 & (designH >> 1)) >> 8), true);
+
+  // Copy PEC stitch records
+  const stOffset = gh + pecGraphicHeaderLen;
+  for (let i = 0; i < stitches.length; i++) bytes[stOffset + i] = stitches[i];
+  return buf;
+}
+
+/**
+ * 8. Janome JEF Embroidery Format (.jef)
+ */
+function generateJef(woven, opts = {}) {
+  const plan = buildEmbroideryPlan(woven, opts);
+  const numColors = Math.max(1, plan.blocks.length);
+
+  // Encode JEF 2-byte stitch commands
+  const st = [];
+  let pointCount = 0;
+  const emitJef = (dx, dy, jump) => {
+    let rx = dx, ry = dy;
+    while (Math.abs(rx) > 127 || Math.abs(ry) > 127) {
+      const sx = Math.max(-127, Math.min(127, rx));
+      const sy = Math.max(-127, Math.min(127, ry));
+      st.push(0x80, 0x02, sx & 0xFF, sy & 0xFF);
+      pointCount += 2;
+      rx -= sx;
+      ry -= sy;
+    }
+    if (jump) {
+      st.push(0x80, 0x02, rx & 0xFF, ry & 0xFF);
+      pointCount += 2;
+    } else {
+      st.push(rx & 0xFF, ry & 0xFF);
+      pointCount += 1;
+    }
+  };
+
+  for (let b = 0; b < plan.blocks.length; b++) {
+    if (b > 0) {
+      st.push(0x80, 0x01); // Color change
+      pointCount += 1;
+    }
+    const ops = plan.blocks[b].ops;
+    for (let i = 0; i < ops.length; i++) {
+      emitJef(ops[i].dx, ops[i].dy, ops[i].jump);
+    }
+  }
+  st.push(0x80, 0x10); // End
+  pointCount += 1;
+
+  const stitchOffset = 116 + numColors * 8;
+  const buf = new ArrayBuffer(stitchOffset + st.length);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  view.setUint32(0, stitchOffset, true);
+  view.setUint32(4, 0x0A, true); // Flags
+  const dateStr = '20261208120000';
+  for (let i = 0; i < 14; i++) bytes[8 + i] = dateStr.charCodeAt(i);
+  bytes[22] = 0x00;
+  bytes[23] = 0x00;
+  view.setUint32(24, numColors, true);
+  view.setUint32(28, pointCount, true);
+
+  const wMm = (plan.maxX - plan.minX) / 10;
+  const hMm = (plan.maxY - plan.minY) / 10;
+  const hoop = (wMm <= 110 && hMm <= 110) ? 0 : ((wMm <= 140 && hMm <= 200) ? 2 : 4);
+  view.setUint32(32, hoop, true);
+
+  const extL = Math.max(0, Math.round(-plan.minX));
+  const extT = Math.max(0, Math.round(plan.maxY));
+  const extR = Math.max(0, Math.round(plan.maxX));
+  const extB = Math.max(0, Math.round(-plan.minY));
+  // Design extents & 4 hoop-margin quads
+  for (let q = 0; q < 5; q++) {
+    const base = 36 + q * 16;
+    view.setInt32(base, extL, true);
+    view.setInt32(base + 4, extT, true);
+    view.setInt32(base + 8, extR, true);
+    view.setInt32(base + 12, extB, true);
+  }
+
+  // Thread colour table + thread type table (0x0D)
+  const jefRgbList = JEF_PALETTE.map((p) => [p[1], p[2], p[3]]);
+  for (let i = 0; i < numColors; i++) {
+    const rgb = plan.blocks[i] ? plan.blocks[i].rgb : [0, 0, 0];
+    const palIdx = nearestPaletteIndex(rgb, jefRgbList);
+    view.setInt32(116 + i * 4, JEF_PALETTE[palIdx][0], true);
+    view.setInt32(116 + numColors * 4 + i * 4, 0x0D, true);
+  }
+
+  for (let i = 0; i < st.length; i++) bytes[stitchOffset + i] = st[i];
+  return buf;
+}
+
+/**
+ * 9. Pfaff / Husqvarna Viking VP3 Embroidery Format (.vp3)
+ */
+function generateVp3(woven, title = 'LiBrocade', opts = {}) {
+  const plan = buildEmbroideryPlan(woven, opts);
+  const chunks = [];
+  const pushBytes = (arr) => chunks.push(new Uint8Array(arr));
+  const pushU16BE = (v) => pushBytes([(v >> 8) & 0xFF, v & 0xFF]);
+  const pushI32BE = (v) => pushBytes([(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]);
+  const pushUtf16BE = (str) => {
+    const s = sanitizeAscii(str, 'LiBrocade');
+    pushU16BE(s.length * 2);
+    const b = [];
+    for (let i = 0; i < s.length; i++) { b.push(0x00, s.charCodeAt(i) & 0x7F); }
+    pushBytes(b);
+  };
+  const pushUtf8Len = (str) => {
+    const s = sanitizeAscii(str, '');
+    pushU16BE(s.length);
+    const b = [];
+    for (let i = 0; i < s.length; i++) b.push(s.charCodeAt(i) & 0x7F);
+    pushBytes(b);
+  };
+
+  // %vsm% magic + software tag
+  pushBytes([0x25, 0x76, 0x73, 0x6D, 0x25, 0x00]); // "%vsm%\0"
+  pushUtf16BE('Li Brocade Studio');
+  pushBytes([0x00, 0x02, 0x00]); // Design tag
+
+  // Build colour-block payloads
+  const colorBlocksBytes = [];
+  for (let b = 0; b < plan.blocks.length; b++) {
+    const blk = plan.blocks[b];
+    const st = [];
+    for (let i = 0; i < blk.ops.length; i++) {
+      const op = blk.ops[i];
+      const dx = op.dx, dy = -op.dy;
+      if (op.jump || Math.abs(dx) > 127 || Math.abs(dy) > 127) {
+        st.push(0x80, 0x01, (dx >> 8) & 0xFF, dx & 0xFF, (dy >> 8) & 0xFF, dy & 0xFF);
+      } else {
+        st.push(dx & 0xFF, dy & 0xFF);
+      }
+    }
+    st.push(0x80, 0x03); // End of colour block
+
+    const blkParts = [];
+    const bp = (arr) => blkParts.push(new Uint8Array(arr));
+    bp([0x00, 0x05, 0x00]);
+    const colorName = `Yarn ${b + 1}`;
+    bp([0x01, 0x00, blk.rgb[0], blk.rgb[1], blk.rgb[2], 0x00, 0x00, 0x05]);
+    bp([(colorName.length >> 8) & 0xFF, colorName.length & 0xFF]);
+    bp(Array.from(colorName).map((ch) => ch.charCodeAt(0)));
+    bp([0x00, 0x01, 0x00]); // Stitch block marker
+    bp([(st.length >> 24) & 0xFF, (st.length >> 16) & 0xFF, (st.length >> 8) & 0xFF, st.length & 0xFF]);
+    bp(st);
+
+    let blkLen = 0;
+    for (const p of blkParts) blkLen += p.length;
+    const merged = new Uint8Array(blkLen);
+    let o = 0;
+    for (const p of blkParts) { merged.set(p, o); o += p.length; }
+    colorBlocksBytes.push(merged);
+  }
+
+  let bodyLen = 0;
+  for (const cb of colorBlocksBytes) bodyLen += cb.length;
+
+  // Design bounds in 0.001 mm (100 * 0.1 mm units)
+  pushI32BE(bodyLen + 36);
+  pushUtf16BE(title);
+  pushI32BE(Math.round(plan.maxX * 100));
+  pushI32BE(Math.round(plan.minX * 100));
+  pushI32BE(Math.round(plan.maxY * 100));
+  pushI32BE(Math.round(plan.minY * 100));
+  pushUtf8Len(ATTRIBUTION_ASCII.slice(0, 48));
+  pushU16BE(plan.blocks.length);
+
+  for (const cb of colorBlocksBytes) chunks.push(cb);
+
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) { out.set(c, offset); offset += c.length; }
+  return out.buffer;
+}
+
 module.exports = {
   generatePdf,
   generateVectorChartSvg,
   generateBmp,
   generateTiff1Bit,
   generateDst,
+  generateExp,
+  generatePes,
+  generateJef,
+  generateVp3,
   encodeDstRecord,
   decodeDstRecord
 };

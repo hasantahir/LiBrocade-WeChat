@@ -14,7 +14,8 @@ const {
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
 const {
-  generatePdf, generateVectorChartSvg, generateBmp, generateTiff1Bit, generateDst
+  generatePdf, generateVectorChartSvg, generateBmp, generateTiff1Bit,
+  generateDst, generateExp, generatePes, generateJef, generateVp3
 } = require('../../engine/exporters');
 const { buildRowCrossSection, renderCrossSection } = require('../../engine/cross-section');
 const {
@@ -2471,6 +2472,22 @@ Page({
         content = generateDst(woven, title);
         isBinary = true;
         fileName = 'librocade-embroidery.dst';
+      } else if (fmt === 'pes') {
+        content = generatePes(woven, title);
+        isBinary = true;
+        fileName = 'librocade-brother.pes';
+      } else if (fmt === 'exp') {
+        content = generateExp(woven);
+        isBinary = true;
+        fileName = 'librocade-melco.exp';
+      } else if (fmt === 'jef') {
+        content = generateJef(woven);
+        isBinary = true;
+        fileName = 'librocade-janome.jef';
+      } else if (fmt === 'vp3') {
+        content = generateVp3(woven, title);
+        isBinary = true;
+        fileName = 'librocade-pfaff.vp3';
       } else if (fmt === 'txt') {
         content = generateChart(woven, 'txt');
       } else if (fmt === 'csv') {
