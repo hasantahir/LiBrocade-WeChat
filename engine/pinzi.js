@@ -1421,6 +1421,52 @@ function isTie(c, r, L, pattern) {
 }
 
 /**
+ * Binding points of one float, cells a..b of row r, laid out as a palindrome:
+ * the left half is chosen, then reflected about the centre of the float. Two
+ * floats that mirror each other in a symmetric motif therefore get mirrored
+ * binding points, so a design that is symmetric on the grid stays symmetric
+ * once woven, in the preview and in every export. The tie pattern is measured
+ * from the centre of the float, so a twill opens out as a chevron (人字).
+ * No float is left longer than maxFloat, and no binding point falls on an end
+ * cell of the float.
+ */
+function symmetricTies(a, b, r, maxFloat, pattern) {
+  if (!(maxFloat > 0) || b - a + 1 <= maxFloat) return [];
+  const s = a + b; // cell t mirrors to s - t
+  const left = [];
+  let seg = a;
+  for (let t = a + 1; 2 * t <= s; t++) {
+    const u = (Math.abs(2 * t - s) + 1) >> 1; // distance from the centre
+    const nat = t - seg >= 2 && isTie(u, r, maxFloat, pattern);
+    if (nat || t - seg >= maxFloat) {
+      left.push(t);
+      seg = t + 1;
+    }
+  }
+  // The float that crosses the centre, between the last left tie and its mirror
+  const tl = left.length ? left[left.length - 1] : a - 1;
+  const gap = (s - tl) - tl - 1;
+  const mid = [];
+  if (gap > maxFloat) {
+    if ((s & 1) === 0) {
+      mid.push(s / 2); // odd float: bind the centre cell
+    } else {
+      // even float: two binding points placed symmetrically, k cells in from each side
+      let best = 0, bestLen = Infinity;
+      for (let k = Math.max(1, a + 1 - tl); 2 * k <= gap; k++) {
+        const len = Math.max(k - 1, gap - 2 * k);
+        if (len < bestLen) { best = k; bestLen = len; }
+      }
+      if (best) mid.push(tl + best, s - tl - best);
+    }
+  }
+  const out = new Set(left);
+  for (const t of mid) out.add(t);
+  for (const t of left) out.add(s - t);
+  return Array.from(out).sort((x, y) => x - y);
+}
+
+/**
  * Weave a composed grid into horizontal floats, binding points, back-of-cloth
  * carries/turns, and weavability screening metrics.
  */
@@ -1460,19 +1506,8 @@ function weavePanel(panel, userOpts = {}) {
         rowColors.add(ci);
         const a = c;
         while (c + 1 < nc && grid[(c + 1) * nr + r] === ci) c++;
-        const ties = [];
-        if (maxFloat > 0 && c - a + 1 > maxFloat) {
-          let seg = a;
-          for (let t = a + 1; t <= c - 1; t++) {
-            const nat = (t - seg >= 2) && (c - t >= 2) && isTie(t, r, maxFloat, tiePattern);
-            const force = (t - seg >= maxFloat && c - t >= 1) || (t === c - 1 && c - seg + 1 > maxFloat);
-            if (nat || force) {
-              ties.push(t);
-              faceties[t * nr + r] = 1;
-              seg = t + 1;
-            }
-          }
-        }
+        const ties = symmetricTies(a, c, r, maxFloat, tiePattern);
+        for (const t of ties) faceties[t * nr + r] = 1;
         totalTies += ties.length;
         let prev = a - 1;
         for (const t of ties) { longest = Math.max(longest, t - prev - 1); prev = t; }
@@ -1505,18 +1540,9 @@ function weavePanel(panel, userOpts = {}) {
           // Back float bridging the gap
           const ba = curPass.b + 1;
           const bb = sp.a - 1;
-          const bties = [];
           if (bb >= ba) {
-            if (maxFloat > 0 && bb - ba + 1 > maxFloat) {
-              let seg = ba;
-              for (let t = ba + 1; t <= bb - 1; t++) {
-                if ((t - seg >= maxFloat) || (t - seg >= 2 && bb - t >= 2 && isTie(t, r, maxFloat, tiePattern))) {
-                  bties.push(t);
-                  backties[t * nr + r] = 1;
-                  seg = t + 1;
-                }
-              }
-            }
+            const bties = symmetricTies(ba, bb, r, maxFloat, tiePattern);
+            for (const t of bties) backties[t * nr + r] = 1;
             backFloats.push({ r, a: ba, b: bb, ci, ties: bties });
           }
           curPass.b = sp.b;
@@ -2282,6 +2308,7 @@ module.exports = {
   composeSingleMotif,
   weavePanel,
   scanLongFloats,
+  symmetricTies,
   generateWif,
   generateSvg,
   generateChart,

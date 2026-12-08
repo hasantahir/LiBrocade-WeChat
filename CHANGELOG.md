@@ -5,6 +5,17 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Symmetric designs now stay symmetric once woven (`engine/pinzi.js`):** binding points were chosen by scanning each float from left to right with a twill counted by column, so two floats that mirror each other got different binding points. A motif drawn symmetrically on the grid therefore looked lopsided in the preview and in every export, although the grid itself was symmetric. The new `symmetricTies()` lays out the binding points of every float, face and back, as a palindrome about the centre of the float, and measures the tie pattern from that centre, so a twill opens out as a chevron (人字). Floats still never exceed `maxFloat`, and no binding point falls on an end cell. Measured on the star, frog and human figures: 55 → 0, 15 → 0 and 3 → 0 binding points without a mirror partner.
+- Binding is slightly denser than before (the star has 80 binding points instead of 55), since both halves of a float are bound alike.
+
+### Added
+- `tests/run.js`: four checks that binding points are palindromic, stay inside their float and respect `maxFloat` (4800 floats over every tie pattern and limit), and that symmetric figures keep mirrored binding points on the face and back on both lattices (79 checks in all).
+
+---
+
 ## [3.7.0] (2026-12-07)
 
 ### Added — Textile CAD Stage 3: Mobile Charting & Organic Reach

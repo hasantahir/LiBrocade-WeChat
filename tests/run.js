@@ -1201,5 +1201,68 @@ function recordingCtx() {
   setDesign({});
 }
 
+// 9. Symmetric binding points: a design that is symmetric on the grid stays
+//    symmetric once woven (preview and exports), not only in the drawing.
+{
+  // 9a. Every float, every limit, every tie pattern: palindromic binding points,
+  //     never on an end cell, and no float left longer than the limit.
+  let palindrome = true, inside = true, short = true, cases = 0;
+  for (const pattern of ['twill', 'satin', 'tabby', 'none']) {
+    for (let maxFloat = 2; maxFloat <= 6; maxFloat++) {
+      for (let len = 1; len <= 40; len++) {
+        for (let r = 0; r < 6; r++) {
+          const a = 3, b = a + len - 1;
+          const ties = pinzi.symmetricTies(a, b, r, maxFloat, pattern);
+          cases++;
+          const set = new Set(ties);
+          for (const t of ties) {
+            if (!set.has(a + b - t)) palindrome = false;
+            if (t <= a || t >= b) inside = false;
+          }
+          let prev = a - 1;
+          for (const t of [...ties, b + 1]) { if (t - prev - 1 > maxFloat) short = false; prev = t; }
+        }
+      }
+    }
+  }
+  check('binding points of every float are a palindrome', palindrome, `${cases} floats`);
+  check('binding points never fall on the end cells of a float', inside);
+  check('symmetric binding leaves no float longer than the limit', short);
+
+  // 9b. Symmetric figures woven alone: every face and back binding point has its mirror.
+  const mirrored = (panel, w) => {
+    const { nc, nr, grid } = panel;
+    const face = new Set(), back = new Set();
+    for (const run of w.runs) for (const t of run.ties) face.add(t * nr + run.r);
+    for (const f of w.backFloats || []) for (const t of f.ties) back.add(t * nr + f.r);
+    let bad = 0, total = 0;
+    for (let r = 0; r < nr; r++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let c = 0; c < nc; c++) if (grid[c * nr + r] > 1) { lo = Math.min(lo, c); hi = Math.max(hi, c); }
+      if (hi < lo) continue;
+      for (const set of [face, back]) {
+        for (let c = lo; c <= hi; c++) {
+          if (!set.has(c * nr + r)) continue;
+          total++;
+          if (!set.has((lo + hi - c) * nr + r)) bad++;
+        }
+      }
+    }
+    return { bad, total };
+  };
+  let bad = 0, total = 0;
+  for (const fig of ['star', 'frog', 'human']) {
+    for (const lattice of ['pinzi', 'square']) {
+      for (const opts of [{}, { tiePattern: 'tabby' }, { tiePattern: 'satin' }, { technique: 'embroidery' }]) {
+        const panel = pinzi.composeSingleMotif(motifs.getFigure(fig), 'hainan_indigo', { pad: 2, lattice });
+        const res = mirrored(panel, pinzi.weavePanel(panel, opts));
+        bad += res.bad; total += res.total;
+      }
+    }
+  }
+  check('symmetric figures keep mirrored binding points once woven (face and back)',
+    bad === 0 && total > 0, `${total} binding points, ${bad} unmirrored`);
+}
+
 console.log(`\n${passed} of ${passed + failed} checks passed`);
 process.exit(failed ? 1 : 0);
