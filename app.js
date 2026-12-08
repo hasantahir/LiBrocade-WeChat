@@ -284,6 +284,11 @@ App({
 
   haptic(style = 'light') {
     try {
+      if (this._isDevtools === undefined) {
+        const dev = wx.getDeviceInfo ? wx.getDeviceInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
+        this._isDevtools = !!(dev && dev.platform === 'devtools');
+      }
+      if (this._isDevtools) return;
       wx.vibrateShort({ type: style });
     } catch (e) {}
   },

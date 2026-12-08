@@ -1006,10 +1006,121 @@ function stampMotifOntoDoodleGrid(rows, N, stampMotif, centerR, centerC, opts = 
   return changed;
 }
 
+// =========================================================================
+// PHASE 2.1: 2-LEVEL MOTIF TAXONOMY (一级+二级分类) & CREATOR ATTRIBUTION
+// =========================================================================
+const TRADITIONAL_SUB_IDS = {
+  traditional_animal: ['deer', 'frog', 'peacock', 'turtle', 'goat', 'elk', 'duck', 'kingfisher', 'crab', 'fish', 'bird', 'ox', 'lizard', 'butterfly'],
+  traditional_plant: ['sapling', 'banyan', 'coconut', 'pine'],
+  traditional_human: ['human', 'ancestors', 'house', 'roads'],
+  traditional_tool: ['loom', 'sync', 'pointer'],
+  traditional_auspicious: ['star', 'twindiamond', 'spiralfrog', 'spiral'],
+  traditional_symbol: ['saltire', 'hill', 'sun', 'moon']
+};
+
+const _traditionalIdSet = new Set();
+for (const ids of Object.values(TRADITIONAL_SUB_IDS)) {
+  for (const id of ids) _traditionalIdSet.add(id);
+}
+
+const INNOVATIVE_ORIGINAL_IDS = FIGURE_LIST
+  .map((f) => f.id)
+  .filter((id) => !_traditionalIdSet.has(id) || (FIGURE_META[id] && FIGURE_META[id].category === 'newstyle'));
+
+const MOTIF_TAXONOMY = [
+  {
+    id: 'traditional',
+    nameZh: '传统纹样',
+    nameEn: 'Traditional',
+    subcategories: [
+      { id: 'traditional_animal', nameZh: '动物纹样', nameEn: 'Animals', figureIds: TRADITIONAL_SUB_IDS.traditional_animal },
+      { id: 'traditional_plant', nameZh: '植物纹样', nameEn: 'Plants', figureIds: TRADITIONAL_SUB_IDS.traditional_plant },
+      { id: 'traditional_human', nameZh: '人文组合纹样', nameEn: 'Human & Culture', figureIds: TRADITIONAL_SUB_IDS.traditional_human },
+      { id: 'traditional_tool', nameZh: '农具纹样', nameEn: 'Tools & Craft', figureIds: TRADITIONAL_SUB_IDS.traditional_tool },
+      { id: 'traditional_auspicious', nameZh: '吉祥纹样', nameEn: 'Auspicious', figureIds: TRADITIONAL_SUB_IDS.traditional_auspicious },
+      { id: 'traditional_symbol', nameZh: '雷电等特殊符号纹样', nameEn: 'Symbols & Lightning', figureIds: TRADITIONAL_SUB_IDS.traditional_symbol }
+    ]
+  },
+  {
+    id: 'innovative',
+    nameZh: '创新纹样',
+    nameEn: 'Innovative',
+    subcategories: [
+      { id: 'innovative_original', nameZh: '自主创新纹样', nameEn: 'Original Creations', figureIds: INNOVATIVE_ORIGINAL_IDS }
+    ]
+  }
+];
+
+function getTaxonomyFigures(primaryId, subId) {
+  const pri = MOTIF_TAXONOMY.find((p) => p.id === primaryId) || MOTIF_TAXONOMY[0];
+  const sub = pri.subcategories.find((s) => s.id === subId) || pri.subcategories[0];
+  return sub.figureIds
+    .map((id) => FIGURE_META[id])
+    .filter(Boolean)
+    .map((m) => ({ id: m.id, nameZh: m.nameZh, nameEn: m.nameEn }));
+}
+
+function getMotifTaxonomy(figId, customMotif) {
+  if (figId === 'custom') {
+    const priId = (customMotif && customMotif.primaryCat) || 'innovative';
+    const pri = MOTIF_TAXONOMY.find((p) => p.id === priId) || MOTIF_TAXONOMY[1];
+    const subId = (customMotif && customMotif.subCat) || pri.subcategories[0].id;
+    const sub = pri.subcategories.find((s) => s.id === subId) || pri.subcategories[0];
+    const creator = (customMotif && customMotif.creator && String(customMotif.creator).trim()) || '';
+    return {
+      primaryId: pri.id,
+      primaryZh: pri.nameZh,
+      primaryEn: pri.nameEn,
+      subId: sub.id,
+      subZh: sub.nameZh,
+      subEn: sub.nameEn,
+      creator,
+      labelZh: `${pri.nameZh} · ${sub.nameZh}${creator ? ' · 署名：' + creator : ''}`,
+      labelEn: `${pri.nameEn} · ${sub.nameEn}${creator ? ' · By ' + creator : ''}`
+    };
+  }
+  for (let i = 0; i < MOTIF_TAXONOMY.length; i++) {
+    const pri = MOTIF_TAXONOMY[i];
+    for (let j = 0; j < pri.subcategories.length; j++) {
+      const sub = pri.subcategories[j];
+      if (sub.figureIds.indexOf(figId) >= 0) {
+        const meta = FIGURE_META[figId];
+        const isHeritage = meta && meta.category === 'heritage';
+        const creator = isHeritage ? '海南黎族传统文献' : 'Li Brocade Studio';
+        return {
+          primaryId: pri.id,
+          primaryZh: pri.nameZh,
+          primaryEn: pri.nameEn,
+          subId: sub.id,
+          subZh: sub.nameZh,
+          subEn: sub.nameEn,
+          creator,
+          labelZh: `${pri.nameZh} · ${sub.nameZh}`,
+          labelEn: `${pri.nameEn} · ${sub.nameEn}`
+        };
+      }
+    }
+  }
+  return {
+    primaryId: 'innovative',
+    primaryZh: '创新纹样',
+    primaryEn: 'Innovative',
+    subId: 'innovative_original',
+    subZh: '自主创新纹样',
+    subEn: 'Original Creations',
+    creator: 'Li Brocade Studio',
+    labelZh: '创新纹样 · 自主创新纹样',
+    labelEn: 'Innovative · Original Creations'
+  };
+}
+
 module.exports = {
   FIGURE_CATEGORIES,
   FIGURE_META,
   FIGURE_LIST,
+  MOTIF_TAXONOMY,
+  getTaxonomyFigures,
+  getMotifTaxonomy,
   STAMP_LIBRARY,
   getFigure,
   getStampMotif,

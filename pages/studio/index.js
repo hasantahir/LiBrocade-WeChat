@@ -5,6 +5,7 @@ const { PALETTES, PALETTE_LIST, DIALECT_COLORWAYS, applyYarnSlotOrder, getPalett
 const { FIBER_PROFILE_LIST } = require('../../engine/fibers');
 const {
   CENTRE_MODES, FIGURE_CATEGORIES, FIGURE_META, FIGURE_LIST,
+  MOTIF_TAXONOMY, getTaxonomyFigures, getMotifTaxonomy,
   getFigure, getMotifCulture, BANDS, STORIES, BLESSINGS, SUBTITLE_PRESETS
 } = require('../../engine/motifs');
 const {
@@ -164,8 +165,13 @@ Page({
     slotItems: [],
     activeSlotFigure: 'coconut',
     motifCulture: getMotifCulture('deer'),
+    motifTaxonomy: getMotifTaxonomy('deer'),
     categories: FIGURE_CATEGORIES,
     activeCategory: 'heritage',
+    taxonomyPrimaryList: MOTIF_TAXONOMY,
+    activePrimaryCat: 'traditional',
+    activeSubList: MOTIF_TAXONOMY[0].subcategories,
+    activeSubCat: MOTIF_TAXONOMY[0].subcategories[0].id,
     recentMotifItems: [],
     visibleFigures: [],
     displayedPalettes: [],
@@ -501,6 +507,7 @@ Page({
       activeSlot,
       activeSlotFigure,
       motifCulture: getMotifCulture(activeSlotFigure),
+      motifTaxonomy: getMotifTaxonomy(activeSlotFigure, cm),
       slotItems: seq.map((fid) => ({ id: fid, label: this.getMotifShortName(fid, zh) })),
       hasCustomMotif: !!cm,
       customMotifName: cm ? (zh ? (cm.nameZh || '我的纹样') : (cm.nameEn || 'My Motif')) : '',
@@ -515,20 +522,28 @@ Page({
     const sheet = this.data.activeSheet;
     if (sheet === 'motif' || forceSheetData === 'motif') {
       const recentMotifItems = this.buildRecentMotifItems();
-      let catId = this.data.activeCategory;
+      let priId = this.data.activePrimaryCat || 'traditional';
+      let subId = this.data.activeSubCat || 'traditional_animal';
       let rawFigures = [];
-      if (catId === 'recent' && recentMotifItems.length > 0) {
+      let activeSubList = MOTIF_TAXONOMY[0].subcategories;
+
+      if (priId === 'recent' && recentMotifItems.length > 0) {
         rawFigures = recentMotifItems;
+        activeSubList = [];
       } else {
-        if (activeSlotFigure && activeSlotFigure !== 'custom' && FIGURE_META[activeSlotFigure] && catId !== 'recent') {
-          catId = FIGURE_META[activeSlotFigure].category;
-        }
-        const catObj = FIGURE_CATEGORIES.find((c) => c.id === catId) || FIGURE_CATEGORIES[0];
-        catId = catObj.id;
-        rawFigures = catObj.figures;
+        if (priId === 'recent') priId = 'traditional';
+        const priObj = MOTIF_TAXONOMY.find((p) => p.id === priId) || MOTIF_TAXONOMY[0];
+        priId = priObj.id;
+        activeSubList = priObj.subcategories;
+        const subObj = activeSubList.find((s) => s.id === subId) || activeSubList[0];
+        subId = subObj.id;
+        rawFigures = getTaxonomyFigures(priId, subId);
       }
-      const thumbKey = `${catId}|${d.palette}|${pal.ground}|${pal.threads[0]}|${cm ? cm.w + 'x' + cm.h : 0}|${recentMotifItems.length}`;
-      patch.activeCategory = catId;
+
+      const thumbKey = `${priId}|${subId}|${d.palette}|${pal.ground}|${pal.threads[0]}|${cm ? cm.w + 'x' + cm.h : 0}|${recentMotifItems.length}`;
+      patch.activePrimaryCat = priId;
+      patch.activeSubCat = subId;
+      patch.activeSubList = activeSubList;
       patch.recentMotifItems = recentMotifItems;
       if (thumbKey !== this._lastThumbKey) {
         this._lastThumbKey = thumbKey;
@@ -1322,10 +1337,11 @@ Page({
       this.panY = Math.max(-maxPanY, Math.min(maxPanY, (my - cy0) - (this.pinchMidY - cy0 - this.pinchStartPanY) * sRatio));
       this.blitGestureFrame();
     } else if (e.touches.length === 1 && this.lastTouch && this.pinchStartDist === 0) {
-      // 1-finger drag pans smoothly across the cloth
+      // 1-finger drag pans smoothly across the cloth (4px deadzone prevents micro-jiggle on tap)
       const t = e.touches[0];
       const ddx = t.x - this.lastTouch.x;
       const ddy = t.y - this.lastTouch.y;
+      if (!this.isInteracting && Math.hypot(ddx, ddy) < 4) return;
       if (Math.abs(ddx) + Math.abs(ddy) < 0.8) return;
       this.isInteracting = true;
       const maxPanX = Math.max(180, this.canvasW * 0.55 * this.userScale);
@@ -1518,6 +1534,43 @@ Page({
     this.syncState();
     this.redraw(1);
     this.queuePersist(true);
+  },
+
+  onSelectPrimaryCat(e) {
+    app.haptic();
+    const id = e.currentTarget.dataset.id;
+    const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
+    this._lastThumbKey = '';
+    if (id === 'recent') {
+      const items = this.buildRecentMotifItems();
+      this.setData({
+        activePrimaryCat: 'recent',
+        activeSubList: [],
+        recentMotifItems: items,
+        visibleFigures: this.decorateFiguresWithThumbs(items, pal)
+      });
+      return;
+    }
+    const pri = MOTIF_TAXONOMY.find((p) => p.id === id) || MOTIF_TAXONOMY[0];
+    const sub = pri.subcategories[0];
+    this.setData({
+      activePrimaryCat: pri.id,
+      activeSubList: pri.subcategories,
+      activeSubCat: sub.id,
+      visibleFigures: this.decorateFiguresWithThumbs(getTaxonomyFigures(pri.id, sub.id), pal)
+    });
+  },
+
+  onSelectSubCat(e) {
+    app.haptic();
+    const subId = e.currentTarget.dataset.id;
+    const priId = this.data.activePrimaryCat === 'innovative' ? 'innovative' : 'traditional';
+    const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
+    this._lastThumbKey = '';
+    this.setData({
+      activeSubCat: subId,
+      visibleFigures: this.decorateFiguresWithThumbs(getTaxonomyFigures(priId, subId), pal)
+    });
   },
 
   onSelectCategory(e) {

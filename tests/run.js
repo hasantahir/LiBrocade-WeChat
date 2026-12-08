@@ -1371,6 +1371,27 @@ function recordingCtx() {
     linearGradCalls === 0 && vertSepSegments > 200,
     `gradients=${linearGradCalls}, vertSeparators=${vertSepSegments}`);
 
+  // 10g. Phase 2.1: 2-level motif taxonomy (传统纹样 6 subcats + 创新纹样 自主创新纹样) & creator credit persistence
+  const storageMod = require('../engine/storage');
+  const trad = motifs.MOTIF_TAXONOMY.find((p) => p.id === 'traditional');
+  const inno = motifs.MOTIF_TAXONOMY.find((p) => p.id === 'innovative');
+  const allTaxIds = new Set();
+  for (const p of motifs.MOTIF_TAXONOMY) {
+    for (const s of p.subcategories) for (const id of s.figureIds) allTaxIds.add(id);
+  }
+  const customTax = motifs.getMotifTaxonomy('custom', { creator: '阿婆符氏', primaryCat: 'innovative', subCat: 'innovative_original' });
+  const ser = storageMod.deserializeMotif(storageMod.serializeMotif({
+    w: 3, h: 3, rows: [[1, 0, 1], [0, 1, 0], [1, 0, 1]],
+    nameZh: '手绘测试', creator: '阿婆符氏', primaryCat: 'innovative', subCat: 'innovative_original'
+  }));
+  check('2-level motif taxonomy covers all 91 figures with 6 traditional subcategories & persists creator credit',
+    trad && trad.subcategories.length === 6 &&
+    inno && inno.subcategories.length === 1 &&
+    allTaxIds.size === 91 &&
+    customTax.labelZh.includes('阿婆符氏') &&
+    ser && ser.creator === '阿婆符氏' && ser.primaryCat === 'innovative',
+    `traditionalSubs=${trad ? trad.subcategories.length : 0}, uniqueFigures=${allTaxIds.size}`);
+
   setDesign({});
 }
 

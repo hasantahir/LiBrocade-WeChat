@@ -99,6 +99,9 @@ function serializeMotif(motif) {
     nativePinzi: !!motif.nativePinzi,
     nameZh: motif.nameZh || '我的纹样',
     nameEn: motif.nameEn || 'My Motif',
+    creator: motif.creator ? String(motif.creator).slice(0, 24) : '',
+    primaryCat: motif.primaryCat || 'innovative',
+    subCat: motif.subCat || 'innovative_original',
     rle: true,
     rows: motif.rows.map((r) => encodeRowRle(r))
   };
@@ -116,6 +119,9 @@ function deserializeMotif(raw) {
     nativePinzi: !!raw.nativePinzi,
     nameZh: raw.nameZh || '我的纹样',
     nameEn: raw.nameEn || 'My Motif',
+    creator: raw.creator ? String(raw.creator).slice(0, 24) : '',
+    primaryCat: raw.primaryCat || 'innovative',
+    subCat: raw.subCat || 'innovative_original',
     rows
   };
 }

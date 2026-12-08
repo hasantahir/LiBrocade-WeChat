@@ -322,33 +322,50 @@
             </view>
           </view>
 
-          <!-- Provenance & Cultural Context Strip for Active Motif -->
+          <!-- Provenance, 2-Level Taxonomy & Creator Attribution Strip -->
           <view class="culture-strip">
-            <text class="culture-badge culture-tier-{{motifCulture.tier}}">{{zh ? motifCulture.badgeZh : motifCulture.badgeEn}}</text>
+            <text class="culture-badge culture-tier-{{motifCulture.tier}}">{{zh ? motifTaxonomy.labelZh : motifTaxonomy.labelEn}}</text>
             <text class="culture-note">{{zh ? motifCulture.noteZh : motifCulture.noteEn}}</text>
           </view>
 
-          <!-- Categories (+ Recent Quick Category when available) -->
+          <!-- Level 1 Primary Taxonomy: 传统纹样 / 创新纹样 (+ 最近) -->
           <scroll-view scroll-x class="cat-scroll">
             <view class="cat-row">
               <view
+                class="cat-pill {{activePrimaryCat === item.id ? 'cat-pill-active' : ''}}"
+                wx:for="{{taxonomyPrimaryList}}"
+                wx:key="id"
+                data-id="{{item.id}}"
+                catchtap="onSelectPrimaryCat"
+                hover-class="pill-press"
+              >
+                {{zh ? item.nameZh : item.nameEn}}
+              </view>
+              <view
                 wx:if="{{recentMotifItems.length > 0}}"
-                class="cat-pill {{activeCategory === 'recent' ? 'cat-pill-active' : ''}}"
+                class="cat-pill {{activePrimaryCat === 'recent' ? 'cat-pill-active' : ''}}"
                 data-id="recent"
-                catchtap="onSelectCategory"
+                catchtap="onSelectPrimaryCat"
                 hover-class="pill-press"
               >
                 🕘 {{zh ? '最近' : 'Recent'}} ({{recentMotifItems.length}})
               </view>
+            </view>
+          </scroll-view>
+
+          <!-- Level 2 Secondary Taxonomy (6 Traditional Subcategories / 自主创新纹样) -->
+          <scroll-view wx:if="{{activeSubList.length > 0}}" scroll-x class="cat-scroll" style="margin-top: 6rpx;">
+            <view class="cat-row">
               <view
-                class="cat-pill {{activeCategory === item.id ? 'cat-pill-active' : ''}}"
-                wx:for="{{categories}}"
+                class="chip {{activeSubCat === item.id ? 'chip-active' : ''}}"
+                style="padding: 8rpx 18rpx; font-size: 22rpx; white-space: nowrap;"
+                wx:for="{{activeSubList}}"
                 wx:key="id"
                 data-id="{{item.id}}"
-                catchtap="onSelectCategory"
+                catchtap="onSelectSubCat"
                 hover-class="pill-press"
               >
-                {{zh ? item.nameZh : item.nameEn}} ({{item.figures.length}})
+                {{zh ? item.nameZh : item.nameEn}} ({{item.figureIds.length}})
               </view>
             </view>
           </scroll-view>

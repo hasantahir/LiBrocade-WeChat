@@ -39,6 +39,8 @@ Page({
     sampleId: 'swatch',
     sourceNameZh: '黎锦实物样',
     sourceNameEn: 'Brocade Swatch',
+    motifCreator: '',
+    motifPrimaryCat: 'innovative',
 
     // Pre-capture tip modal (shown once, or via ? Tips)
     showGuideModal: false,
@@ -786,6 +788,16 @@ Page({
     this.setData({ colorChoice: e.currentTarget.dataset.choice }, () => this.recomputeUpload());
   },
 
+  onMotifCreatorInput(e) {
+    this.setData({ motifCreator: String((e && e.detail && e.detail.value) || '').slice(0, 24) });
+  },
+
+  onSetMotifPrimaryCat(e) {
+    app.haptic();
+    const pri = e.currentTarget.dataset.pri === 'traditional' ? 'traditional' : 'innovative';
+    this.setData({ motifPrimaryCat: pri });
+  },
+
   onConfirmAndWeave() {
     this.applyConfirmedToStudio();
   },
@@ -799,10 +811,15 @@ Page({
     }
 
     const trimmed = trimMotifGrid(this.currentImportedMotif, 0);
+    const creator = String(this.data.motifCreator || '').trim();
+    const primaryCat = this.data.motifPrimaryCat === 'traditional' ? 'traditional' : 'innovative';
     app.globalData.customMotif = {
       ...trimmed,
       nameZh: this.data.sourceNameZh,
       nameEn: this.data.sourceNameEn,
+      creator,
+      primaryCat,
+      subCat: primaryCat === 'traditional' ? 'traditional_symbol' : 'innovative_original',
       stats: evaluateMotifWeavability(trimmed)
     };
     const d = app.globalData.design;
@@ -1501,10 +1518,15 @@ Page({
     const nativePinzi = this.data.doodlePinzi;
     // Automatically strip empty blank margins so woven fabric has ZERO wasted space!
     const trimmed = trimMotifGrid({ w: N, h: N, rows, nativePinzi }, 0);
+    const creator = String(this.data.motifCreator || '').trim();
+    const primaryCat = this.data.motifPrimaryCat === 'traditional' ? 'traditional' : 'innovative';
     app.globalData.customMotif = {
       ...trimmed,
-      nameZh: '手绘纹样',
-      nameEn: 'My Chart',
+      nameZh: creator ? `手绘 · ${creator}` : '手绘纹样',
+      nameEn: creator ? `Chart · ${creator}` : 'My Chart',
+      creator,
+      primaryCat,
+      subCat: primaryCat === 'traditional' ? 'traditional_symbol' : 'innovative_original',
       stats: evaluateMotifWeavability(trimmed)
     };
     const d = app.globalData.design;
