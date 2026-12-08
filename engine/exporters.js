@@ -1023,6 +1023,151 @@ function generateVp3(woven, title = 'LiBrocade', opts = {}) {
   return out.buffer;
 }
 
+/**
+ * 10. Electronic Jacquard Punch Card (.ep)
+ * 32-byte header ('EPJC', hooks=nc, picks=nr, lattice, colours) + packed 1-bit lift matrix per pick.
+ */
+function generateEp(woven, title = 'LiBrocade') {
+  const { panel } = woven;
+  const { nc, nr, grid, isGround, lattice, colours } = panel;
+  const rowBytes = Math.ceil(nc / 8);
+  const headerLen = 32;
+  const buf = new ArrayBuffer(headerLen + rowBytes * nr);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  // Magic 'EPJC' + metadata
+  bytes[0] = 0x45; bytes[1] = 0x50; bytes[2] = 0x4A; bytes[3] = 0x43;
+  view.setUint16(4, 1, true);                      // version
+  view.setUint16(6, nc, true);                     // hooks (warp columns)
+  view.setUint16(8, nr, true);                     // picks (weft rows)
+  view.setUint16(10, rowBytes, true);              // bytes per pick
+  bytes[12] = lattice === 'pinzi' ? 1 : 0;         // lattice flag
+  bytes[13] = Math.min(255, colours.length);
+  const tag = sanitizeAscii(title, 'LiBrocade').slice(0, 16);
+  for (let i = 0; i < tag.length; i++) bytes[16 + i] = tag.charCodeAt(i);
+
+  for (let r = 0; r < nr; r++) {
+    const rowStart = headerLen + r * rowBytes;
+    for (let c = 0; c < nc; c++) {
+      const ci = grid[c * nr + r];
+      if (ci > 0 && !isGround[ci]) {
+        bytes[rowStart + (c >> 3)] |= (0x80 >> (c & 7));
+      }
+    }
+  }
+  return buf;
+}
+
+/**
+ * 11. Structured Weave Interchange (.wea)
+ * Human- and CAD-readable weave specification with palette hex table and row-by-row pick matrix.
+ */
+function generateWea(woven, title = 'LiBrocade') {
+  const { panel } = woven;
+  const { nc, nr, colours, isGround, lattice } = panel;
+  const lines = [
+    '; ' + ATTRIBUTION_ASCII,
+    '[WEA_HEADER]',
+    `TITLE=${sanitizeAscii(title, 'LiBrocade')}`,
+    `WARP_ENDS=${nc}`,
+    `WEFT_PICKS=${nr}`,
+    `LATTICE=${lattice === 'pinzi' ? 'PINZI' : 'SQUARE'}`,
+    `COLORS=${colours.length - 1}`,
+    '',
+    '[PALETTE]'
+  ];
+  for (let i = 1; i < colours.length; i++) {
+    lines.push(`${i}=${rgbToHex(colours[i])},${isGround[i] ? 'GROUND' : 'PATTERN'}`);
+  }
+  lines.push('', '[WEAVE_MATRIX]');
+  for (let r = 0; r < nr; r++) {
+    let rowStr = '';
+    for (let c = 0; c < nc; c++) {
+      rowStr += String(cellColorIndex(panel, c, r));
+    }
+    lines.push(`${r + 1}=${rowStr}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
+/**
+ * 12. Jacquard Card Binary (.s01)
+ * 64-byte header ('S01 ', hooks, picks, weft colour selectors) + packed per-pick lift bitplane.
+ */
+function generateS01(woven, title = 'LiBrocade') {
+  const { panel } = woven;
+  const { nc, nr, grid, isGround, lattice } = panel;
+  const rowBytes = Math.ceil(nc / 8);
+  const headerLen = 64;
+  const buf = new ArrayBuffer(headerLen + nr * (1 + rowBytes));
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  bytes[0] = 0x53; bytes[1] = 0x30; bytes[2] = 0x31; bytes[3] = 0x20; // 'S01 '
+  view.setUint32(4, nc, true);
+  view.setUint32(8, nr, true);
+  view.setUint32(12, rowBytes, true);
+  view.setUint16(16, lattice === 'pinzi' ? 1 : 0, true);
+  const tag = sanitizeAscii(title, 'LiBrocade').slice(0, 32);
+  for (let i = 0; i < tag.length; i++) bytes[24 + i] = tag.charCodeAt(i);
+
+  let pos = headerLen;
+  for (let r = 0; r < nr; r++) {
+    let domColor = 1;
+    const rowStart = pos + 1;
+    for (let c = 0; c < nc; c++) {
+      const ci = grid[c * nr + r];
+      if (ci > 0 && !isGround[ci]) {
+        domColor = ci;
+        bytes[rowStart + (c >> 3)] |= (0x80 >> (c & 7));
+      }
+    }
+    bytes[pos] = domColor & 0xFF; // weft selector byte
+    pos += 1 + rowBytes;
+  }
+  return buf;
+}
+
+/**
+ * 13. Jacquard CAD Raw Matrix (.dat)
+ * 32-byte binary header ('JDAT', width=nc, height=nr, colorCount) + RGB palette + 1-byte/cell matrix.
+ */
+function generateDat(woven, title = 'LiBrocade') {
+  const { panel } = woven;
+  const { nc, nr, colours, lattice } = panel;
+  const colorCount = Math.min(255, colours.length);
+  const headerLen = 32;
+  const palLen = colorCount * 3;
+  const dataLen = nc * nr;
+  const buf = new ArrayBuffer(headerLen + palLen + dataLen);
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+
+  bytes[0] = 0x4A; bytes[1] = 0x44; bytes[2] = 0x41; bytes[3] = 0x54; // 'JDAT'
+  view.setUint16(4, 1, true);
+  view.setUint16(6, nc, true);
+  view.setUint16(8, nr, true);
+  view.setUint16(10, colorCount, true);
+  bytes[12] = lattice === 'pinzi' ? 1 : 0;
+  const tag = sanitizeAscii(title, 'LiBrocade').slice(0, 16);
+  for (let i = 0; i < tag.length; i++) bytes[16 + i] = tag.charCodeAt(i);
+
+  let pos = headerLen;
+  for (let i = 0; i < colorCount; i++) {
+    const rgb = rgbToBytes(colours[i] || [0, 0, 0]);
+    bytes[pos++] = rgb[0];
+    bytes[pos++] = rgb[1];
+    bytes[pos++] = rgb[2];
+  }
+  for (let r = 0; r < nr; r++) {
+    for (let c = 0; c < nc; c++) {
+      bytes[pos++] = cellColorIndex(panel, c, r) & 0xFF;
+    }
+  }
+  return buf;
+}
+
 module.exports = {
   generatePdf,
   generateVectorChartSvg,
@@ -1033,6 +1178,10 @@ module.exports = {
   generatePes,
   generateJef,
   generateVp3,
+  generateEp,
+  generateWea,
+  generateS01,
+  generateDat,
   encodeDstRecord,
   decodeDstRecord
 };

@@ -1440,6 +1440,50 @@ function recordingCtx() {
     expOk && pesOk && jefOk && vp3Ok,
     `EXP=${expBuf.byteLength}B, PES=${pesBuf.byteLength}B, JEF=${jefBuf.byteLength}B, VP3=${vp3Buf.byteLength}B`);
 
+  // 10j. Jacquard industrial formats (EP, WEA, S01, DAT)
+  const epBuf = exporters.generateEp(woven, 'HERITAGE');
+  const epMagic = Buffer.from(epBuf, 0, 4).toString('ascii');
+  const weaStr = exporters.generateWea(woven, 'HERITAGE');
+  const s01Buf = exporters.generateS01(woven, 'HERITAGE');
+  const s01Magic = Buffer.from(s01Buf, 0, 4).toString('ascii');
+  const datBuf = exporters.generateDat(woven, 'HERITAGE');
+  const datMagic = Buffer.from(datBuf, 0, 4).toString('ascii');
+  check('Jacquard encoders emit valid EP, WEA, S01 and DAT files',
+    epMagic === 'EPJC' && epBuf.byteLength > 100 &&
+    weaStr.includes('[WEA_HEADER]') && weaStr.includes('[WEAVE_MATRIX]') &&
+    s01Magic === 'S01 ' && s01Buf.byteLength > 100 &&
+    datMagic === 'JDAT' && datBuf.byteLength > nc * nr,
+    `EP=${epBuf.byteLength}B, WEA=${weaStr.length}ch, S01=${s01Buf.byteLength}B, DAT=${datBuf.byteLength}B`);
+
+  // 10k. Phase 3: Auth/License traceability store & 4-Tab app.json configuration
+  const fsMod = require('fs');
+  const pathMod = require('path');
+  const auth = require('../engine/auth');
+  const appJson = JSON.parse(fsMod.readFileSync(pathMod.join(__dirname, '..', 'app.json'), 'utf8'));
+  const tabPaths = (appJson.tabBar && appJson.tabBar.list || []).map((t) => t.pagePath);
+  const prof = auth.saveProfile({ nickname: '符阿婆', role: 'artisan', region: '五指山', agreedPrivacy: true });
+  const loadedProf = auth.loadProfile();
+  const lic = auth.submitLicenseRequest({
+    usageType: 'commercial',
+    orgName: '海南织锦文创工作室',
+    contact: 'wx:hainan_li',
+    workTitle: '鸟鹿多层锦',
+    creator: '符阿婆',
+    remixCode: 'LB3-TEST-CODE',
+    purpose: '小批量提花围巾试产'
+  });
+  const voucher = auth.formatLicenseSummary(lic, true);
+  auth.logoutProfile();
+  check('4-Tab bar (Culture/Learn/Studio/Mine) & traceable Auth/License store work end-to-end',
+    tabPaths.length === 4 &&
+    tabPaths.includes('pages/culture/index') &&
+    tabPaths.includes('pages/learn/index') &&
+    tabPaths.includes('pages/studio/index') &&
+    tabPaths.includes('pages/mine/index') &&
+    prof && loadedProf && loadedProf.nickname === '符阿婆' &&
+    lic && lic.id.startsWith('LIC-') && voucher.includes('LB3-TEST-CODE'),
+    `tabs=${tabPaths.length}, licenseId=${lic ? lic.id : 'none'}`);
+
   setDesign({});
 }
 

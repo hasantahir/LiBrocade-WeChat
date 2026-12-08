@@ -15,7 +15,8 @@ const {
 } = require('../../engine/pinzi');
 const {
   generatePdf, generateVectorChartSvg, generateBmp, generateTiff1Bit,
-  generateDst, generateExp, generatePes, generateJef, generateVp3
+  generateDst, generateExp, generatePes, generateJef, generateVp3,
+  generateEp, generateWea, generateS01, generateDat
 } = require('../../engine/exporters');
 const { buildRowCrossSection, renderCrossSection } = require('../../engine/cross-section');
 const {
@@ -2468,6 +2469,21 @@ Page({
         content = generateBmp(woven, { scale: 1 });
         isBinary = true;
         fileName = 'librocade-jacquard.bmp';
+      } else if (fmt === 'ep') {
+        content = generateEp(woven, title);
+        isBinary = true;
+        fileName = 'librocade-jacquard.ep';
+      } else if (fmt === 'wea') {
+        content = generateWea(woven, title);
+        fileName = 'librocade-weave.wea';
+      } else if (fmt === 's01') {
+        content = generateS01(woven, title);
+        isBinary = true;
+        fileName = 'librocade-card.s01';
+      } else if (fmt === 'dat') {
+        content = generateDat(woven, title);
+        isBinary = true;
+        fileName = 'librocade-matrix.dat';
       } else if (fmt === 'dst') {
         content = generateDst(woven, title);
         isBinary = true;

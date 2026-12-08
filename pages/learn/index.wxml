@@ -1,0 +1,65 @@
+<view class="page-wrap" style="padding-top: {{navTop + navHeight + 12}}px;">
+  <view class="top-header" style="top: {{navTop}}px; height: {{navHeight}}px;">
+    <view class="glass header-pill">
+      <text class="header-title">{{zh ? '织锦学习' : 'Weaving Academy'}}</text>
+      <view class="header-div"></view>
+      <text class="header-lang" catchtap="onToggleLang">{{zh ? 'EN' : '中'}}</text>
+    </view>
+  </view>
+
+  <!-- Featured Full Tutorial Video Framework (黎锦制作完整教程视频预留窗口) -->
+  <view class="video-hero-card" catchtap="onSelectChapter" data-id="full">
+    <view class="video-badge">{{zh ? '完整制作教程视频 · 预留窗口' : 'Full Tutorial Video · Reserved Slot'}}</view>
+    <view class="video-play-btn">▶</view>
+    <view class="video-title">{{zh ? '《海南黎锦从纺线到织造完整教程》' : 'Complete Hainan Li Brocade Weaving Course'}}</view>
+    <view class="video-sub">{{zh ? '支持接入高清非遗教学视频与分章节图文讲义，点击下方章节切换' : 'Ready for HD instructional video & step-by-step illustrated chapters'}}</view>
+  </view>
+
+  <!-- 4 Craft Chapters -->
+  <view class="section-head">
+    <text class="section-title">{{zh ? '四大核心工艺章节' : 'Four Core Craft Chapters'}}</text>
+    <text class="section-sub">{{zh ? '图文/视频框架' : 'Video & Guide'}}</text>
+  </view>
+  <view class="chapter-list">
+    <view
+      class="glass chapter-card {{activeChapterId === item.id ? 'chapter-active' : ''}}"
+      wx:for="{{chapters}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      catchtap="onSelectChapter"
+      hover-class="btn-press"
+    >
+      <view class="chapter-num">{{item.step}}</view>
+      <view class="chapter-body">
+        <view class="row-between">
+          <text class="chapter-title">{{zh ? item.titleZh : item.titleEn}}</text>
+          <text class="chapter-dur">{{item.duration}}</text>
+        </view>
+        <text class="chapter-desc">{{item.descZh}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Pinzi vs Square Lattice Guide -->
+  <view class="section-head">
+    <text class="section-title">{{zh ? '两种核心格法对照' : 'Two Core Loom Grids'}}</text>
+  </view>
+  <view class="grid-compare-row">
+    <view class="glass grid-box" catchtap="onTryPinziLattice" hover-class="btn-press">
+      <view class="grid-box-tag" style="background: rgba(183,71,58,0.12); color: #B7473A;">{{zh ? '品字斜格' : 'Pinzi Lattice'}}</view>
+      <view class="grid-box-title">{{zh ? '斜向对称 · 1-2-1 错位' : 'Diagonal Symmetry'}}</view>
+      <view class="grid-box-desc">{{zh ? '奇偶纬行错开半格，天然构成菱形与斜向对称，适合传统黎锦踞腰织造。' : 'Half-brick alternate-row stagger for authentic diagonal Li brocade diamonds.'}}</view>
+      <view class="grid-box-cta">{{zh ? '去画布体验 ›' : 'Try Pinzi ›'}}</view>
+    </view>
+    <view class="glass grid-box" catchtap="onTrySquareLattice" hover-class="btn-press">
+      <view class="grid-box-tag" style="background: rgba(22,74,108,0.12); color: #164A6C;">{{zh ? '田字方格' : 'Square Grid'}}</view>
+      <view class="grid-box-title">{{zh ? '水平垂直 · 像素排布' : 'Orthogonal Pixel Grid'}}</view>
+      <view class="grid-box-desc">{{zh ? '行列垂直对齐，支持单格、三格或自定义格数，适合标准图纸与双面绣。' : 'Orthogonal grid ideal for standard graph paper charts & double-face embroidery.'}}</view>
+      <view class="grid-box-cta">{{zh ? '去画布体验 ›' : 'Try Square ›'}}</view>
+    </view>
+  </view>
+
+  <view class="btn-primary" style="margin-top: 24rpx;" catchtap="onOpenDoodle" hover-class="btn-press">
+    ✏️ {{zh ? '打开 180 格图纸绘制工具练习' : 'Practice on 180-Cell Chart Designer'}}
+  </view>
+</view>

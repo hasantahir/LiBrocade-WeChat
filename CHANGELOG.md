@@ -13,11 +13,12 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ### Added
 - **Extended Vector & Industrial Textile Exporters (`engine/exporters.js`, `pages/studio/`):**
-  - Added pure-JS zero-dependency encoders for **Native Vector PDF 1.4 (`.pdf`)**, **Flat-Colour CAD SVG (`.svg`, AI/CorelDRAW-ready with zero gradients)**, **1-bit Monochrome 300 DPI TIFF 6.0 (`.tif`)**, **24-bit Uncompressed Jacquard BMP (`.bmp`)**, and **Tajima Embroidery DST (`.dst`, 512-byte header + balanced-ternary stitches + auto colour-change)**.
-  - Added **`PNG / JPG`** image format switcher and scenario-grouped 12-format Export drawer (`矢量与打印` / `提花与贾卡` / `绣花机` / `计数表与科研排版`).
-  - Added `devtools`-only Canvas 2D safe-area workaround in `pages/studio/` so WeChat DevTools 2.x simulators never obscure floating controls or modal sheets (zero impact on real devices).
+  - Added pure-JS zero-dependency encoders for **20 professional formats**: Native Vector **PDF 1.4**, Flat-Colour **CAD SVG**, **1-bit 300 DPI TIFF**, **24-bit BMP**, Jacquard **EP / WEA / S01 / DAT**, and Embroidery **DST / PES / EXP / JEF / VP3** (plus **WIF / SVG / JPG / TXT / CSV / JSON / LaTeX**).
+  - Added **Stitch / Dot Matrix / Vector** 3-view preview modes, crisp dark cell-to-cell separators, flat vivid default (daylight gradient OFF by default), `＋`/`－` precision zoom (`0.5×–6.0×`), reusable **Motif Unit Library** (`engine/storage.js`), **2-Level Motif Taxonomy** (`传统纹样` 6 subcategories + `创新纹样`), **Creator Attribution**, and built-in **Tool Usage Tutorial**.
+  - Added **4-Tab Platform Architecture** (`文化介绍` / `织锦学习` / `符号及创作` / `我的`), reserved video/media frameworks, compliance **Login/Registration** & traceable **Open-Source / Commercial IP License Application** (`engine/auth.js`).
+  - Added `devtools`-only Canvas 2D safe-area workaround & haptic shake guard so WeChat DevTools 2.x simulators debug cleanly (zero impact on real devices).
   - Added project task roadmap (`ROADMAP.md`).
-- `tests/run.js`: expanded to **84 automated checks** (4 palindromic binding checks + 5 format-level exporter checks including DST balanced-ternary round-trip).
+- `tests/run.js`: expanded to **90 automated checks** (all passing).
 
 ---
 

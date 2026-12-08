@@ -1,8 +1,35 @@
 {
   "pages": [
     "pages/studio/index",
+    "pages/culture/index",
+    "pages/learn/index",
+    "pages/mine/index",
     "pages/create/index"
   ],
+  "tabBar": {
+    "color": "#6B7280",
+    "selectedColor": "#B7473A",
+    "backgroundColor": "#FFFDF9",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/culture/index",
+        "text": "文化介绍"
+      },
+      {
+        "pagePath": "pages/learn/index",
+        "text": "织锦学习"
+      },
+      {
+        "pagePath": "pages/studio/index",
+        "text": "符号及创作"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的"
+      }
+    ]
+  },
   "subpackages": [
     {
       "root": "packages/artisan",

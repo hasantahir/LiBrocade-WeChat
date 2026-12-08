@@ -773,7 +773,7 @@
             {{zh ? '分享卡片与高清图' : 'Share & Image'}}
           </view>
           <view class="seg-item {{exportTab === 'files' ? 'seg-item-active' : ''}}" data-tab="files" catchtap="onSwitchExportTab">
-            {{zh ? '专业织稿文件 (16)' : 'Pro Files (16)'}}
+            {{zh ? '专业织稿文件 (20)' : 'Pro Files (20)'}}
           </view>
         </view>
 
@@ -1001,6 +1001,22 @@
             <view class="file-chip" data-fmt="bmp" catchtap="onExportFile" hover-class="pill-press">
               <view class="file-chip-title">🧩 BMP 意匠图</view>
               <view class="file-chip-sub">{{zh ? '1像素=1针 无压缩' : '24-bit pixel chart'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="ep" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">📇 EP 电子提花</view>
+              <view class="file-chip-sub">{{zh ? '提花纹板位图' : 'Electronic punch'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="wea" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🧬 WEA 组织图</view>
+              <view class="file-chip-sub">{{zh ? '提花结构交换文件' : 'Weave interchange'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="s01" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🎛️ S01 纹板</view>
+              <view class="file-chip-sub">{{zh ? '电子提花选纬卡' : 'Jacquard card'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="dat" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">💾 DAT 意匠数据</view>
+              <view class="file-chip-sub">{{zh ? '原始色表矩阵' : 'Raw CAD matrix'}}</view>
             </view>
           </view>
 

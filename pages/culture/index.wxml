@@ -1,0 +1,73 @@
+<view class="page-wrap" style="padding-top: {{navTop + navHeight + 12}}px;">
+  <!-- Top Floating Header -->
+  <view class="top-header" style="top: {{navTop}}px; height: {{navHeight}}px;">
+    <view class="glass header-pill">
+      <text class="header-title">{{zh ? '黎锦文化' : 'Li Heritage'}}</text>
+      <view class="header-div"></view>
+      <text class="header-lang" catchtap="onToggleLang">{{zh ? 'EN' : '中'}}</text>
+    </view>
+  </view>
+
+  <!-- Hero Cultural Banner -->
+  <view class="hero-card">
+    <view class="hero-tag">{{zh ? '国家级非物质文化遗产 · 人类非遗代表作' : 'UNESCO Intangible Cultural Heritage'}}</view>
+    <view class="hero-h1">{{zh ? '三千年经纬 · 海南黎锦' : '3,000 Years of Hainan Li Brocade'}}</view>
+    <view class="hero-desc">{{zh ? '集纺、染、织、绣四大工艺于一体，被誉为中国纺织史上的「活化石」。每一道品字斜格，都是黎族先民写给山海与祖先的无字史诗。' : 'Uniting spinning, natural dyeing, backstrap weaving and double-face embroidery — the living fossil of Chinese textile history.'}}</view>
+  </view>
+
+  <!-- Reserved Multimedia Showcase Slot (图文/视频框架预留位) -->
+  <view class="section-head">
+    <text class="section-title">{{zh ? '非遗影像与图文展厅' : 'Heritage Media Gallery'}}</text>
+    <text class="section-badge">{{zh ? '内容持续补充中' : 'Curated Media'}}</text>
+  </view>
+  <view class="glass media-placeholder-card">
+    <view class="media-video-box">
+      <view class="media-play-circle">▶</view>
+      <view class="media-video-title">{{zh ? '《黎锦千年：纺染织绣纪录片》' : 'Documentary: 3,000 Years of Li Brocade'}}</view>
+      <view class="media-video-sub">{{zh ? '图文 / 视频展播预留框架 · 接入正式素材后一键播放' : 'Reserved video & photo story slot for upcoming heritage media'}}</view>
+    </view>
+  </view>
+
+  <!-- 5 Hainan Li Dialects -->
+  <view class="section-head">
+    <text class="section-title">{{zh ? '五大方言黎锦流派' : 'Five Li Dialect Traditions'}}</text>
+    <text class="section-sub">{{zh ? '点击直接上机试织' : 'Tap to try in Studio'}}</text>
+  </view>
+  <view class="dialect-list">
+    <view
+      class="glass dialect-card"
+      wx:for="{{dialects}}"
+      wx:key="id"
+      data-palette="{{item.palette}}"
+      catchtap="onTryDialectInStudio"
+      hover-class="btn-press"
+    >
+      <view class="dialect-swatch" style="background: {{item.swatch}};">
+        <view class="dialect-dot" style="background: {{item.accent}};"></view>
+      </view>
+      <view class="dialect-body">
+        <view class="dialect-name">{{zh ? item.nameZh : item.nameEn}}</view>
+        <view class="dialect-desc">{{zh ? item.descZh : item.descEn}}</view>
+      </view>
+      <text class="dialect-arrow">›</text>
+    </view>
+  </view>
+
+  <!-- Historical Timeline -->
+  <view class="section-head">
+    <text class="section-title">{{zh ? '历史脉络' : 'Historical Timeline'}}</text>
+  </view>
+  <view class="glass timeline-card">
+    <view class="tl-item" wx:for="{{timeline}}" wx:key="era">
+      <view class="tl-era">{{item.era}}</view>
+      <view class="tl-content">
+        <view class="tl-title">{{item.titleZh}}</view>
+        <view class="tl-desc">{{item.descZh}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="btn-primary" style="margin-top: 24rpx;" catchtap="onOpenStudio" hover-class="btn-press">
+    ✨ {{zh ? '进入「符号及创作」亲自织一幅' : 'Open Studio & Weave Your Own'}}
+  </view>
+</view>
