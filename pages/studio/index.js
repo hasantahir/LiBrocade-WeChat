@@ -1040,6 +1040,22 @@ Page({
     this.setData({ isRotated: nextRot, viewMode: this.data.viewMode === 'draft' ? 'face' : this.data.viewMode }, () => this.redraw(1));
   },
 
+  onStepZoom(e) {
+    app.haptic();
+    const dir = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.dir;
+    const factor = dir === 'out' ? (1 / 1.35) : 1.35;
+    const prev = this.userScale || 1.0;
+    const next = Math.max(0.5, Math.min(6.0, +(prev * factor).toFixed(3)));
+    if (Math.abs(next - prev) < 0.001) return;
+    const ratio = next / prev;
+    this.userScale = next;
+    const maxPanX = Math.max(180, this.canvasW * 0.65 * next);
+    const maxPanY = Math.max(180, this.canvasH * 0.55 * next);
+    this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX * ratio));
+    this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY * ratio));
+    this.redraw(1);
+  },
+
   onCycleZoom() {
     app.haptic();
     const order = ['hero', 'full', 'macro'];

@@ -1343,6 +1343,34 @@ function recordingCtx() {
     Number.isInteger(nRec) && nRec > 50 && lastEnd,
     `${nRec} stitch records, ${dstBuf.byteLength} bytes`);
 
+  // 10f. Visual chart fidelity: daylight gradient OFF by default & dark separators between adjacent bricks
+  let linearGradCalls = 0;
+  let vertSepSegments = 0;
+  const baseCtx = recordingCtx();
+  let lastM = null;
+  const probeCtx = new Proxy(baseCtx, {
+    get(target, k) {
+      if (k === 'createLinearGradient') {
+        return (...a) => { linearGradCalls++; return target.createLinearGradient(...a); };
+      }
+      if (k === 'moveTo') return (x, y) => { lastM = [x, y]; return target.moveTo(x, y); };
+      if (k === 'lineTo') {
+        return (x, y) => {
+          if (lastM && Math.abs(x - lastM[0]) < 0.01 && Math.abs(y - lastM[1]) > 0.5 && Math.abs(y - lastM[1]) < 15) {
+            vertSepSegments++;
+          }
+          lastM = [x, y];
+          return target.lineTo(x, y);
+        };
+      }
+      return target[k];
+    }
+  });
+  renderer.renderCloth(probeCtx, woven, 800, 800, { detail: 3, bgStyle: 'none', shadow: false });
+  check('cloth daylight gradient is OFF by default and adjacent bricks have dark separator lines',
+    linearGradCalls === 0 && vertSepSegments > 200,
+    `gradients=${linearGradCalls}, vertSeparators=${vertSepSegments}`);
+
   setDesign({});
 }
 

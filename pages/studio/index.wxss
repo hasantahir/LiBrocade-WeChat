@@ -321,6 +321,25 @@
   color: #FFFDF9 !important;
 }
 
+.zoom-step-row {
+  display: flex;
+  flex-direction: row;
+  gap: 8rpx;
+  width: 100%;
+}
+
+.float-zoom-btn {
+  flex: 1;
+  min-width: 52rpx;
+  height: 52rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
 /* Draft Controls + Row-by-Row Weaver's Companion Bar */
 .draft-controls-wrap {
   position: fixed;

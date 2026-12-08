@@ -913,20 +913,33 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   // 4. Matte Spun-Cotton Pattern Floats — strictly aligned to horizontal repp rows (zero vertical waver or protruding twist ticks)
   const activeRuns = (isBack && !isEmbroidery) ? backFloats : runs;
   const hh = (isEmbroidery ? 0.86 : 0.84) * Py;
-  const ge = (isEmbroidery ? 0.05 : 0.03) * Px;
+  const ge = (isEmbroidery ? 0.06 : 0.055) * Px;
+  const useCellSeparators = opts.cellSeparators !== false && !isInteractive && P >= 2.2;
+  const vividBoost = opts.vivid === false ? 1.0 : 1.10;
   const yshadow = new Map();
   const yrim = new Map();
   const ybody = new Map();
   const ycrown = new Map();
   const ytwist = new Map();
+  const cellSep = new Map();
   const bind = new Map();
   const flatRects = new Map();
   const spriteFloats = (!isInteractive && detail >= 3 && P >= 5.2 && !isEmbroidery) ? [] : null;
   const slubAmp = fiber.slubAmp !== undefined ? fiber.slubAmp : 0.03;
-  const fiberSheen = isEmbroidery ? Math.max(0.16, fiber.sheen) : fiber.sheen;
-  const fiberShadow = fiber.shadowDepth !== undefined ? fiber.shadowDepth : 0.30;
+  const fiberSheen = Math.min(0.30, (isEmbroidery ? Math.max(0.16, fiber.sheen) : fiber.sheen) + 0.04);
+  const fiberShadow = Math.min(0.46, (fiber.shadowDepth !== undefined ? fiber.shadowDepth : 0.30) + 0.08);
   const fiberRim = isEmbroidery ? Math.min(0.14, fiber.rimDepth) : (fiber.rimDepth !== undefined ? fiber.rimDepth : 0.18);
   const fiberTwistAlpha = fiber.twistAlpha !== undefined ? fiber.twistAlpha : 0.15;
+
+  const boostVivid = (rgb) => {
+    if (vividBoost === 1.0) return rgb;
+    const lum = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+    return [
+      Math.max(0, Math.min(1, lum + (rgb[0] - lum) * vividBoost)),
+      Math.max(0, Math.min(1, lum + (rgb[1] - lum) * vividBoost)),
+      Math.max(0, Math.min(1, lum + (rgb[2] - lum) * vividBoost))
+    ];
+  };
 
   for (let i = 0; i < activeRuns.length; i++) {
     const run = activeRuns[i];
@@ -935,7 +948,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     if (isAnimating && (run.a + (isEmbroidery ? 0 : rowOffset(lattice, run.r))) * Px > revealX + Px) continue;
 
     const slub = (1 - slubAmp) + (slubAmp * 2) * hash(run.a, run.r, seed + 17);
-    const base = scaleRgb(colours[run.ci], rowTone[run.r] * slub);
+    const base = boostVivid(scaleRgb(colours[run.ci], rowTone[run.r] * slub));
     const off = isEmbroidery ? 0 : rowOffset(lattice, run.r);
     const len = run.b - run.a + 1;
     const x0 = (run.a + off) * Px + ge;
@@ -981,6 +994,15 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
         }
       }
 
+      // Crisp dark warp-trough line separating every adjacent stitch brick (e.g. between two yellow cells)
+      if (useCellSeparators && len > 1) {
+        const sepCol = mixScalar(gcol, 0, 0.50);
+        for (let sc = run.a + 1; sc <= run.b; sc++) {
+          const sxc = (sc + off) * Px;
+          addBucket(cellSep, sepCol, [sxc, yc - hh * 0.45, sxc, yc + hh * 0.45]);
+        }
+      }
+
       for (let ti = 0; ti < run.ties.length; ti++) {
         const t = run.ties[ti];
         const shift = pinzi ? ((run.r & 1) * Math.floor(b / 2)) : 0;
@@ -1021,6 +1043,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       flushSegs(ctx, ytwist, 0.56 * hh, 'butt', [0.09 * hh, tStep * hh], 0);
       ctx.restore();
     }
+    if (cellSep.size > 0) flushSegs(ctx, cellSep, Math.max(0.65, Px * 0.14), 'butt');
     flushSegs(ctx, bind, Math.max(0.75, 0.86 * Tx), 'butt');
   }
 
@@ -1035,8 +1058,8 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
   ctx.restore(); // end cloth clip
 
-  // 4c. Subtle natural daylight across woven cotton plane
-  if (opts.lighting !== false && revealRatio > 0.99) {
+  // 4c. Optional daylight gradient across woven cloth (OFF by default per chart-fidelity spec)
+  if (opts.lighting === true && revealRatio > 0.99) {
     const lightGrad = ctx.createLinearGradient(0, clothH, clothW, 0);
     lightGrad.addColorStop(0, 'rgba(255, 250, 240, 0.06)');
     lightGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.00)');

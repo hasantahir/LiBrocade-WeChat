@@ -83,6 +83,10 @@
 
   <!-- Floating Contextual Canvas Controls (Right Edge) -->
   <view class="canvas-float-stack {{activeSheet ? 'stack-hidden' : ''}}">
+    <view class="zoom-step-row">
+      <view class="glass-dark float-zoom-btn" data-dir="in" catchtap="onStepZoom" hover-class="pill-press" aria-label="Zoom In">＋</view>
+      <view class="glass-dark float-zoom-btn" data-dir="out" catchtap="onStepZoom" hover-class="pill-press" aria-label="Zoom Out">－</view>
+    </view>
     <view class="glass-dark float-btn {{isRotated ? 'float-btn-active' : ''}}" catchtap="onToggleRotate" hover-class="pill-press">
       <text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
     </view>
