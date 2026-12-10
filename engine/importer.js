@@ -766,38 +766,41 @@ function trimMotifGrid(grid, pad = 0) {
   if (!grid || !Array.isArray(grid.rows) || !grid.w || !grid.h) return grid;
   const { w, h, rows } = grid;
   const pinzi = !!grid.nativePinzi;
-  let rLo = h, rHi = -1, cLo = w, cHi = -1;
+  let rLo = h, rHi = -1, xLo = w + 1, xHi = -1;
 
   for (let r = 0; r < h; r++) {
     const row = rows[r];
-    const maxC = (pinzi && (r & 1) === 1) ? (w - 1) : w;
+    const isOdd = pinzi && (r & 1) === 1;
+    const maxC = isOdd ? (w - 1) : w;
+    const off = isOdd ? 0.5 : 0;
     for (let c = 0; c < maxC; c++) {
       if (row[c] > 0) {
         if (r < rLo) rLo = r;
         if (r > rHi) rHi = r;
-        if (c < cLo) cLo = c;
-        if (c > cHi) cHi = c;
+        if (c + off < xLo) xLo = c + off;
+        if (c + off + 1 > xHi) xHi = c + off + 1;
       }
     }
   }
-  if (rHi < rLo || cHi < cLo) return grid; // completely blank
+  if (rHi < rLo || xHi <= xLo) return grid; // completely blank
 
   rLo = Math.max(0, rLo - pad);
   rHi = Math.min(h - 1, rHi + pad);
-  cLo = Math.max(0, cLo - pad);
-  cHi = Math.min(w - 1, cHi + pad);
+  let cLo = Math.max(0, Math.floor(xLo) - pad);
+  let cHiExcl = Math.min(w, Math.ceil(xHi) + pad);
   // Keep even starting row so Pinzi odd/even brick offsets remain identical
   if (pinzi && (rLo & 1) === 1 && rLo > 0) rLo -= 1;
 
   const newH = rHi - rLo + 1;
-  let newW = cHi - cLo + 1;
-  if (pinzi && newW < w) newW = Math.min(w - cLo, newW + 1); // room for offset brick overhang
+  const newW = Math.max(1, cHiExcl - cLo);
 
   const outRows = [];
   for (let r = 0; r < newH; r++) {
     const src = rows[rLo + r];
     const dst = new Uint8Array(newW);
-    for (let c = 0; c < newW && cLo + c < w; c++) {
+    const isOdd = pinzi && (r & 1) === 1;
+    const maxCopy = isOdd ? Math.min(newW - 1, w - 1 - cLo) : Math.min(newW, w - cLo);
+    for (let c = 0; c < maxCopy; c++) {
       dst[c] = src[cLo + c];
     }
     outRows.push(dst);

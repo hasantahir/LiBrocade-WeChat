@@ -9,10 +9,18 @@ const KEY_RECENT_MOTIFS = 'librocade_recent_motifs_v1';
 const KEY_DOODLE = 'librocade_doodle_v1';
 const KEY_FLAGS = 'librocade_flags_v1';
 const KEY_MOTIF_UNITS = 'librocade_motif_units_v1';
+const KEY_ARCHIVE_WORKS = 'librocade_archive_works_v1';
 
 const MAX_RECENTS = 6;
 const MAX_RECENT_MOTIFS = 8;
 const MAX_MOTIF_UNITS = 12;
+const MAX_ARCHIVE_WORKS = 24;
+
+const VISIBILITY_OPTIONS = [
+  { id: 'private', nameZh: '私密存档', nameEn: 'Private', descZh: '仅自己可见与编辑', descEn: 'Visible only to you' },
+  { id: 'public_free', nameZh: '公益公开', nameEn: 'Public Free', descZh: '公开展示，遵循 AGPLv3 免费溯源共享', descEn: 'Public showcase, free under AGPLv3 attribution' },
+  { id: 'public_paid', nameZh: '付费公开', nameEn: 'Public Paid', descZh: '公开预览，支持按标价申请商业/织造授权', descEn: 'Public preview with listed commercial license fee' }
+];
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 function safeGet(key) {
@@ -352,6 +360,86 @@ function setFlag(name, value) {
   return safeSet(KEY_FLAGS, flags);
 }
 
+function normalizeVisibility(v) {
+  if (v === 'public_free' || v === 'public_paid') return v;
+  return 'private';
+}
+
+function loadArchiveWorks(filterVisibility = 'all') {
+  const raw = safeGet(KEY_ARCHIVE_WORKS);
+  const list = Array.isArray(raw) ? raw.filter((w) => w && w.id && w.design) : [];
+  if (filterVisibility === 'private' || filterVisibility === 'public_free' || filterVisibility === 'public_paid') {
+    return list.filter((w) => normalizeVisibility(w.visibility) === filterVisibility);
+  }
+  return list;
+}
+
+function saveArchiveWork(input) {
+  if (!input || !input.design || typeof input.design !== 'object') return null;
+  const vis = normalizeVisibility(input.visibility);
+  const rawPrice = Number(input.priceCny);
+  const priceCny = vis === 'public_paid' && isFinite(rawPrice) && rawPrice > 0
+    ? Math.min(99999, Math.round(rawPrice * 100) / 100)
+    : 0;
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const list = loadArchiveWorks('all');
+  const id = input.id || `WK-${y}${m}${d}-${((Date.now() ^ Math.floor(Math.random() * 0xFFFF)) & 0xFFFF).toString(16).toUpperCase().padStart(4, '0')}`;
+  const entry = {
+    id,
+    titleZh: String(input.titleZh || '我的黎锦存档').trim().slice(0, 36),
+    titleEn: String(input.titleEn || 'Archived Brocade').trim().slice(0, 48),
+    visibility: vis,
+    priceCny,
+    licenseNote: String(input.licenseNote || '').trim().slice(0, 120),
+    creator: String(input.creator || '').trim().slice(0, 24),
+    remixCode: String(input.remixCode || '').trim().slice(0, 40),
+    swatchBg: input.swatchBg || '#164A6C',
+    swatchFg: input.swatchFg || '#E8DFB8',
+    design: { ...input.design },
+    savedAt: Date.now(),
+    dateStr: `${y}-${m}-${d}`
+  };
+  const filtered = list.filter((w) => w.id !== id);
+  filtered.unshift(entry);
+  safeSet(KEY_ARCHIVE_WORKS, filtered.slice(0, MAX_ARCHIVE_WORKS));
+  return entry;
+}
+
+function updateArchiveWorkVisibility(id, visibility, priceCny = 0, licenseNote = '') {
+  const list = loadArchiveWorks('all');
+  const vis = normalizeVisibility(visibility);
+  const rawPrice = Number(priceCny);
+  const cleanPrice = vis === 'public_paid' && isFinite(rawPrice) && rawPrice > 0
+    ? Math.min(99999, Math.round(rawPrice * 100) / 100)
+    : 0;
+  let updated = null;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].id === id) {
+      list[i] = {
+        ...list[i],
+        visibility: vis,
+        priceCny: cleanPrice,
+        licenseNote: licenseNote !== undefined ? String(licenseNote || '').trim().slice(0, 120) : list[i].licenseNote
+      };
+      updated = list[i];
+      break;
+    }
+  }
+  if (updated) safeSet(KEY_ARCHIVE_WORKS, list);
+  return updated;
+}
+
+function deleteArchiveWork(id) {
+  const list = loadArchiveWorks('all');
+  const next = list.filter((w) => w.id !== id);
+  if (next.length === list.length) return false;
+  safeSet(KEY_ARCHIVE_WORKS, next);
+  return true;
+}
+
 module.exports = {
   KEY_STUDIO,
   KEY_RECENTS,
@@ -359,6 +447,8 @@ module.exports = {
   KEY_DOODLE,
   KEY_FLAGS,
   KEY_MOTIF_UNITS,
+  KEY_ARCHIVE_WORKS,
+  VISIBILITY_OPTIONS,
   serializeMotif,
   deserializeMotif,
   encodeCustomMotif,
@@ -374,6 +464,10 @@ module.exports = {
   saveMotifUnit,
   loadMotifUnits,
   deleteMotifUnit,
+  loadArchiveWorks,
+  saveArchiveWork,
+  updateArchiveWorkVisibility,
+  deleteArchiveWork,
   getFlag,
   setFlag
 };

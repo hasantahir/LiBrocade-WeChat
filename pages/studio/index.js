@@ -9,7 +9,7 @@ const {
   getFigure, getMotifCulture, BANDS, STORIES, BLESSINGS, SUBTITLE_PRESETS
 } = require('../../engine/motifs');
 const {
-  WARP_STRIPE_PRESETS,
+  WARP_STRIPE_PRESETS, WARP_JACQUARD_PRESETS,
   composeSingleMotif, weavePanel, scanLongFloats, extractPatternRodPlan,
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
@@ -65,6 +65,12 @@ function classifyScreening(screening, technique, zh) {
     return {
       level: 'good',
       label: zh ? '双面绣 · 正反同纹' : 'Double-Face · Identical Back'
+    };
+  }
+  if (technique === 'warp_jacquard') {
+    return {
+      level: 'good',
+      label: zh ? '经线提花 · 上下双层经锁色（田字格）' : 'Warp Pick-Up · Dual-Layer Locked'
     };
   }
   if (technique === 'ikat') {
@@ -154,6 +160,7 @@ Page({
     yarnSlotsPermuted: false,
     dialectVariants: [],
     warpStripePresets: WARP_STRIPE_PRESETS,
+    warpJacquardPresets: WARP_JACQUARD_PRESETS,
     warpStripeItems: [],
     stripePaletteSwatches: [],
     stripePickColor: 2,
@@ -321,6 +328,7 @@ Page({
   },
 
   onShow() {
+    app.syncTabBarLang();
     const nav = app.computeNavMetrics();
     const patch = { ...nav, careMode: !!app.globalData.careMode };
     if (app.globalData.pendingStudioMode) {
@@ -1444,7 +1452,14 @@ Page({
     const tech = e.currentTarget.dataset.tech;
     const d = app.globalData.design;
     d.technique = tech;
-    if (tech === 'embroidery') {
+    let tip = '';
+    if (tech === 'warp_jacquard') {
+      d.lattice = 'square';
+      d.ikat = false;
+      d.warpJacquardPreset = d.warpJacquardPreset || 'festival_dual';
+      if (d.centreMode === 'ikat') d.centreMode = 'figures';
+      tip = this.data.zh ? '经线提花（田字格）：双层经线按列锁色，点「背面」看阴阳双面' : 'Warp Pick-Up (Square): dual-layer warp colours locked by column';
+    } else if (tech === 'embroidery') {
       d.lattice = 'square';
       d.ikat = false;
       if (d.centreMode === 'ikat') d.centreMode = 'figures';
@@ -1458,7 +1473,22 @@ Page({
       d.lattice = 'pinzi';
       d.ikat = false;
       if (d.centreMode === 'ikat') d.centreMode = 'figures';
+      tip = this.data.zh ? '单面织（纬线显花 · 品字格）：花纬可随时自由换色' : 'Weft Brocade (Pinzi): freely swap pattern weft colours';
     }
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist(true);
+    if (tip) wx.showToast({ title: tip, icon: 'none', duration: 2200 });
+  },
+
+  onSelectWarpJacquardPreset(e) {
+    app.haptic();
+    this.pushUndoSnapshot();
+    const pid = e.currentTarget.dataset.preset;
+    const d = app.globalData.design;
+    d.technique = 'warp_jacquard';
+    d.lattice = 'square';
+    d.warpJacquardPreset = pid;
     this.syncState();
     this.redraw(1);
     this.queuePersist(true);
@@ -1982,6 +2012,9 @@ Page({
     let switchedMsg = '';
     if (key === 'lattice') {
       d.lattice = d.lattice === 'pinzi' ? 'square' : 'pinzi';
+      if (d.lattice === 'pinzi' && d.technique === 'warp_jacquard') {
+        d.technique = 'brocade';
+      }
     } else {
       d[key] = !d[key];
       if (key === 'paneSeeds' && (String(d.format || '').startsWith('heritage_') || d.centreMode !== 'figures')) {

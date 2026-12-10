@@ -7,6 +7,58 @@ const KEY_PROFILE = 'librocade_user_profile_v1';
 const KEY_LICENSES = 'librocade_license_reqs_v1';
 const MAX_LICENSES = 20;
 
+const CERT_OPTIONS = [
+  { id: 'none', nameZh: '暂不上传', nameEn: 'None' },
+  { id: 'inheritor', nameZh: '非遗传承人证', nameEn: 'Inheritor Cert' },
+  { id: 'skill', nameZh: '职业技能证', nameEn: 'Craft Skill Cert' },
+  { id: 'teacher', nameZh: '教师资格证', nameEn: 'Teacher Cert' }
+];
+
+const FREE_CERT_TYPES = { inheritor: true, skill: true, teacher: true };
+
+function normalizePhone(raw) {
+  return String(raw || '').replace(/[^\d+\-\s]/g, '').trim().slice(0, 20);
+}
+
+function isValidPhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+}
+
+function maskPhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length < 7) return String(raw || '');
+  return `${digits.slice(0, 3)}****${digits.slice(-4)}`;
+}
+
+function evaluateLicenseTier(profile) {
+  const p = profile || {};
+  const hasFreeCert = !!FREE_CERT_TYPES[p.certType];
+  const isCommercialRole = p.role === 'designer' || p.role === 'enterprise';
+  if (hasFreeCert || !isCommercialRole) {
+    return {
+      tier: 'free_open_source',
+      hasFreeCert,
+      badgeZh: hasFreeCert ? '免费开源组 · 资质已核验' : '免费开源组 (AGPLv3)',
+      badgeEn: hasFreeCert ? 'Free Open-Source · Certified' : 'Free Open-Source (AGPLv3)',
+      descZh: hasFreeCert
+        ? '已登记非遗传承人 / 技能 / 教师资质，自动划入免费开源组（AGPLv3），永久免费使用。'
+        : '个人学习与独立手工艺人手工织造永久免费（AGPLv3）。',
+      descEn: hasFreeCert
+        ? 'Certified inheritor / craft / teacher credential detected — auto-assigned to Free Open-Source tier (AGPLv3).'
+        : 'Free under AGPLv3 for personal study and independent hand-weaving.'
+    };
+  }
+  return {
+    tier: 'commercial_recommended',
+    hasFreeCert: false,
+    badgeZh: '商业/工业授权组',
+    badgeEn: 'Commercial Tier',
+    descZh: '设计师与企业用户若用于品牌商用或工业提花量产，请提交商业授权申请（上传传承人/技能/教师证可自动划入免费开源组）。',
+    descEn: 'Commercial studios & enterprises require a commercial license for mass production (or upload an eligible heritage/teacher cert for free tier).'
+  };
+}
+
 const _mem = {};
 
 function safeGet(key) {
@@ -34,10 +86,15 @@ function safeSet(key, val) {
 function loadProfile() {
   const raw = safeGet(KEY_PROFILE);
   if (!raw || typeof raw !== 'object' || !raw.nickname) return null;
+  const certType = CERT_OPTIONS.some((c) => c.id === raw.certType) ? raw.certType : 'none';
   return {
     nickname: String(raw.nickname).slice(0, 24),
+    phone: normalizePhone(raw.phone),
     role: raw.role || 'artisan', // 'artisan' | 'designer' | 'enthusiast' | 'enterprise'
     region: String(raw.region || '').slice(0, 24),
+    certType,
+    certImage: String(raw.certImage || '').slice(0, 260),
+    isPublic: raw.isPublic !== undefined ? !!raw.isPublic : true,
     agreedPrivacy: !!raw.agreedPrivacy,
     registeredAt: raw.registeredAt || 0,
     uid: raw.uid || 'LB-LOCAL'
@@ -49,10 +106,15 @@ function saveProfile(input) {
   const nickname = String(input.nickname).trim().slice(0, 24);
   if (!nickname) return null;
   const now = Date.now();
+  const certType = CERT_OPTIONS.some((c) => c.id === input.certType) ? input.certType : 'none';
   const profile = {
     nickname,
+    phone: normalizePhone(input.phone),
     role: input.role || 'artisan',
     region: String(input.region || '').trim().slice(0, 24),
+    certType,
+    certImage: certType === 'none' ? '' : String(input.certImage || '').trim().slice(0, 260),
+    isPublic: input.isPublic !== undefined ? !!input.isPublic : true,
     agreedPrivacy: true,
     registeredAt: input.registeredAt || now,
     uid: input.uid || `LB-${(now % 1000000).toString(36).toUpperCase().padStart(4, '0')}`
@@ -117,6 +179,11 @@ function formatLicenseSummary(rec, zh = true) {
 module.exports = {
   KEY_PROFILE,
   KEY_LICENSES,
+  CERT_OPTIONS,
+  normalizePhone,
+  isValidPhone,
+  maskPhone,
+  evaluateLicenseTier,
   loadProfile,
   saveProfile,
   logoutProfile,

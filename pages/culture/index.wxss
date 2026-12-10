@@ -195,3 +195,129 @@
   color: #5A6474;
   line-height: 1.55;
 }
+.footer-note {
+  margin-top: 28rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 253, 249, 0.56);
+  text-align: center;
+}
+.footer-line {
+  font-size: 20rpx;
+  color: #5A6474;
+  line-height: 1.6;
+}
+.footer-icp {
+  margin-top: 6rpx;
+  font-size: 19rpx;
+  color: #8C95A3;
+  line-height: 1.5;
+}
+.ugc-btn {
+  background: #B7473A;
+  color: #FFFDF9;
+}
+.ugc-feed {
+  margin-top: 14rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.ugc-feed-item {
+  padding: 12rpx 14rpx;
+  border-radius: 14rpx;
+  background: rgba(22, 28, 38, 0.045);
+}
+.ugc-feed-title {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #161C26;
+  flex: 1;
+}
+.ugc-feed-tag {
+  font-size: 18rpx;
+  font-weight: 700;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  background: rgba(217, 154, 28, 0.16);
+  color: #9A6700;
+}
+.ugc-feed-desc {
+  font-size: 21rpx;
+  color: #4B5563;
+  margin-top: 4rpx;
+  line-height: 1.45;
+}
+.ugc-feed-meta {
+  font-size: 19rpx;
+  color: #8C95A3;
+  margin-top: 4rpx;
+}
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(22, 28, 38, 0.45);
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28rpx;
+}
+.modal-box {
+  width: 100%;
+  border-radius: 28rpx;
+  padding: 26rpx 24rpx;
+  background: rgba(255, 253, 249, 0.96);
+}
+.modal-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #161C26;
+}
+.modal-x {
+  font-size: 30rpx;
+  color: #6B7280;
+  padding: 4rpx 10rpx;
+}
+.ugc-notice {
+  font-size: 20rpx;
+  color: #164A6C;
+  background: rgba(22, 74, 108, 0.08);
+  padding: 10rpx 14rpx;
+  border-radius: 12rpx;
+  line-height: 1.5;
+  margin-bottom: 10rpx;
+}
+.field-label {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #374151;
+  margin: 10rpx 0 6rpx;
+}
+.field-input {
+  background: #F4F1EB;
+  border-radius: 14rpx;
+  padding: 12rpx 16rpx;
+  font-size: 23rpx;
+  color: #161C26;
+}
+.field-textarea {
+  width: 100%;
+  height: 132rpx;
+  box-sizing: border-box;
+  background: #F4F1EB;
+  border-radius: 14rpx;
+  padding: 12rpx 16rpx;
+  font-size: 23rpx;
+  color: #161C26;
+}
+.ugc-img-btn {
+  margin-top: 12rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 14rpx;
+  border: 2rpx dashed rgba(22, 74, 108, 0.30);
+  color: #164A6C;
+  font-size: 21rpx;
+  font-weight: 600;
+  text-align: center;
+}

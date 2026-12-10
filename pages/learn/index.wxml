@@ -15,10 +15,10 @@
     <view class="video-sub">{{zh ? '支持接入高清非遗教学视频与分章节图文讲义，点击下方章节切换' : 'Ready for HD instructional video & step-by-step illustrated chapters'}}</view>
   </view>
 
-  <!-- 4 Craft Chapters -->
+  <!-- 5 Craft Chapters -->
   <view class="section-head">
-    <text class="section-title">{{zh ? '四大核心工艺章节' : 'Four Core Craft Chapters'}}</text>
-    <text class="section-sub">{{zh ? '图文/视频框架' : 'Video & Guide'}}</text>
+    <text class="section-title">{{zh ? '五大核心工艺章节' : 'Five Core Craft Chapters'}}</text>
+    <text class="ugc-pill" catchtap="onOpenUgcModal">+ {{zh ? '会员投稿教学' : 'Submit Tutorial'}}</text>
   </view>
   <view class="chapter-list">
     <view
@@ -33,33 +33,73 @@
       <view class="chapter-body">
         <view class="row-between">
           <text class="chapter-title">{{zh ? item.titleZh : item.titleEn}}</text>
-          <text class="chapter-dur">{{item.duration}}</text>
+          <text class="chapter-dur">{{zh ? item.duration : (item.durationEn || 'Soon')}}</text>
         </view>
-        <text class="chapter-desc">{{item.descZh}}</text>
+        <text class="chapter-desc">{{zh ? item.descZh : item.descEn}}</text>
       </view>
     </view>
   </view>
 
-  <!-- Pinzi vs Square Lattice Guide -->
+  <!-- Pinzi (Weft Brocade) vs Square (Warp Pick-Up) Craft & Grid Guide -->
   <view class="section-head">
-    <text class="section-title">{{zh ? '两种核心格法对照' : 'Two Core Loom Grids'}}</text>
+    <text class="section-title">{{zh ? '两种核心技法与图纸对照' : 'Two Core Techniques & Charts'}}</text>
   </view>
   <view class="grid-compare-row">
     <view class="glass grid-box" catchtap="onTryPinziLattice" hover-class="btn-press">
-      <view class="grid-box-tag" style="background: rgba(183,71,58,0.12); color: #B7473A;">{{zh ? '品字斜格' : 'Pinzi Lattice'}}</view>
-      <view class="grid-box-title">{{zh ? '斜向对称 · 1-2-1 错位' : 'Diagonal Symmetry'}}</view>
-      <view class="grid-box-desc">{{zh ? '奇偶纬行错开半格，天然构成菱形与斜向对称，适合传统黎锦踞腰织造。' : 'Half-brick alternate-row stagger for authentic diagonal Li brocade diamonds.'}}</view>
-      <view class="grid-box-cta">{{zh ? '去画布体验 ›' : 'Try Pinzi ›'}}</view>
+      <view class="grid-box-tag" style="background: rgba(183,71,58,0.12); color: #B7473A;">{{zh ? '单面织 · 品字格图纸' : 'Weft Brocade · Pinzi'}}</view>
+      <view class="grid-box-title">{{zh ? '纬线显花 · 随心换色' : 'Weft-Faced · Free Colours'}}</view>
+      <view class="grid-box-desc">{{zh ? '素色地经配彩色花纬通经断纬，奇偶纬行错半格成品字斜格，织造过程中可随时自由更换花纬颜色。' : 'Discontinuous pattern weft yarns on Pinzi half-brick grid — swap yarn colours freely on any pick.'}}</view>
+      <view class="grid-box-cta">{{zh ? '体验单面织 ›' : 'Try Weft Brocade ›'}}</view>
     </view>
     <view class="glass grid-box" catchtap="onTrySquareLattice" hover-class="btn-press">
-      <view class="grid-box-tag" style="background: rgba(22,74,108,0.12); color: #164A6C;">{{zh ? '田字方格' : 'Square Grid'}}</view>
-      <view class="grid-box-title">{{zh ? '水平垂直 · 像素排布' : 'Orthogonal Pixel Grid'}}</view>
-      <view class="grid-box-desc">{{zh ? '行列垂直对齐，支持单格、三格或自定义格数，适合标准图纸与双面绣。' : 'Orthogonal grid ideal for standard graph paper charts & double-face embroidery.'}}</view>
-      <view class="grid-box-cta">{{zh ? '去画布体验 ›' : 'Try Square ›'}}</view>
+      <view class="grid-box-tag" style="background: rgba(22,74,108,0.12); color: #164A6C;">{{zh ? '经线提花 · 田字格图纸' : 'Warp Pick-Up · Square'}}</view>
+      <view class="grid-box-title">{{zh ? '上下双层经 · 绕线锁色' : 'Dual-Warp · Locked Columns'}}</view>
+      <view class="grid-box-desc">{{zh ? '整经时预先分条绕好上层经线与下层经线，绕好后无法中途改色；挑提上层经线显花，正反呈阴阳双面。' : 'Pre-wound upper & lower warp colour bands locked on the loom; square grid pick-up creates yin-yang faces.'}}</view>
+      <view class="grid-box-cta">{{zh ? '体验经线提花 ›' : 'Try Warp Pick-Up ›'}}</view>
     </view>
   </view>
 
   <view class="btn-primary" style="margin-top: 24rpx;" catchtap="onOpenDoodle" hover-class="btn-press">
     ✏️ {{zh ? '打开 180 格图纸绘制工具练习' : 'Practice on 180-Cell Chart Designer'}}
+  </view>
+
+  <!-- Member Submitted Learning Materials Preview -->
+  <view wx:if="{{ugcItems.length > 0}}" style="margin-top: 22rpx;">
+    <view class="section-head" style="margin-top: 10rpx;">
+      <text class="section-title">{{zh ? '我投稿的教学内容' : 'My Submitted Tutorials'}}</text>
+    </view>
+    <view class="glass ugc-card">
+      <view class="ugc-feed-item" wx:for="{{ugcItems}}" wx:key="id">
+        <view class="row-between">
+          <text class="ugc-feed-title">🎓 {{item.title}}</text>
+          <text class="ugc-feed-tag">{{item.status === 'approved' ? (zh ? '已展示' : 'Live') : (zh ? '待平台审核' : 'Pending Review')}}</text>
+        </view>
+        <view class="ugc-feed-desc">{{item.summary}}</view>
+        <view class="ugc-feed-meta">{{item.author}} · {{item.category}} · {{item.createdAt}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Member Learning UGC Submission Modal -->
+  <view wx:if="{{showUgcModal}}" class="modal-mask" catchtap="onCloseUgcModal">
+    <view class="glass modal-box" catchtap="onNoop">
+      <view class="row-between" style="margin-bottom: 14rpx;">
+        <text class="modal-title">🎓 {{zh ? '织锦学习 · 会员教学投稿' : 'Submit Weaving Tutorial'}}</text>
+        <text class="modal-x" catchtap="onCloseUgcModal">✕</text>
+      </view>
+      <view class="ugc-notice">{{zh ? '欢迎传承人与织娘上传整经、挑花或染色教学笔记，平台审核通过后向全体学员开放。' : 'Share warping, pick-up, or dyeing tutorials. Published to all learners after platform review.'}}</view>
+      <view class="field-label">{{zh ? '教学标题 *' : 'Tutorial Title *'}}</view>
+      <input class="field-input" value="{{ugcTitle}}" maxlength="48" placeholder="{{zh ? '例如：双层经线整经不绕乱实用口诀' : 'e.g. Dual-warp setup without tangling'}}" bindinput="onUgcTitleInput" />
+      <view class="field-label">{{zh ? '工艺分类' : 'Craft Category'}}</view>
+      <input class="field-input" value="{{ugcCategory}}" maxlength="24" placeholder="{{zh ? '例如：纺线 / 染色 / 单面织 / 经线提花' : 'e.g. Spinning / Dyeing / Warp Pick-Up'}}" bindinput="onUgcCategoryInput" />
+      <view class="field-label">{{zh ? '教学步骤与要点 *' : 'Steps & Key Tips *'}}</view>
+      <textarea class="field-textarea" value="{{ugcSummary}}" maxlength="320" placeholder="{{zh ? '请分点写出关键动作、注意事项或常见误区...' : 'Describe key steps, loom tips or common pitfalls...'}}" bindinput="onUgcSummaryInput" />
+      <view class="field-label">{{zh ? '教学视频链接或备注（选填）' : 'Video Link / Note (Optional)'}}</view>
+      <input class="field-input" value="{{ugcVideoNote}}" maxlength="120" placeholder="{{zh ? '可填写视频号标题或时长说明' : 'Video reference or note'}}" bindinput="onUgcVideoNoteInput" />
+      <view class="ugc-img-btn" catchtap="onPickUgcImage" hover-class="btn-press">
+        {{ugcImagePath ? (zh ? '✓ 已附入教学示意图（点此更换）' : '✓ Image attached (tap to replace)') : (zh ? '📷 附入教学步骤图（选填）' : '📷 Attach Step Photo (Optional)')}}
+      </view>
+      <view class="btn-primary" style="margin-top: 18rpx;" catchtap="onSubmitUgc" hover-class="btn-press">{{zh ? '提交平台审核' : 'Submit for Review'}}</view>
+    </view>
   </view>
 </view>

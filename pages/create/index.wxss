@@ -668,6 +668,116 @@
   box-shadow: 0 4rpx 10rpx rgba(183, 71, 58, 0.28);
 }
 
+.warp-lock-box {
+  background: rgba(22, 74, 108, 0.07);
+  border: 1.5rpx solid rgba(22, 74, 108, 0.16);
+  border-radius: 16rpx;
+  padding: 12rpx 14rpx;
+  margin-bottom: 12rpx;
+}
+
+.warp-lock-title {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #164A6C;
+}
+
+.warp-pickup-active {
+  background: #164A6C;
+  color: #FFFDF9;
+  border-color: #0F354F;
+  box-shadow: 0 4rpx 10rpx rgba(22, 74, 108, 0.26);
+}
+
+/* Traditional Symbol Recognizer Card */
+.sym-card {
+  border: 1.5rpx solid rgba(28, 107, 63, 0.22);
+}
+
+.sym-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.sym-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 12rpx 14rpx;
+  border-radius: 16rpx;
+  background: rgba(22, 28, 38, 0.04);
+}
+
+.sym-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.sym-name {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #161C26;
+}
+
+.sym-score {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #1C6B3F;
+  background: rgba(28, 107, 63, 0.12);
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+}
+
+.sym-cat {
+  font-size: 19rpx;
+  color: #5A6474;
+}
+
+.sym-meaning {
+  font-size: 20rpx;
+  color: #4B5563;
+  line-height: 1.45;
+  margin-top: 4rpx;
+}
+
+.sym-apply-btn {
+  padding: 10rpx 20rpx;
+  border-radius: 999rpx;
+  background: #164A6C;
+  color: #FFFDF9;
+  font-size: 21rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.sym-trigger-pill {
+  background: rgba(28, 107, 63, 0.12);
+  color: #1C6B3F;
+  font-weight: 700;
+}
+
+.sym-inline-box {
+  margin-top: 10rpx;
+  padding: 12rpx 14rpx;
+  border-radius: 14rpx;
+  background: rgba(28, 107, 63, 0.07);
+}
+
+.sym-inline-title {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #1C6B3F;
+}
+
+.sym-match-chip {
+  background: #FFFFFF;
+  color: #164A6C;
+  font-weight: 700;
+  border: 1.5rpx solid rgba(22, 74, 108, 0.22);
+}
+
 .eraser-size-pill {
   background: #FDECE9;
   color: #9C2F24;

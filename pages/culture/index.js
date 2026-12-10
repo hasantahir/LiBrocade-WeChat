@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 const app = getApp();
+const auth = require('../../engine/auth');
+const ugc = require('../../engine/ugc');
 
 const DIALECT_CARDS = [
   { id: 'ha', palette: 'hainan_indigo', nameZh: '哈方言 · 靛蓝叙事', nameEn: 'Ha · Indigo Narrative', swatch: '#164A6C', accent: '#E8DFB8', descZh: '构图严谨、层次分明，擅织人纹、蛙纹与坡鹿多层叙事锦。', descEn: 'Structured multi-register indigo brocades with deer, frog & ancestor figures.' },
@@ -11,10 +13,30 @@ const DIALECT_CARDS = [
 ];
 
 const TIMELINE = [
-  { era: '汉 · 晋', titleZh: '「吉贝布」见于史籍', descZh: '海南黎族先民已掌握木棉纺纱与植物染色技艺，织就轻柔细密的广幅布。' },
-  { era: '宋 · 元', titleZh: '黄道婆习艺传中原', descZh: '元代黄道婆在崖州向黎族织娘学习错纱、配色、综线、挈花，推动全国棉纺革新。' },
-  { era: '2009', titleZh: '入选联合国急需保护非遗', descZh: '「黎族传统纺染织绣技艺」列入联合国教科文组织急需保护的非物质文化遗产名录。' },
-  { era: '2024', titleZh: '转入人类非遗代表作名录', descZh: '成功转入联合国教科文组织人类非物质文化遗产代表作名录，开启数字化传承新阶段。' }
+  {
+    era: '汉 · 晋', eraEn: 'Han–Jin',
+    titleZh: '「吉贝布」见于史籍', titleEn: 'Early "Jibei" Kapok Cloth Records',
+    descZh: '海南黎族先民已掌握木棉纺纱与植物染色技艺，织就轻柔细密的广幅布。',
+    descEn: 'Hainan Li ancestors mastered kapok spinning and botanical dyeing to weave fine wide cloths.'
+  },
+  {
+    era: '宋 · 元', eraEn: 'Song–Yuan',
+    titleZh: '黄道婆习艺传中原', titleEn: 'Huang Daopo Shares Li Weaving Skills',
+    descZh: '元代黄道婆在崖州向黎族织娘学习错纱、配色、综线、挈花，推动全国棉纺革新。',
+    descEn: 'Huang Daopo learned yarn pairing, colourways, heddling and pattern pick-up in Yazhou, revolutionizing Chinese cotton weaving.'
+  },
+  {
+    era: '2009', eraEn: '2009',
+    titleZh: '入选联合国急需保护非遗', titleEn: 'UNESCO Urgent Safeguarding List',
+    descZh: '「黎族传统纺染织绣技艺」列入联合国教科文组织急需保护的非物质文化遗产名录。',
+    descEn: 'Traditional Li textile techniques were inscribed on the UNESCO List of Intangible Cultural Heritage in Need of Urgent Safeguarding.'
+  },
+  {
+    era: '2024', eraEn: '2024',
+    titleZh: '转入人类非遗代表作名录', titleEn: 'UNESCO Representative List of Humanity',
+    descZh: '成功转入联合国教科文组织人类非物质文化遗产代表作名录，开启数字化传承新阶段。',
+    descEn: 'Transferred to the UNESCO Representative List of the Intangible Cultural Heritage of Humanity, launching a new digital preservation era.'
+  }
 ];
 
 Page({
@@ -23,15 +45,24 @@ Page({
     navTop: 48,
     navHeight: 32,
     dialects: DIALECT_CARDS,
-    timeline: TIMELINE
+    timeline: TIMELINE,
+    ugcItems: [],
+    showUgcModal: false,
+    ugcTitle: '',
+    ugcCategory: '非遗故事',
+    ugcSummary: '',
+    ugcImagePath: '',
+    ugcVideoNote: ''
   },
 
   onShow() {
+    app.syncTabBarLang();
     const nav = app.computeNavMetrics();
     this.setData({
       zh: app.globalData.lang === 'zh',
       navTop: nav.navTop,
-      navHeight: nav.navHeight
+      navHeight: nav.navHeight,
+      ugcItems: ugc.loadUgcSubmissions('culture')
     });
   },
 
@@ -54,5 +85,74 @@ Page({
   onOpenStudio() {
     app.haptic();
     wx.switchTab({ url: '/pages/studio/index' });
-  }
+  },
+
+  onOpenUgcModal() {
+    app.haptic();
+    this.setData({
+      showUgcModal: true,
+      ugcTitle: '',
+      ugcCategory: this.data.zh ? '非遗故事' : 'Heritage Story',
+      ugcSummary: '',
+      ugcImagePath: '',
+      ugcVideoNote: ''
+    });
+  },
+
+  onCloseUgcModal() {
+    this.setData({ showUgcModal: false });
+  },
+
+  onUgcTitleInput(e) { this.setData({ ugcTitle: String((e && e.detail && e.detail.value) || '').slice(0, 48) }); },
+  onUgcCategoryInput(e) { this.setData({ ugcCategory: String((e && e.detail && e.detail.value) || '').slice(0, 24) }); },
+  onUgcSummaryInput(e) { this.setData({ ugcSummary: String((e && e.detail && e.detail.value) || '').slice(0, 320) }); },
+  onUgcVideoNoteInput(e) { this.setData({ ugcVideoNote: String((e && e.detail && e.detail.value) || '').slice(0, 120) }); },
+
+  onPickUgcImage() {
+    app.haptic();
+    const handle = (p) => { if (p) this.setData({ ugcImagePath: p }); };
+    if (wx.chooseMedia) {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['album', 'camera'],
+        sizeType: ['compressed'],
+        success: (res) => handle(res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath)
+      });
+    } else if (wx.chooseImage) {
+      wx.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        success: (res) => handle(res.tempFilePaths && res.tempFilePaths[0])
+      });
+    }
+  },
+
+  onSubmitUgc() {
+    app.haptic('medium');
+    const zh = this.data.zh;
+    const title = String(this.data.ugcTitle || '').trim();
+    const summary = String(this.data.ugcSummary || '').trim();
+    if (!title || !summary) {
+      wx.showToast({ title: zh ? '请填写投稿标题与内容简介' : 'Please enter title and summary', icon: 'none' });
+      return;
+    }
+    const p = auth.loadProfile();
+    ugc.submitUgcItem({
+      channel: 'culture',
+      title,
+      category: this.data.ugcCategory || (zh ? '非遗故事' : 'Heritage Story'),
+      summary,
+      imagePath: this.data.ugcImagePath,
+      videoNote: this.data.ugcVideoNote,
+      author: p ? p.nickname : (zh ? '黎锦会员' : 'Member')
+    });
+    this.setData({
+      showUgcModal: false,
+      ugcItems: ugc.loadUgcSubmissions('culture')
+    });
+    wx.showToast({ title: zh ? '已提交平台审核，可在「我的」查看进度' : 'Submitted for platform review', icon: 'none', duration: 2000 });
+  },
+
+  onNoop() {}
 });

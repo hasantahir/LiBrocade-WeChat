@@ -110,7 +110,12 @@ function generatePdf(woven, opts = {}) {
 
   // Bucket cells by colour index to keep PDF compact and clean for Illustrator / CorelDRAW
   const byColor = {};
+  const patternFrames = [];
   const counts = {};
+  const gapX = Math.max(0.22, cellW * 0.085);
+  const gapY = Math.max(0.22, cellH * 0.085);
+  const brickW = Math.max(0.4, cellW - gapX * 2);
+  const brickH = Math.max(0.4, cellH - gapY * 2);
   for (let r = 0; r < nr; r++) {
     const off = pinzi ? 0.5 * (r & 1) : 0;
     const y = oy + r * cellH;
@@ -120,16 +125,25 @@ function generatePdf(woven, opts = {}) {
       if (ci === 1) continue;
       if (!byColor[ci]) byColor[ci] = [];
       const x = ox + (c + off) * cellW;
-      byColor[ci].push(`${f(x)} ${f(y)} ${f(cellW)} ${f(cellH)} re`);
+      if (!isGround[ci]) {
+        // Dark brick trough behind every pattern stitch guarantees crisp H/V black separation
+        patternFrames.push(`${f(x)} ${f(y)} ${f(cellW)} ${f(cellH)} re`);
+        byColor[ci].push(`${f(x + gapX)} ${f(y + gapY)} ${f(brickW)} ${f(brickH)} re`);
+      } else {
+        byColor[ci].push(`${f(x)} ${f(y)} ${f(cellW)} ${f(cellH)} re`);
+      }
     }
   }
 
   const colorKeys = Object.keys(byColor).map(Number).sort((a, b) => a - b);
-  for (let k = 0; k < colorKeys.length; k++) {
-    const ci = colorKeys[k];
-    const col = colours[ci] || [0.8, 0.7, 0.4];
+  const groundKeys = colorKeys.filter((ci) => !!isGround[ci]);
+  const patternKeys = colorKeys.filter((ci) => !isGround[ci]);
+
+  // 1) Ground yarn channels (e.g. dark pane ground / warp stripes)
+  for (let k = 0; k < groundKeys.length; k++) {
+    const ci = groundKeys[k];
+    const col = colours[ci] || [0.12, 0.25, 0.4];
     cmds.push(`${col[0].toFixed(3)} ${col[1].toFixed(3)} ${col[2].toFixed(3)} rg`);
-    // Flush in chunks so no single PDF path is overly long
     const rects = byColor[ci];
     const CHUNK = 120;
     for (let i = 0; i < rects.length; i += CHUNK) {
@@ -137,19 +151,65 @@ function generatePdf(woven, opts = {}) {
     }
   }
 
-  // Crisp hairline grid (light separator lines + outer frame)
+  // 2) Full-cloth cell grid (horizontal weft lines + vertical brick/warp cell dividers)
   if (showGrid) {
-    const lw = Math.max(0.15, Math.min(0.45, cellH * 0.08));
-    cmds.push(`0.08 0.08 0.08 RG ${lw.toFixed(2)} w`);
-    // Horizontal weft lines
+    const lw = Math.max(0.32, Math.min(0.75, cellH * 0.13));
+    cmds.push(`0.03 0.05 0.08 RG ${lw.toFixed(2)} w`);
     const hLines = [];
     for (let r = 0; r <= nr; r++) {
       const y = oy + r * cellH;
       hLines.push(`${f(ox)} ${f(y)} m ${f(ox + drawW)} ${f(y)} l`);
     }
     cmds.push(hLines.join(' ') + ' S');
-    // Outer frame
-    cmds.push(`0.15 0.15 0.18 RG 0.75 w ${f(ox)} ${f(oy)} ${f(drawW)} ${f(drawH)} re S`);
+    const vLines = [];
+    if (pinzi) {
+      for (let r = 0; r < nr; r++) {
+        const y0 = oy + r * cellH;
+        const y1 = y0 + cellH;
+        const startC = (r & 1) === 1 ? 0.5 : 1;
+        for (let cx = startC; cx < nc + 0.49; cx += 1) {
+          const x = ox + cx * cellW;
+          if (x > ox + 0.01 && x < ox + drawW - 0.01) {
+            vLines.push(`${f(x)} ${f(y0)} m ${f(x)} ${f(y1)} l`);
+          }
+        }
+      }
+    } else {
+      for (let c = 1; c < nc; c++) {
+        const x = ox + c * cellW;
+        vLines.push(`${f(x)} ${f(oy)} m ${f(x)} ${f(oy + drawH)} l`);
+      }
+    }
+    const VCHUNK = 180;
+    for (let i = 0; i < vLines.length; i += VCHUNK) {
+      cmds.push(vLines.slice(i, i + VCHUNK).join(' ') + ' S');
+    }
+  }
+
+  // 3) Crisp dark mortar frame under pattern bricks
+  if (patternFrames.length > 0) {
+    cmds.push('0.03 0.05 0.08 rg');
+    const FCHUNK = 120;
+    for (let i = 0; i < patternFrames.length; i += FCHUNK) {
+      cmds.push(patternFrames.slice(i, i + FCHUNK).join(' ') + ' f');
+    }
+  }
+
+  // 4) Inset pattern yarn bricks on top of dark separators
+  for (let k = 0; k < patternKeys.length; k++) {
+    const ci = patternKeys[k];
+    const col = colours[ci] || [0.8, 0.7, 0.4];
+    cmds.push(`${col[0].toFixed(3)} ${col[1].toFixed(3)} ${col[2].toFixed(3)} rg`);
+    const rects = byColor[ci];
+    const CHUNK = 120;
+    for (let i = 0; i < rects.length; i += CHUNK) {
+      cmds.push(rects.slice(i, i + CHUNK).join(' ') + ' f');
+    }
+  }
+
+  // 5) Outer frame
+  if (showGrid) {
+    cmds.push(`0.06 0.08 0.12 RG 0.95 w ${f(ox)} ${f(oy)} ${f(drawW)} ${f(drawH)} re S`);
   }
 
   // Colour Legend Swatches in footer
@@ -209,7 +269,7 @@ function generatePdf(woven, opts = {}) {
  */
 function generateVectorChartSvg(woven, title = 'Li Brocade Vector Chart', opts = {}) {
   const { panel, warpAspect } = woven;
-  const { nc, nr, colours, lattice } = panel;
+  const { nc, nr, colours, isGround, lattice } = panel;
   const pinzi = lattice === 'pinzi';
   const aspect = warpAspect || 0.9;
   const Py = 12;
@@ -221,7 +281,16 @@ function generateVectorChartSvg(woven, title = 'Li Brocade Vector Chart', opts =
   const svgH = Math.ceil(gridH + pad * 2);
   const showGrid = opts.showGrid !== false;
 
+  // Inset pattern bricks by ~8.5% on each side over a crisp dark brick bed so every
+  // stitch cell (including adjacent bright yellow/white bricks) stays razor-sharp in
+  // both horizontal and vertical directions at any zoom level.
+  const gx = showGrid ? +(Px * 0.085).toFixed(2) : 0;
+  const gy = showGrid ? +(Py * 0.085).toFixed(2) : 0;
+  const bw = +(Px - gx * 2).toFixed(2);
+  const bh = +(Py - gy * 2).toFixed(2);
+
   const byColor = {};
+  const patternFrames = [];
   for (let r = 0; r < nr; r++) {
     const off = pinzi ? 0.5 * (r & 1) : 0;
     const y = (nr - 1 - r) * Py;
@@ -230,22 +299,81 @@ function generateVectorChartSvg(woven, title = 'Li Brocade Vector Chart', opts =
       if (ci === 1) continue;
       if (!byColor[ci]) byColor[ci] = [];
       const x = (c + off) * Px;
-      byColor[ci].push(`M${x.toFixed(1)},${y.toFixed(1)}h${Px.toFixed(1)}v${Py}h${(-Px).toFixed(1)}Z`);
+      if (showGrid && !isGround[ci]) {
+        patternFrames.push(`M${x.toFixed(1)},${y.toFixed(1)}h${Px.toFixed(1)}v${Py}h${(-Px).toFixed(1)}Z`);
+        byColor[ci].push(`M${(x + gx).toFixed(2)},${(y + gy).toFixed(2)}h${bw}v${bh}h${(-bw).toFixed(2)}Z`);
+      } else {
+        byColor[ci].push(`M${x.toFixed(1)},${y.toFixed(1)}h${Px.toFixed(1)}v${Py}h${(-Px).toFixed(1)}Z`);
+      }
     }
   }
+
+  const xmlEsc = (s) => String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
   const out = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     `<svg xmlns="http://www.w3.org/2000/svg" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" shape-rendering="crispEdges">`,
-    `  <title>${String(title).replace(/[<>&"]/g, '')}</title>`,
-    `  <desc>${ATTRIBUTION_ASCII} (CAD flat-colour vector chart, no gradients)</desc>`,
+    `  <title>${xmlEsc(title)}</title>`,
+    `  <desc>${xmlEsc(ATTRIBUTION_ASCII)} (CAD flat-colour vector chart, no gradients)</desc>`,
     `  <g transform="translate(${pad},${pad})">`,
     `    <rect id="ground-base" x="0" y="0" width="${gridW.toFixed(1)}" height="${gridH.toFixed(1)}" fill="${rgbToHex(colours[1])}"/>`
   ];
 
   const keys = Object.keys(byColor).map(Number).sort((a, b) => a - b);
-  for (let i = 0; i < keys.length; i++) {
-    const ci = keys[i];
+  const groundKeys = keys.filter((ci) => !!isGround[ci]);
+  const patternKeys = keys.filter((ci) => !isGround[ci]);
+
+  // 1) Ground yarn channels first so grid lines stay visible across the entire cloth
+  for (let i = 0; i < groundKeys.length; i++) {
+    const ci = groundKeys[i];
+    const hex = rgbToHex(colours[ci]);
+    out.push(`    <g id="yarn-${ci}" data-color="${hex}" fill="${hex}">`);
+    out.push(`      <path d="${byColor[ci].join('')}"/>`);
+    out.push('    </g>');
+  }
+
+  // 2) Full-cloth horizontal + vertical cell grid lines
+  if (showGrid) {
+    const hPath = [];
+    for (let r = 0; r <= nr; r++) {
+      hPath.push(`M0,${(r * Py).toFixed(1)}H${gridW.toFixed(1)}`);
+    }
+    const vPath = [];
+    if (pinzi) {
+      for (let r = 0; r < nr; r++) {
+        const yTop = (nr - 1 - r) * Py;
+        const startC = (r & 1) === 1 ? 0.5 : 1;
+        for (let cx = startC; cx < nc + 0.49; cx += 1) {
+          const x = cx * Px;
+          if (x > 0.05 && x < gridW - 0.05) {
+            vPath.push(`M${x.toFixed(1)},${yTop.toFixed(1)}v${Py}`);
+          }
+        }
+      }
+    } else {
+      for (let c = 1; c < nc; c++) {
+        const x = c * Px;
+        vPath.push(`M${x.toFixed(1)},0V${gridH.toFixed(1)}`);
+      }
+    }
+    out.push('    <g id="grid-lines" fill="none">');
+    out.push(`      <path id="weft-grid" d="${hPath.join('')}" stroke="#070B12" stroke-opacity="0.58" stroke-width="1.0"/>`);
+    out.push(`      <path id="warp-grid" d="${vPath.join('')}" stroke="#070B12" stroke-opacity="0.58" stroke-width="1.0"/>`);
+    out.push('    </g>');
+    if (patternFrames.length > 0) {
+      out.push(`    <g id="pattern-brick-separators" fill="#070B12">`);
+      out.push(`      <path d="${patternFrames.join('')}"/>`);
+      out.push('    </g>');
+    }
+  }
+
+  // 3) Inset pattern yarn bricks on top of dark brick separators
+  for (let i = 0; i < patternKeys.length; i++) {
+    const ci = patternKeys[i];
     const hex = rgbToHex(colours[ci]);
     out.push(`    <g id="yarn-${ci}" data-color="${hex}" fill="${hex}">`);
     out.push(`      <path d="${byColor[ci].join('')}"/>`);
@@ -253,12 +381,7 @@ function generateVectorChartSvg(woven, title = 'Li Brocade Vector Chart', opts =
   }
 
   if (showGrid) {
-    const hPath = [];
-    for (let r = 0; r <= nr; r++) {
-      hPath.push(`M0,${(r * Py).toFixed(1)}H${gridW.toFixed(1)}`);
-    }
-    out.push(`    <path id="weft-grid" d="${hPath.join('')}" stroke="#000000" stroke-opacity="0.22" stroke-width="0.6" fill="none"/>`);
-    out.push(`    <rect x="0" y="0" width="${gridW.toFixed(1)}" height="${gridH.toFixed(1)}" stroke="#000000" stroke-opacity="0.45" stroke-width="1" fill="none"/>`);
+    out.push(`    <rect id="outer-frame" x="0" y="0" width="${gridW.toFixed(1)}" height="${gridH.toFixed(1)}" stroke="#070B12" stroke-opacity="0.85" stroke-width="1.4" fill="none"/>`);
   }
 
   out.push('  </g>', '</svg>');

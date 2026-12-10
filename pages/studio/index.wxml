@@ -63,7 +63,7 @@
     catchtap="onOpenSheet"
     hover-class="pill-press"
   >
-    <text>{{formatLabel}} · {{centreLabel}} · {{threadSizeText}}</text>
+    <text>{{viewMode === 'back' ? (design.technique === 'warp_jacquard' ? (zh ? '背面 · 经线提花阴阳双面' : 'Back · Warp Pick-Up Yin-Yang') : (design.technique === 'embroidery' ? (zh ? '背面 · 双面绣正反同纹' : 'Back · Double-Face') : (zh ? '背面 · 单面织断纬过线' : 'Back · Single-Face Carries'))) : (design.technique === 'warp_jacquard' ? (zh ? '经线提花(田字格)' : 'Warp Pick-Up') : formatLabel) + ' · ' + centreLabel + ' · ' + threadSizeText}}</text>
   </view>
 
   <!-- Bottom-Left Quick Create (1-Tap Pinzi Doodle & Photo) + 1-Tap WeChat Share -->
@@ -73,7 +73,7 @@
     </view>
     <view class="row left-sub-row">
       <view class="glass left-mini-btn" catchtap="onGoPhoto" hover-class="pill-press">
-        <text>📷 {{zh ? '拍照' : 'Photo'}}</text>
+        <text>📷 {{zh ? '拍照识别' : 'Scan ID'}}</text>
       </view>
       <button class="glass left-share-btn" open-type="share" hover-class="pill-press">
         <view class="wechat-dot"></view>
@@ -698,8 +698,38 @@
           </view>
         </scroll-view>
 
-        <!-- Craft Tab 2: Fringe, Loom Toggles, Border Bands, Care Mode & Weavability Screening -->
+        <!-- Craft Tab 2: Technique (Weft Brocade vs Warp Jacquard), Fringe, Loom Toggles, Border Bands & Care -->
         <scroll-view wx:else scroll-y class="sheet-body-tabbed">
+          <view class="sub-label">{{zh ? '核心织造技法（对应品字格 / 田字格）' : 'Core Weaving Technique (Pinzi / Square)'}}</view>
+          <view class="row-between" style="margin-bottom: 10rpx; gap: 10rpx;">
+            <view class="gauge-pill {{(design.technique || 'brocade') !== 'warp_jacquard' ? 'gauge-pill-active' : ''}}" data-tech="brocade" catchtap="onSelectTechnique" hover-class="pill-press">
+              🧵 {{zh ? '单面织·纬显花(品字格)' : 'Weft Brocade (Pinzi)'}}
+            </view>
+            <view class="gauge-pill {{design.technique === 'warp_jacquard' ? 'gauge-pill-active' : ''}}" data-tech="warp_jacquard" catchtap="onSelectTechnique" hover-class="pill-press">
+              🧶 {{zh ? '经线提花·双层经(田字格)' : 'Warp Pick-Up (Square)'}}
+            </view>
+          </view>
+          <view style="font-size: 21rpx; color: #556070; background: rgba(22,28,38,0.045); border-radius: 12rpx; padding: 10rpx 14rpx; margin-bottom: 12rpx; line-height: 1.55;">
+            {{design.technique === 'warp_jacquard'
+              ? (zh ? '经线提花（田字格）：整经时预先绕好上/下双层彩经，一经绕好不可中途改色；挑提上层经线显花，点「背面」可看阴阳双面效果。' : 'Warp Pick-Up (Square): upper & lower warp layers are pre-wound in fixed colour bands — cannot change mid-weave; front & back form complementary yin-yang faces.')
+              : (zh ? '单面织·纬线显花（品字格）：素色地经配彩色花纬通经断纬，织造时可随心更换任意花纬配色。' : 'Weft Brocade (Pinzi): supplementary pattern weft yarns can swap colours freely on any row.')}}
+          </view>
+          <view wx:if="{{design.technique === 'warp_jacquard'}}" style="margin-bottom: 14rpx;">
+            <view class="sub-label">{{zh ? '上/下双层经线整经配色（绕好即锁色）' : 'Pre-Wound Dual-Layer Warp Preset'}}</view>
+            <view class="row-between" style="gap: 8rpx;">
+              <view
+                class="gauge-pill {{(design.warpJacquardPreset || 'festival_dual') === item.id ? 'gauge-pill-active' : ''}}"
+                wx:for="{{warpJacquardPresets}}"
+                wx:key="id"
+                data-preset="{{item.id}}"
+                catchtap="onSelectWarpJacquardPreset"
+                hover-class="pill-press"
+              >
+                {{zh ? item.nameZh : item.nameEn}}
+              </view>
+            </view>
+          </view>
+
           <view class="sub-label">{{zh ? '流苏方向' : 'Fringe Direction'}}</view>
           <view class="row-between" style="margin-bottom: 14rpx;">
             <view class="gauge-pill {{design.fringeDir === 'auto' ? 'gauge-pill-active' : ''}}" data-fdir="auto" catchtap="onSelectFringeDir" hover-class="pill-press">
@@ -935,8 +965,8 @@
           <view class="row-between" style="margin: 10rpx 0 12rpx;">
             <text class="sub-label" style="margin-bottom:0;">{{zh ? '图片格式' : 'Image Format'}}</text>
             <view class="row" style="gap: 10rpx; flex-shrink: 0;">
-              <view class="chip {{exportImgFormat === 'png' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="png" catchtap="onSetExportImgFormat" hover-class="pill-press">PNG 无损</view>
-              <view class="chip {{exportImgFormat === 'jpg' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="jpg" catchtap="onSetExportImgFormat" hover-class="pill-press">JPG 高清</view>
+              <view class="chip {{exportImgFormat === 'png' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="png" catchtap="onSetExportImgFormat" hover-class="pill-press">{{zh ? 'PNG 无损' : 'PNG Lossless'}}</view>
+              <view class="chip {{exportImgFormat === 'jpg' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="jpg" catchtap="onSetExportImgFormat" hover-class="pill-press">{{zh ? 'JPG 高清' : 'JPG HD'}}</view>
             </view>
           </view>
 
@@ -971,19 +1001,19 @@
           <view class="sub-label">{{zh ? '矢量与打印（适合放大打印 / AI / CDR 色块编辑）' : 'Vector & Print (Infinite Zoom / AI / CDR)'}}</view>
           <view class="export-file-grid">
             <view class="file-chip" data-fmt="pdf" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📕 PDF 矢量图纸</view>
+              <view class="file-chip-title">📕 {{zh ? 'PDF 矢量图纸' : 'Vector PDF'}}</view>
               <view class="file-chip-sub">{{zh ? '无限放大清晰 · 含色卡' : 'Vector PDF 1.4 + legend'}}</view>
             </view>
             <view class="file-chip" data-fmt="svg-cad" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📐 SVG 矢量图纸</view>
+              <view class="file-chip-title">📐 {{zh ? 'SVG 矢量图纸' : 'CAD Vector SVG'}}</view>
               <view class="file-chip-sub">{{zh ? '纯色分色 · 适配 AI/CDR' : 'Flat colour CAD SVG'}}</view>
             </view>
             <view class="file-chip" data-fmt="svg" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧶 SVG 织物纹理</view>
+              <view class="file-chip-title">🧶 {{zh ? 'SVG 织物纹理' : 'Fabric Texture SVG'}}</view>
               <view class="file-chip-sub">{{zh ? '哑光棉纱质感矢量' : 'Matte yarn vector'}}</view>
             </view>
             <view class="file-chip" catchtap="onExportJpg" hover-class="pill-press">
-              <view class="file-chip-title">🖼️ JPG 高清图</view>
+              <view class="file-chip-title">🖼️ {{zh ? 'JPG 高清图' : 'HD JPEG Image'}}</view>
               <view class="file-chip-sub">{{zh ? '通用图片 · 方便发群' : 'High-res JPEG'}}</view>
             </view>
           </view>
@@ -999,23 +1029,23 @@
               <view class="file-chip-sub">{{zh ? '300 DPI 单色分色图' : '1-bit separation'}}</view>
             </view>
             <view class="file-chip" data-fmt="bmp" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧩 BMP 意匠图</view>
+              <view class="file-chip-title">🧩 {{zh ? 'BMP 意匠图' : 'BMP Pixel Chart'}}</view>
               <view class="file-chip-sub">{{zh ? '1像素=1针 无压缩' : '24-bit pixel chart'}}</view>
             </view>
             <view class="file-chip" data-fmt="ep" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📇 EP 电子提花</view>
+              <view class="file-chip-title">📇 {{zh ? 'EP 电子提花' : 'EP Jacquard'}}</view>
               <view class="file-chip-sub">{{zh ? '提花纹板位图' : 'Electronic punch'}}</view>
             </view>
             <view class="file-chip" data-fmt="wea" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧬 WEA 组织图</view>
+              <view class="file-chip-title">🧬 {{zh ? 'WEA 组织图' : 'WEA Weave'}}</view>
               <view class="file-chip-sub">{{zh ? '提花结构交换文件' : 'Weave interchange'}}</view>
             </view>
             <view class="file-chip" data-fmt="s01" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🎛️ S01 纹板</view>
+              <view class="file-chip-title">🎛️ {{zh ? 'S01 纹板' : 'S01 Card'}}</view>
               <view class="file-chip-sub">{{zh ? '电子提花选纬卡' : 'Jacquard card'}}</view>
             </view>
             <view class="file-chip" data-fmt="dat" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">💾 DAT 意匠数据</view>
+              <view class="file-chip-title">💾 {{zh ? 'DAT 意匠数据' : 'DAT Matrix'}}</view>
               <view class="file-chip-sub">{{zh ? '原始色表矩阵' : 'Raw CAD matrix'}}</view>
             </view>
           </view>
@@ -1023,23 +1053,23 @@
           <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '绣花机（优先 DST，兼容 Brother / Melco / Janome / Pfaff）' : 'Embroidery Machines (DST, PES, EXP, JEF, VP3)'}}</view>
           <view class="export-file-grid">
             <view class="file-chip" data-fmt="dst" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🪡 DST 田岛绣花</view>
+              <view class="file-chip-title">🪡 {{zh ? 'DST 田岛绣花' : 'Tajima DST'}}</view>
               <view class="file-chip-sub">{{zh ? '通用首选 · 自动分色' : 'Tajima standard'}}</view>
             </view>
             <view class="file-chip" data-fmt="pes" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧵 PES 兄弟绣花</view>
+              <view class="file-chip-title">🧵 {{zh ? 'PES 兄弟绣花' : 'Brother PES'}}</view>
               <view class="file-chip-sub">{{zh ? 'Brother #PES0001' : 'Brother PES/PEC'}}</view>
             </view>
             <view class="file-chip" data-fmt="exp" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">⚙️ EXP 梅尔科</view>
+              <view class="file-chip-title">⚙️ {{zh ? 'EXP 梅尔科' : 'Melco EXP'}}</view>
               <view class="file-chip-sub">{{zh ? 'Melco / Bernina' : 'Melco / Bernina'}}</view>
             </view>
             <view class="file-chip" data-fmt="jef" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧷 JEF 车乐美</view>
+              <view class="file-chip-title">🧷 {{zh ? 'JEF 车乐美' : 'Janome JEF'}}</view>
               <view class="file-chip-sub">{{zh ? 'Janome 标准色表' : 'Janome thread map'}}</view>
             </view>
             <view class="file-chip" data-fmt="vp3" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">✨ VP3 百福</view>
+              <view class="file-chip-title">✨ {{zh ? 'VP3 百福' : 'Pfaff VP3'}}</view>
               <view class="file-chip-sub">{{zh ? 'Pfaff / Viking' : 'Pfaff / Viking'}}</view>
             </view>
           </view>
@@ -1047,11 +1077,11 @@
           <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '计数表与科研排版（手工挑花 / 表格 / 论文）' : 'Counted Charts & Data'}}</view>
           <view class="export-file-grid">
             <view class="file-chip" data-fmt="txt" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📄 TXT 织稿</view>
+              <view class="file-chip-title">📄 {{zh ? 'TXT 织稿' : 'TXT Chart'}}</view>
               <view class="file-chip-sub">{{zh ? '挑花计数表' : 'Counted chart'}}</view>
             </view>
             <view class="file-chip" data-fmt="csv" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📊 CSV 矩阵</view>
+              <view class="file-chip-title">📊 {{zh ? 'CSV 矩阵' : 'CSV Matrix'}}</view>
               <view class="file-chip-sub">{{zh ? '表格软件可编辑' : 'Grid matrix'}}</view>
             </view>
             <view class="file-chip" data-fmt="json" catchtap="onExportFile" hover-class="pill-press">
@@ -1080,12 +1110,12 @@
         <view class="sheet-close" catchtap="onCloseTutorial">✕</view>
       </view>
       <view style="font-size: 24rpx; color: #374151; line-height: 1.7;">
-        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">1. 双网格法度：</text>{{zh ? '在「工艺」里可切换「品字斜格」（斜向对称）与「田字方格」（水平垂直排布），并可调节纱线粗细与格数。' : 'Switch Pinzi (diagonal symmetry) or Square lattice and adjust thread gauge under Craft.'}}</view>
-        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">2. 纹样选择与创作：</text>{{zh ? '在「中心织面」按「传统纹样（6大类）/ 创新纹样」选纹，或点「品字手绘 / 拍照」自制纹样；填写创作者署名后自动存入纹样单元库反复复用。' : 'Browse Traditional (6 subcats) / Innovative motifs, or draw/scan your own with creator credit to save reusable motif units.'}}</view>
-        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">3. 三视图与精调缩放：</text>{{zh ? '右侧悬浮栏支持「针迹 / 点阵 / 矢量」三视图一键切换、＋/－ 无级放大到 6× 检查每颗花纬黑线分隔，及「织稿」查看挑花杆单与剖面。' : 'Toggle Stitch / Dot / Vector preview modes, zoom up to 6x with +/- buttons, or inspect Loom Draft & Rods.'}}</view>
-        <view style="margin-bottom: 14rpx;"><text style="font-weight: 700; color: #B7473A;">4. 专业导出（12种格式）：</text>{{zh ? '右上角「导出」支持高清 PNG/JPG、无限放大矢量 PDF、适配 AI/CDR 的纯色 CAD SVG、提花 1bit TIFF / BMP / WIF 及田岛绣花 DST。' : 'Export HD PNG/JPG, native vector PDF, flat CAD SVG, Jacquard 1-bit TIFF/BMP/WIF, and Tajima DST.'}}</view>
+        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">{{zh ? '1. 双技法与双网格：' : '1. Dual Techniques & Grids: '}}</text>{{zh ? '在「工艺」可切换「单面织·纬显花（品字斜格，自由换色）」与「经线提花·双层经（田字方格，绕线锁色）」。' : 'Switch between Weft Brocade (Pinzi grid, free weft colours) and Warp Pick-Up (Square grid, locked dual-layer warps) under Craft.'}}</view>
+        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">{{zh ? '2. 纹样选择与创作：' : '2. Motifs & Creation: '}}</text>{{zh ? '在「中心织面」按「传统纹样（6大类）/ 创新纹样」选纹，或点「品字手绘 / 拍照」自制纹样；填写创作者署名后自动存入纹样单元库反复复用。' : 'Browse Traditional (6 subcats) / Innovative motifs, or draw/scan your own with creator credit to save reusable motif units.'}}</view>
+        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">{{zh ? '3. 三视图与精调缩放：' : '3. 3-View Modes & Zoom: '}}</text>{{zh ? '右侧悬浮栏支持「针迹 / 点阵 / 矢量」三视图一键切换、＋/－ 无级放大到 6× 检查每颗花纬黑线分隔，及「织稿」查看挑花杆单与剖面。' : 'Toggle Stitch / Dot / Vector preview modes, zoom up to 6x with +/- buttons, or inspect Loom Draft & Rods.'}}</view>
+        <view style="margin-bottom: 14rpx;"><text style="font-weight: 700; color: #B7473A;">{{zh ? '4. 专业导出（20种格式）：' : '4. Pro Exports (20 Formats): '}}</text>{{zh ? '右上角「导出」支持高清 PNG/JPG、矢量 PDF、纯色 CAD SVG、提花 1bit TIFF / BMP / WIF / EP / WEA / S01 / DAT 及绣花 DST / PES / EXP / JEF / VP3。' : 'Export HD PNG/JPG, native vector PDF, flat CAD SVG, Jacquard TIFF/BMP/WIF/EP/WEA/S01/DAT, and Embroidery DST/PES/EXP/JEF/VP3.'}}</view>
         <view style="padding: 12rpx 16rpx; border-radius: 14rpx; background: rgba(183,71,58,0.08); color: #7F2B21; font-size: 22rpx;">
-          💡 {{zh ? '完整的海南黎锦手工织造教学视频与历史文化专栏，将在后续「织锦学习」「文化介绍」独立板块中上线。' : 'Full traditional Li brocade weaving videos & cultural history will arrive in the dedicated Learning & Culture tabs.'}}
+          💡 {{zh ? '完整黎锦文化介绍、教学视频框架与创作者授权中心已接入底部四大板块，欢迎体验与共建。' : 'Explore Culture, Weaving Academy, Studio & Creator Hub across the 4 bottom tabs.'}}
         </view>
       </view>
       <view class="btn-primary" style="margin-top: 22rpx;" catchtap="onCloseTutorial" hover-class="btn-press">{{zh ? '我知道了，开始创作' : 'Got it, start weaving'}}</view>

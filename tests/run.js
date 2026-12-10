@@ -1019,7 +1019,7 @@ function recordingCtx() {
       }
       return total;
     };
-    const mainBytes = dirBytes(ROOT, new Set(['.git', 'tests', 'packages', 'node_modules', 'README.md', 'CHANGELOG.md', 'LICENSE']));
+    const mainBytes = dirBytes(ROOT, new Set(['.git', 'tests', 'packages', 'node_modules', 'Dialogs', 'dist', 'README.md', 'CHANGELOG.md', 'LICENSE']));
     const mainKb = Math.round(mainBytes / 1024);
     check('all Studio, Create & Artisan subpackage WXML handlers resolve and main package stays well under 1.5 MB',
       missingSpecHandlers.length === 0 && missingStudioHandlers.length === 0 && missingCreateHandlers.length === 0 && mainBytes < 1500 * 1024,
@@ -1282,11 +1282,15 @@ function recordingCtx() {
     !pdfStr.includes('NaN'),
     `${pdfBuf.byteLength} bytes`);
 
-  // 10b. Flat-colour CAD SVG (no gradients, grouped by yarn channel)
-  const cadSvg = exporters.generateVectorChartSvg(woven, 'Heritage CAD');
-  check('CAD vector SVG groups flat yarn blocks with zero gradients for AI/CorelDRAW',
+  // 10b. Flat-colour CAD SVG (no gradients, grouped by yarn channel, strict XML + full H/V grid)
+  const cadSvg = exporters.generateVectorChartSvg(woven, 'Heritage CAD & Chart');
+  const hasBareAmp = /&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/.test(cadSvg);
+  check('CAD vector SVG is well-formed XML with flat yarn blocks, H/V cell grid & zero gradients',
     cadSvg.startsWith('<?xml') &&
+    !hasBareAmp &&
     cadSvg.includes('id="yarn-') &&
+    cadSvg.includes('id="weft-grid"') &&
+    cadSvg.includes('id="warp-grid"') &&
     cadSvg.includes('shape-rendering="crispEdges"') &&
     !cadSvg.includes('<linearGradient') &&
     !cadSvg.includes('<radialGradient'),
@@ -1483,6 +1487,246 @@ function recordingCtx() {
     prof && loadedProf && loadedProf.nickname === '符阿婆' &&
     lic && lic.id.startsWith('LIC-') && voucher.includes('LB3-TEST-CODE'),
     `tabs=${tabPaths.length}, licenseId=${lic ? lic.id : 'none'}`);
+
+  // 10l. Axial symmetry across Pinzi doodle 1-2-1 mapping, trimMotifGrid, resampleMotif & Pinzi/Square stamp
+  {
+    const { DOODLE_TEMPLATES } = require('../engine/motifs');
+    const { trimMotifGrid } = require('../engine/importer');
+    const { composePanel: composePanelSym } = require('../engine/pinzi');
+    const tpl = DOODLE_TEMPLATES.kapok;
+    const N = 21;
+    const dRows = Array.from({ length: N }, () => new Uint8Array(N));
+    const rOff = Math.max(0, Math.floor((N - tpl.h) / 2)) & ~1;
+    const cOff = Math.max(0, Math.floor((N - tpl.w) / 2));
+    for (let r = 0; r < tpl.h; r++) {
+      const src = tpl.rows[r], dr = rOff + r;
+      if ((dr & 1) === 0) {
+        for (let c = 0; c < tpl.w; c++) dRows[dr][cOff + c] = src[c];
+      } else {
+        for (let k = -1; k < tpl.w; k++) {
+          const dc = cOff + k;
+          if (dc < 0 || dc >= N - 1) continue;
+          const v0 = (k >= 0 && k < tpl.w) ? src[k] : 0;
+          const v1 = (k + 1 >= 0 && k + 1 < tpl.w) ? src[k + 1] : 0;
+          const s = (v0 > 0 && v1 > 0) ? Math.min(v0, v1) : (v0 || v1);
+          if (s > 0) dRows[dr][dc] = s;
+        }
+      }
+    }
+    const trimmed = trimMotifGrid({ w: N, h: N, rows: dRows, nativePinzi: true }, 0);
+    let pinziAsym = 0, squareAsym = 0;
+    for (const lat of ['pinzi', 'square']) {
+      const ncTest = lat === 'pinzi' ? 147 : 137;
+      const pTest = composePanelSym({
+        format: 'panel', palette: 'indigo', lattice: lat, centreMode: 'figures',
+        figure: 'custom', figureSequence: ['custom'], customLayout: 'hero',
+        band: 'diamond', symmetryLR: true, symmetryTB: false, nc: ncTest, nr: 99, seed: 21
+      }, trimmed);
+      let asym = 0;
+      for (let r = 28; r <= 70; r++) {
+        const maxC = (lat === 'pinzi' && (r & 1) === 1) ? pTest.nc - 1 : pTest.nc;
+        for (let c = 6; c < maxC - 6; c++) {
+          if (pTest.grid[c * pTest.nr + r] !== pTest.grid[(maxC - 1 - c) * pTest.nr + r]) asym++;
+        }
+      }
+      if (lat === 'pinzi') pinziAsym = asym;
+      else squareAsym = asym;
+    }
+    check('nativePinzi custom motif stays 100% axially symmetric after trim, resample & stamp on Pinzi and Square',
+      pinziAsym === 0 && squareAsym === 0,
+      `trimmed=${trimmed.w}x${trimmed.h}, pinziAsym=${pinziAsym}, squareAsym=${squareAsym}`);
+  }
+
+  // 10m. Warp Jacquard (经线提花 · 双层经线 · 田字格) locks column colours & renders complementary front/back
+  {
+    const { composePanel: cpWj, weavePanel: wpWj, WARP_JACQUARD_PRESETS } = require('../engine/pinzi');
+    const wjPanel = cpWj({
+      format: 'panel', palette: 'indigo', technique: 'warp_jacquard',
+      warpJacquardPreset: 'festival_dual', centreMode: 'figures',
+      figure: 'star', figureSequence: ['star', 'star', 'star'],
+      band: 'diamond', symmetryLR: true, nc: 137, nr: 99, seed: 21
+    });
+    const wjWoven = wpWj(wjPanel, { technique: 'warp_jacquard', stitch: 2, maxFloat: 3 });
+    let columnLocked = true;
+    const distinctUpper = new Set();
+    const distinctLower = new Set();
+    for (let c = 0; c < wjPanel.nc; c++) {
+      const up = wjPanel.warpUpperCol[c];
+      const lo = wjPanel.warpLowerCol[c];
+      distinctUpper.add(up);
+      distinctLower.add(lo);
+      for (let r = 0; r < wjPanel.nr; r++) {
+        const v = wjPanel.grid[c * wjPanel.nr + r];
+        if (v !== up && v !== lo) { columnLocked = false; break; }
+      }
+      if (!columnLocked) break;
+    }
+    const frontCtx = recordingCtx();
+    const backCtx = recordingCtx();
+    renderer.renderCloth(frontCtx, wjWoven, 800, 600, { mode: 'face', detail: 2, bgStyle: 'none', shadow: false });
+    renderer.renderCloth(backCtx, wjWoven, 800, 600, { mode: 'back', detail: 2, bgStyle: 'none', shadow: false });
+    check('Warp Jacquard (经线提花) locks to Square grid, enforces pre-wound dual-layer column colours & renders complementary back',
+      WARP_JACQUARD_PRESETS.length >= 3 &&
+      wjPanel.lattice === 'square' &&
+      wjPanel.technique === 'warp_jacquard' &&
+      columnLocked &&
+      distinctUpper.size >= 3 &&
+      distinctLower.size >= 3 &&
+      wjWoven.backPasses.length === 0 &&
+      frontCtx.calls.length > 50 &&
+      backCtx.calls.length > 50,
+      `presets=${WARP_JACQUARD_PRESETS.length}, upperCols=${distinctUpper.size}, lowerCols=${distinctLower.size}, locked=${columnLocked}`);
+  }
+
+  // 10n. Chart Designer Warp-Jacquard column colour lock (buildWarpJacquardColumnHexes + composeSingleMotif)
+  {
+    const { buildWarpJacquardColumnHexes, composeSingleMotif } = require('../engine/pinzi');
+    const { getFigure } = require('../engine/motifs');
+    const map = buildWarpJacquardColumnHexes(21, 'festival_dual');
+    let symCols = true;
+    for (let c = 0; c < 21; c++) {
+      if (map.upperHex[c] !== map.upperHex[20 - c] || map.lowerHex[c] !== map.lowerHex[20 - c]) {
+        symCols = false; break;
+      }
+    }
+    const tile = composeSingleMotif(getFigure('star'), 'cobalt', {
+      lattice: 'square',
+      technique: 'warp_jacquard',
+      warpJacquardPreset: 'festival_dual',
+      pad: 1
+    });
+    let tileLocked = true;
+    for (let c = 0; c < tile.nc; c++) {
+      const u = tile.warpUpperCol[c];
+      const l = tile.warpLowerCol[c];
+      for (let r = 0; r < tile.nr; r++) {
+        const v = tile.grid[c * tile.nr + r];
+        if (v !== u && v !== l) { tileLocked = false; break; }
+      }
+    }
+    check('Chart Designer Warp-Jacquard column hexes are symmetric and composeSingleMotif locks every cell per column',
+      symCols && tileLocked && tile.technique === 'warp_jacquard' && tile.lattice === 'square',
+      `symCols=${symCols}, tileLocked=${tileLocked}, nc=${tile.nc}`);
+  }
+
+  // 10o. On-device Traditional Symbol Recognizer (engine/symbol-recognizer.js)
+  {
+    const { recognizeTraditionalSymbol } = require('../engine/symbol-recognizer');
+    const { getFigure } = require('../engine/motifs');
+    const mFrog = recognizeTraditionalSymbol(getFigure('frog'), 3);
+    const mStar = recognizeTraditionalSymbol(getFigure('star'), 3);
+    const mDeer = recognizeTraditionalSymbol(getFigure('deer'), 3);
+    check('On-device symbol recognizer accurately identifies documented traditional motifs (frog, star, deer) as Top-1',
+      mFrog.length === 3 && mFrog[0].id === 'frog' && mFrog[0].scorePct >= 90 &&
+      mStar.length === 3 && mStar[0].id === 'star' && mStar[0].scorePct >= 90 &&
+      mDeer.length === 3 && mDeer[0].id === 'deer' && mDeer[0].scorePct >= 90 &&
+      !!mFrog[0].meaningZh && !!mFrog[0].meaningEn,
+      `frog=${mFrog[0] && mFrog[0].id}(${mFrog[0] && mFrog[0].scorePct}%), star=${mStar[0] && mStar[0].id}(${mStar[0] && mStar[0].scorePct}%), deer=${mDeer[0] && mDeer[0].id}(${mDeer[0] && mDeer[0].scorePct}%)`);
+  }
+
+  // 10p. Upgraded Creator Registration: Phone, Certs, Visibility & Auto-Tiering
+  {
+    const auth = require('../engine/auth');
+    const savedCert = auth.saveProfile({
+      nickname: '王老师',
+      phone: '13800138000',
+      role: 'designer',
+      region: '五指山',
+      certType: 'inheritor',
+      certImage: '/tmp/cert_inheritor.jpg',
+      isPublic: false,
+      agreedPrivacy: true
+    });
+    const loadedCert = auth.loadProfile();
+    const tierFree = auth.evaluateLicenseTier(loadedCert);
+    const tierComm = auth.evaluateLicenseTier({ role: 'enterprise', certType: 'none' });
+    auth.logoutProfile();
+    check('Auth persists phone, certType/image & visibility, and auto-tiers inheritor/skill/teacher certs to Free Open-Source',
+      savedCert && loadedCert &&
+      loadedCert.phone === '13800138000' &&
+      auth.maskPhone(loadedCert.phone) === '138****8000' &&
+      auth.isValidPhone('13800138000') && !auth.isValidPhone('123') &&
+      loadedCert.certType === 'inheritor' &&
+      loadedCert.certImage === '/tmp/cert_inheritor.jpg' &&
+      loadedCert.isPublic === false &&
+      tierFree.tier === 'free_open_source' &&
+      tierComm.tier === 'commercial_recommended',
+      `tierFree=${tierFree.tier}, tierComm=${tierComm.tier}`);
+  }
+
+  // 10q. 3-Tier Work Archive (Private / Public Free / Public Paid)
+  {
+    const wPriv = storageMod.saveArchiveWork({ titleZh: '私密习作', visibility: 'private', design: { format: 'panel', palette: 'cobalt' } });
+    const wFree = storageMod.saveArchiveWork({ titleZh: '公益共享', visibility: 'public_free', design: { format: 'panel', palette: 'hainan_indigo' } });
+    const wPaid = storageMod.saveArchiveWork({ titleZh: '付费授权', visibility: 'public_paid', priceCny: 299, licenseNote: '含SVG/PDF', design: { format: 'panel', palette: 'hainan_festival' } });
+    const paidList = storageMod.loadArchiveWorks('public_paid');
+    const updated = storageMod.updateArchiveWorkVisibility(wPriv.id, 'public_paid', 188, '文创联名');
+    const afterUpdate = storageMod.loadArchiveWorks('public_paid');
+    storageMod.deleteArchiveWork(wPriv.id);
+    storageMod.deleteArchiveWork(wFree.id);
+    storageMod.deleteArchiveWork(wPaid.id);
+    check('3-tier work archive supports private, public_free & public_paid with pricing, filtering and updates',
+      wPriv && wFree && wPaid &&
+      wPaid.priceCny === 299 &&
+      paidList.some((w) => w.id === wPaid.id) &&
+      updated && updated.visibility === 'public_paid' && updated.priceCny === 188 &&
+      afterUpdate.length >= 2,
+      `paid=${paidList.length}, afterUpdate=${afterUpdate.length}`);
+  }
+
+  // 10r. Member UGC Submission & Platform Review Workflow (engine/ugc.js)
+  {
+    const ugc = require('../engine/ugc');
+    const cSub = ugc.submitUgcItem({ channel: 'culture', title: '润方言双面绣口述史', summary: '记录白沙润方言双面绣织造口诀', author: '符阿婆' });
+    const lSub = ugc.submitUgcItem({ channel: 'learn', title: '双层经线整经技巧', summary: '防止经线缠绕的三步法', author: '王芳' });
+    const cultOnly = ugc.loadUgcSubmissions('culture');
+    const learnOnly = ugc.loadUgcSubmissions('learn');
+    const approved = ugc.updateUgcStatus(cSub.id, 'approved', '已通过审核');
+    ugc.deleteUgcSubmission(cSub.id);
+    ugc.deleteUgcSubmission(lSub.id);
+    check('UGC engine handles Culture & Learn submissions, channel filtering and pending->approved review status',
+      cSub && lSub && cSub.status === 'pending_review' &&
+      cultOnly.some((x) => x.id === cSub.id) &&
+      learnOnly.some((x) => x.id === lSub.id) &&
+      approved && approved.status === 'approved',
+      `culture=${cultOnly.length}, learn=${learnOnly.length}`);
+  }
+
+  // 10s. Team Credits, Filing Notice, Dialogs Isolation & 4-Tab Bilingual/Handler Parity
+  {
+    const fs = require('fs');
+    const path = require('path');
+    const mineWxml = fs.readFileSync(path.join(ROOT, 'pages/mine/index.wxml'), 'utf8');
+    const cultureWxml = fs.readFileSync(path.join(ROOT, 'pages/culture/index.wxml'), 'utf8');
+    const learnJs = fs.readFileSync(path.join(ROOT, 'pages/learn/index.js'), 'utf8');
+    const cultureJs = fs.readFileSync(path.join(ROOT, 'pages/culture/index.js'), 'utf8');
+    const gitignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+    const projCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'project.config.json'), 'utf8'));
+    const ignoreRules = (projCfg.packOptions && projCfg.packOptions.ignore) || [];
+    const dialogsIgnored = ignoreRules.some((r) => r && r.value === 'Dialogs');
+
+    // Verify every WXML tap/input handler on culture, learn, mine exists in its page JS
+    const missingHandlers = [];
+    for (const pg of ['culture', 'learn', 'mine', 'create']) {
+      const wxml = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.wxml`), 'utf8');
+      const js = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.js`), 'utf8');
+      const re = /(?:bind|catch)(?:tap|input|change|changing|touchstart|touchmove|touchend)="([^"]+)"/g;
+      let m;
+      while ((m = re.exec(wxml))) {
+        const fn = m[1];
+        if (!new RegExp(`\\b${fn}\\s*\\(`).test(js)) missingHandlers.push(`${pg}.${fn}`);
+      }
+    }
+
+    check('Team credits (Hasan T Abbas, 唐劭岩, 符桂英, 王芳, 杨美娇), ICP filing, Dialogs isolation & all WXML handlers verified',
+      mineWxml.includes('Hasan T Abbas') && mineWxml.includes('唐劭岩') &&
+      mineWxml.includes('符桂英') && mineWxml.includes('王芳') && mineWxml.includes('杨美娇') &&
+      mineWxml.includes('备案') && cultureWxml.includes('唐劭岩') &&
+      learnJs.includes('descEn:') && cultureJs.includes('eraEn:') &&
+      gitignore.includes('Dialogs/') && dialogsIgnored &&
+      missingHandlers.length === 0,
+      missingHandlers.length ? `missing=${missingHandlers.join(',')}` : 'all credits, bilingual fields & handlers ok');
+  }
 
   setDesign({});
 }

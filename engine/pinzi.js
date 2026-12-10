@@ -63,11 +63,33 @@ function stampMotif(grid, nc, nr, motif, cx, cy, slotMap, opts = {}) {
     if (lattice !== 'pinzi' || skewTest) {
       // Direct column copy (on pinzi with skewTest=true, odd rows visibly lean!)
       const cStart = Math.floor(cx) - Math.floor(w / 2);
-      for (let mc = 0; mc < w; mc++) {
-        const s = srcRow[flipX ? (w - 1 - mc) : mc];
-        if (s > 0) {
-          const c = cStart + mc;
-          if (c >= 0 && c < nc) grid[c * nr + r] = slotMap[(s - 1) % slotMap.length];
+      if (motif.nativePinzi && !skewTest && (mr & 1) === 1) {
+        // Symmetric inverse 1-2-1 mapping from Pinzi odd-row bricks [0..w-2] onto Square cells [0..w-1]
+        const midSq = (w - 1) / 2;
+        for (let mc = 0; mc < w; mc++) {
+          const m = flipX ? (w - 1 - mc) : mc;
+          const vL = (m > 0) ? srcRow[m - 1] : 0;
+          const vR = (m < w - 1) ? srcRow[m] : 0;
+          let s = 0;
+          if (vL > 0 && vR > 0) {
+            s = Math.min(vL, vR);
+          } else if (vR > 0 && m < midSq && (m === 0 || srcRow[m - 1] === 0) && (m + 1 >= w - 1 || srcRow[m + 1] === 0)) {
+            s = vR;
+          } else if (vL > 0 && m > midSq && (m - 1 === 0 || srcRow[m - 2] === 0) && (m >= w - 1 || srcRow[m] === 0)) {
+            s = vL;
+          }
+          if (s > 0) {
+            const c = cStart + mc;
+            if (c >= 0 && c < nc) grid[c * nr + r] = slotMap[(s - 1) % slotMap.length];
+          }
+        }
+      } else {
+        for (let mc = 0; mc < w; mc++) {
+          const s = srcRow[flipX ? (w - 1 - mc) : mc];
+          if (s > 0) {
+            const c = cStart + mc;
+            if (c >= 0 && c < nc) grid[c * nr + r] = slotMap[(s - 1) % slotMap.length];
+          }
         }
       }
     } else {
@@ -112,18 +134,34 @@ function resampleMotif(motif, factor) {
   if ((w & 1) === 0) w += (factor >= 1 ? 1 : -1);
   const h = Math.max(9, Math.round(motif.h * factor));
 
+  // Symmetric half-away-from-zero rounding so mirror-partner offsets dx and -dx
+  // always map to exact mirror-partner source columns (JS Math.round(-0.5)===0 is asymmetric!).
+  const symRound = (v) => (v >= 0 ? Math.floor(v + 0.5) : -Math.floor(-v + 0.5));
+
   if (motif.nativePinzi) {
     const rows = Array.from({ length: h }, () => new Uint8Array(w));
+    const srcMidX = motif.w / 2;
+    const dstMidX = w / 2;
+    const scaleX = w / motif.w;
     for (let r = 0; r < h; r++) {
-      const sr = Math.min(motif.h - 1, Math.floor((r / h) * motif.h));
+      const sr = Math.min(motif.h - 1, Math.floor(((r + 0.5) / h) * motif.h));
       const soff = 0.5 * (sr & 1);
       const doff = 0.5 * (r & 1);
       const maxC = (r & 1) === 1 ? (w - 1) : w;
       const smax = (sr & 1) === 1 ? (motif.w - 1) : motif.w;
+      const srcCenterIdx = (smax - 1) / 2;
       for (let c = 0; c < maxC; c++) {
-        const u = (c + 0.5 + doff) / w;
-        const sc = Math.max(0, Math.min(smax - 1, Math.floor(u * motif.w - soff)));
-        rows[r][c] = motif.rows[sr][sc];
+        const dx = (c + 0.5 + doff) - dstMidX;
+        const srcX = srcMidX + dx / scaleX;
+        const scDelta = (srcX - 0.5 - soff) - srcCenterIdx;
+        const sc = Math.max(0, Math.min(smax - 1, Math.round(srcCenterIdx + symRound(scDelta * 2) / 2)));
+        // Exact mirror pairing for symmetric tie-breaking on half-integer center indices
+        const scSym = (dx < 0)
+          ? Math.max(0, Math.min(smax - 1, Math.floor(srcX - soff + 1e-9)))
+          : (dx > 0
+            ? Math.max(0, Math.min(smax - 1, (smax - 1) - Math.floor((motif.w - srcX) - soff + 1e-9)))
+            : Math.floor(srcCenterIdx));
+        rows[r][c] = motif.rows[sr][scSym];
       }
     }
     return { w, h, rows, nativePinzi: true };
@@ -133,12 +171,12 @@ function resampleMotif(motif, factor) {
   const halfNew = (w - 1) / 2;
   const halfOld = (motif.w - 1) / 2;
   for (let r = 0; r < h; r++) {
-    const sr = Math.min(motif.h - 1, Math.floor((r + 0.5) / h * motif.h));
+    const sr = Math.min(motif.h - 1, Math.floor(((r + 0.5) / h) * motif.h));
     const srcRow = motif.rows[sr];
     const row = new Uint8Array(w);
     for (let c = 0; c < w; c++) {
       const dx = (c - halfNew) / factor;
-      const sc = Math.max(0, Math.min(motif.w - 1, Math.round(halfOld + dx)));
+      const sc = Math.max(0, Math.min(motif.w - 1, Math.round(halfOld + symRound(dx))));
       row[c] = srcRow[sc];
     }
     rows.push(row);
@@ -638,8 +676,13 @@ function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, band
  */
 function composePanel(state, customMotif) {
   const pal = PALETTES[state.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
-  const technique = state.technique === 'embroidery' ? 'embroidery' : (state.technique === 'ikat' || state.centreMode === 'ikat' ? 'ikat' : 'brocade');
-  const lattice = technique === 'embroidery' ? 'square' : (state.lattice || 'pinzi');
+  const technique = state.technique === 'embroidery'
+    ? 'embroidery'
+    : (state.technique === 'warp_jacquard'
+      ? 'warp_jacquard'
+      : (state.technique === 'ikat' || state.centreMode === 'ikat' ? 'ikat' : 'brocade'));
+  // 经线提花（双层重经）与双面绣固定使用田字方格图纸；单面织（纬线显花）默认使用品字斜格图纸
+  const lattice = (technique === 'embroidery' || technique === 'warp_jacquard') ? 'square' : (state.lattice || 'pinzi');
   const seed = state.seed || 21;
   const rng = makeRng(seed);
   const figureCells = [];
@@ -1265,9 +1308,19 @@ function composePanel(state, customMotif) {
       const sepMode = state.separator || 'diamonds';
       const sepCol = fCol(2), sepCol2 = fCol(0);
 
+      const mirrorSum = cLo + cHi - 1;
       for (let k = 0; k < nCells; k++) {
         const figId = rawSeq[k % rawSeq.length] || 'coconut';
-        const cx = Math.round(cLo + cellW * (k + 0.5));
+        let cx;
+        if ((nCells & 1) === 1 && k === Math.floor(nCells / 2)) {
+          cx = Math.floor(mirrorSum / 2);
+        } else if (k < nCells / 2) {
+          cx = Math.round(cLo + cellW * (k + 0.5) - 0.5);
+        } else {
+          const mirrorK = nCells - 1 - k;
+          const mirrorCx = Math.round(cLo + cellW * (mirrorK + 0.5) - 0.5);
+          cx = mirrorSum - mirrorCx;
+        }
         const isRightHalf = !isHeroCustom && k >= Math.floor((nCells + 1) / 2);
         const useAlt = (k & 1) === 1;
         const fillW = isHeroCustom ? cellW * 0.96 : cellW * 0.88;
@@ -1283,7 +1336,17 @@ function composePanel(state, customMotif) {
         });
 
         if (k < nCells - 1 && sepMode !== 'none') {
-          const sx = Math.round(cLo + cellW * (k + 1));
+          const sepMid = (nCells - 2) / 2;
+          let sx;
+          if (k < sepMid) {
+            sx = Math.round(cLo + cellW * (k + 1) - 0.5);
+          } else if (k === sepMid) {
+            sx = Math.floor(mirrorSum / 2);
+          } else {
+            const mirrorSepK = (nCells - 2) - k;
+            const mirrorSx = Math.round(cLo + cellW * (mirrorSepK + 1) - 0.5);
+            sx = mirrorSum - mirrorSx;
+          }
           if (sepMode === 'stripes') {
             for (let rr = paneLo + 2; rr <= paneHi - 2; rr++) grid[sx * nr + rr] = (rr & 1) === 0 ? sepCol : sepCol2;
           } else {
@@ -1329,6 +1392,75 @@ function composePanel(state, customMotif) {
     }
   }
 
+  // If technique === 'warp_jacquard' (经线提花 · 双层经线 · 田字格):
+  // Upper & lower warp layers are pre-wound in fixed vertical colour bands BEFORE weaving.
+  // Once wound, every column's pattern colour is strictly locked to its pre-wound upper warp
+  // and its ground colour to its lower warp (forming yin-yang complementary double-face weave).
+  let warpUpperCol = null;
+  let warpLowerCol = null;
+  let warpJacquardPreset = null;
+  if (technique === 'warp_jacquard') {
+    const presetId = state.warpJacquardPreset || 'festival_dual';
+    const preset = WARP_JACQUARD_PRESETS.find((p) => p.id === presetId) || WARP_JACQUARD_PRESETS[0];
+    warpJacquardPreset = preset.id;
+    warpUpperCol = new Int16Array(nc);
+    warpLowerCol = new Int16Array(nc);
+
+    const upperCache = {};
+    const lowerCache = {};
+    const getUpperIdx = (hex) => {
+      const k = String(hex).toUpperCase();
+      if (upperCache[k]) return upperCache[k];
+      const idx = pushCol(hexToRgb(k), 2);
+      isGround[idx] = 0;
+      upperCache[k] = idx;
+      return idx;
+    };
+    const getLowerIdx = (hex) => {
+      const k = String(hex).toUpperCase();
+      if (lowerCache[k]) return lowerCache[k];
+      const idx = pushCol(hexToRgb(k), 0);
+      isGround[idx] = 1;
+      lowerCache[k] = idx;
+      return idx;
+    };
+
+    // Build symmetric left-to-right dual-layer warp column assignments across 0..nc-1
+    const halfSpan = Math.ceil(nc / 2);
+    const totalWeight = preset.zones.reduce((acc, z) => acc + z.weight, 0);
+    for (let c = 0; c < halfSpan; c++) {
+      const frac = c / Math.max(1, halfSpan);
+      let acc = 0;
+      let zone = preset.zones[preset.zones.length - 1];
+      for (let zi = 0; zi < preset.zones.length; zi++) {
+        acc += preset.zones[zi].weight / totalWeight;
+        if (frac < acc) { zone = preset.zones[zi]; break; }
+      }
+      const upIdx = getUpperIdx(zone.upper);
+      const loIdx = getLowerIdx(zone.lower);
+      warpUpperCol[c] = upIdx;
+      warpLowerCol[c] = loIdx;
+      const mc = nc - 1 - c;
+      warpUpperCol[mc] = upIdx;
+      warpLowerCol[mc] = loIdx;
+    }
+
+    // Lock every cell in column c to (warpUpperCol[c] if pattern, else warpLowerCol[c])
+    for (let c = 0; c < nc; c++) {
+      const upIdx = warpUpperCol[c];
+      const loIdx = warpLowerCol[c];
+      warpCol[c] = loIdx;
+      for (let r = 0; r < nr; r++) {
+        const idx = c * nr + r;
+        const cur = grid[idx];
+        const isPat = cur > 0 && !isGround[cur];
+        gground[idx] = loIdx;
+        warpDyed[idx] = 0;
+        grid[idx] = isPat ? upIdx : loIdx;
+      }
+    }
+  }
+
   // Compute per-row edge yarn colour so horizontal fringes (e.g. Festival Skirt / Belt)
   // inherit the exact horizontal stripe/ground yarn colour exiting each row!
   const rowEdgeCol = new Int16Array(nr).fill(1);
@@ -1354,7 +1486,7 @@ function composePanel(state, customMotif) {
   );
 
   return {
-    nc, nr, grid, gground, warpDyed, warpCol, rowEdgeCol, colours, isGround, colourSlotMap,
+    nc, nr, grid, gground, warpDyed, warpCol, warpUpperCol, warpLowerCol, warpJacquardPreset, rowEdgeCol, colours, isGround, colourSlotMap,
     lattice, technique, figureCells, paletteId: pal.id, paneLo: rLo, paneHi: rHi, seed,
     fiberProfile: state.fiberProfile || 'handspun',
     yarnSlotOrder: Array.isArray(state.yarnSlotOrder) ? state.yarnSlotOrder.slice() : [0, 1, 2, 3, 4],
@@ -1373,17 +1505,45 @@ function composePanel(state, customMotif) {
 }
 
 /**
+ * Build symmetric left-to-right dual-layer warp hex assignments (upper = pick-up pattern, lower = ground)
+ * for any column width `nc` and Warp-Jacquard preset ID.
+ */
+function buildWarpJacquardColumnHexes(nc, presetId) {
+  const preset = WARP_JACQUARD_PRESETS.find((p) => p.id === presetId) || WARP_JACQUARD_PRESETS[0];
+  const upperHex = new Array(nc);
+  const lowerHex = new Array(nc);
+  const halfSpan = Math.ceil(nc / 2);
+  const totalWeight = preset.zones.reduce((acc, z) => acc + z.weight, 0);
+  for (let c = 0; c < halfSpan; c++) {
+    const frac = c / Math.max(1, halfSpan);
+    let acc = 0;
+    let zone = preset.zones[preset.zones.length - 1];
+    for (let zi = 0; zi < preset.zones.length; zi++) {
+      acc += preset.zones[zi].weight / totalWeight;
+      if (frac < acc) { zone = preset.zones[zi]; break; }
+    }
+    upperHex[c] = zone.upper;
+    lowerHex[c] = zone.lower;
+    const mc = nc - 1 - c;
+    upperHex[mc] = zone.upper;
+    lowerHex[mc] = zone.lower;
+  }
+  return { preset, upperHex, lowerHex };
+}
+
+/**
  * Build a single-motif tile (used for Create Motif preview and 3-way Pinzi comparison).
  */
 function composeSingleMotif(motif, paletteId, opts = {}) {
   const pal = PALETTES[paletteId] || PALETTES.cobalt;
-  const lattice = opts.lattice || 'pinzi';
+  const technique = opts.technique === 'warp_jacquard' ? 'warp_jacquard' : 'brocade';
+  const lattice = technique === 'warp_jacquard' ? 'square' : (opts.lattice || 'pinzi');
   const brushHexes = getPaletteBrushHexes(pal);
   const paneRgb = hexToRgb(brushHexes[0]);
   const figThreads = applyYarnSlotOrder(brushHexes.slice(1), opts.yarnSlotOrder).map(hexToRgb);
 
   const colours = [[0, 0, 0], paneRgb];
-  const isGround = new Uint8Array(figThreads.length + 3);
+  const isGround = new Uint8Array(64);
   isGround[1] = 1;
   const figSlots = [];
   for (let i = 0; i < figThreads.length; i++) {
@@ -1403,9 +1563,53 @@ function composeSingleMotif(motif, paletteId, opts = {}) {
     lattice, flipX: false, skewTest: !!opts.skewTest
   });
 
+  let warpUpperCol = null;
+  let warpLowerCol = null;
+  let warpJacquardPreset = null;
+  if (technique === 'warp_jacquard') {
+    const map = buildWarpJacquardColumnHexes(nc, opts.warpJacquardPreset || 'festival_dual');
+    warpJacquardPreset = map.preset.id;
+    warpUpperCol = new Int16Array(nc);
+    warpLowerCol = new Int16Array(nc);
+    const upCache = {};
+    const loCache = {};
+    const getUp = (hex) => {
+      const k = String(hex).toUpperCase();
+      if (upCache[k]) return upCache[k];
+      colours.push(hexToRgb(k));
+      const idx = colours.length - 1;
+      isGround[idx] = 0;
+      upCache[k] = idx;
+      return idx;
+    };
+    const getLo = (hex) => {
+      const k = String(hex).toUpperCase();
+      if (loCache[k]) return loCache[k];
+      colours.push(hexToRgb(k));
+      const idx = colours.length - 1;
+      isGround[idx] = 1;
+      loCache[k] = idx;
+      return idx;
+    };
+    for (let c = 0; c < nc; c++) {
+      const upIdx = getUp(map.upperHex[c]);
+      const loIdx = getLo(map.lowerHex[c]);
+      warpUpperCol[c] = upIdx;
+      warpLowerCol[c] = loIdx;
+      warpCol[c] = loIdx;
+      for (let r = 0; r < nr; r++) {
+        const idx = c * nr + r;
+        const cur = grid[idx];
+        const isPat = cur > 0 && !isGround[cur];
+        gground[idx] = loIdx;
+        grid[idx] = isPat ? upIdx : loIdx;
+      }
+    }
+  }
+
   return {
-    nc, nr, grid, gground, warpDyed, warpCol, colours, isGround,
-    lattice, paletteId: pal.id, paneLo: 0, paneHi: nr - 1, seed: opts.seed || 21
+    nc, nr, grid, gground, warpDyed, warpCol, warpUpperCol, warpLowerCol, warpJacquardPreset, colours, isGround,
+    lattice, technique, paletteId: pal.id, paneLo: 0, paneHi: nr - 1, seed: opts.seed || 21
   };
 }
 
@@ -1473,8 +1677,9 @@ function symmetricTies(a, b, r, maxFloat, pattern) {
 function weavePanel(panel, userOpts = {}) {
   const technique = userOpts.technique || panel.technique || 'brocade';
   const isEmbroidery = technique === 'embroidery';
-  const maxFloat = isEmbroidery ? 3 : (userOpts.maxFloat !== undefined ? userOpts.maxFloat : 3);
-  const tiePattern = isEmbroidery ? 'none' : (userOpts.tiePattern || 'twill');
+  const isWarpJacquard = technique === 'warp_jacquard';
+  const maxFloat = (isEmbroidery || isWarpJacquard) ? 3 : (userOpts.maxFloat !== undefined ? userOpts.maxFloat : 3);
+  const tiePattern = (isEmbroidery || isWarpJacquard) ? 'none' : (userOpts.tiePattern || 'twill');
   const backCarry = isEmbroidery ? 0 : (userOpts.backCarry !== undefined ? userOpts.backCarry : 10);
   const stitch = userOpts.stitch || 2;
   const warpAspect = userOpts.warpAspect || (isEmbroidery ? 1.0 : (panel.lattice === 'pinzi' ? 0.80 : 0.92));
@@ -1630,8 +1835,8 @@ function weavePanel(panel, userOpts = {}) {
     technique,
     runs,
     faceties,
-    backFloats: isEmbroidery ? [] : backFloats,
-    backPasses: isEmbroidery ? [] : backPasses,
+    backFloats: (isEmbroidery || isWarpJacquard) ? [] : backFloats,
+    backPasses: (isEmbroidery || isWarpJacquard) ? [] : backPasses,
     backties,
     rodOfRow,
     colTone,
@@ -1996,6 +2201,16 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
     out.push(`      <line x1="${x0.toFixed(1)}" y1="${(yc - 0.12 * hh).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(yc - 0.12 * hh).toFixed(1)}" stroke="${rgbToHex(dk)}" stroke-width="${(hh * 0.84).toFixed(1)}" stroke-linecap="butt"/>`);
     out.push(`      <line x1="${x0.toFixed(1)}" y1="${yc.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${yc.toFixed(1)}" stroke="${rgbToHex(base)}" stroke-width="${(hh * 0.78).toFixed(1)}" stroke-linecap="butt"/>`);
     out.push(`      <line x1="${x0.toFixed(1)}" y1="${(yc + 0.18 * hh).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(yc + 0.18 * hh).toFixed(1)}" stroke="${rgbToHex(crown)}" stroke-width="${(hh * 0.24).toFixed(1)}" stroke-linecap="butt"/>`);
+    // Crisp dark vertical brick separators between every adjacent cell in a multi-cell run
+    if (run.b > run.a) {
+      const sepCol = mixScalar(colours[gground[run.a * nr + run.r] || 1], 0, 0.55);
+      const sepHex = rgbToHex(sepCol);
+      const sepW = Math.max(1.1, Px * 0.13).toFixed(1);
+      for (let sc = run.a + 1; sc <= run.b; sc++) {
+        const sxc = ((sc + off) * Px).toFixed(1);
+        out.push(`      <line x1="${sxc}" y1="${(yc - 0.45 * hh).toFixed(1)}" x2="${sxc}" y2="${(yc + 0.45 * hh).toFixed(1)}" stroke="${sepHex}" stroke-width="${sepW}" stroke-linecap="butt"/>`);
+      }
+    }
     for (let ti = 0; ti < run.ties.length; ti++) {
       const t = run.ties[ti];
       const shift = pinzi ? ((run.r & 1) * Math.floor(b / 2)) : 0;
@@ -2298,8 +2513,56 @@ function extractPatternRodPlan(woven) {
   };
 }
 
+/**
+ * Authentic Hainan Li Dual-Layer Warp-Faced Pick-Up Presets (经线提花 · 上/下双层经线整经预设).
+ * Each zone defines a fixed (upper, lower) warp colour pair wound on the loom from outer selvedge to centre.
+ * Once wound, column colours are locked: picking up upper warp reveals `upper` on front (`lower` on back).
+ */
+const WARP_JACQUARD_PRESETS = [
+  {
+    id: 'festival_dual',
+    nameZh: '五彩双层经',
+    nameEn: 'Festival Dual-Warp',
+    descZh: '红黑织边 + 绿/橘、玫红/天蓝、天蓝/朱红三段双层经条',
+    zones: [
+      { weight: 0.06, upper: '#F2C94C', lower: '#D4322A' },
+      { weight: 0.03, upper: '#F2C94C', lower: '#161A22' },
+      { weight: 0.27, upper: '#46C92B', lower: '#DF4C26' },
+      { weight: 0.05, upper: '#F2C94C', lower: '#161A22' },
+      { weight: 0.27, upper: '#E02E7C', lower: '#2E88D4' },
+      { weight: 0.05, upper: '#F2C94C', lower: '#161A22' },
+      { weight: 0.27, upper: '#2E88D4', lower: '#D4322A' }
+    ]
+  },
+  {
+    id: 'classic_red_black',
+    nameZh: '传统红黑经',
+    nameEn: 'Classic Crimson-Gold',
+    descZh: '外侧明黄/玄黑经条 + 中心象牙白/朱红双层经',
+    zones: [
+      { weight: 0.06, upper: '#E8B838', lower: '#B7382C' },
+      { weight: 0.34, upper: '#E8B838', lower: '#181C24' },
+      { weight: 0.04, upper: '#EFE5C8', lower: '#181C24' },
+      { weight: 0.56, upper: '#EFE5C8', lower: '#B7382C' }
+    ]
+  },
+  {
+    id: 'indigo_ivory',
+    nameZh: '靛蓝银白经',
+    nameEn: 'Indigo-Ivory Warp',
+    descZh: '朱红织边 + 全幅银白上层经 / 靛蓝下层经（正反阴阳互补）',
+    zones: [
+      { weight: 0.06, upper: '#E8B838', lower: '#B7382C' },
+      { weight: 0.04, upper: '#EFE5C8', lower: '#161A22' },
+      { weight: 0.90, upper: '#EFE5C8', lower: '#164A6C' }
+    ]
+  }
+];
+
 module.exports = {
   WARP_STRIPE_PRESETS,
+  WARP_JACQUARD_PRESETS,
+  buildWarpJacquardColumnHexes,
   rowOffset,
   applyCustomWarpStripes,
   extractPatternRodPlan,

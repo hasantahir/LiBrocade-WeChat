@@ -18,13 +18,23 @@
   <!-- Reserved Multimedia Showcase Slot (图文/视频框架预留位) -->
   <view class="section-head">
     <text class="section-title">{{zh ? '非遗影像与图文展厅' : 'Heritage Media Gallery'}}</text>
-    <text class="section-badge">{{zh ? '内容持续补充中' : 'Curated Media'}}</text>
+    <text class="section-badge ugc-btn" catchtap="onOpenUgcModal">+ {{zh ? '会员投稿' : 'Submit Story'}}</text>
   </view>
   <view class="glass media-placeholder-card">
     <view class="media-video-box">
       <view class="media-play-circle">▶</view>
       <view class="media-video-title">{{zh ? '《黎锦千年：纺染织绣纪录片》' : 'Documentary: 3,000 Years of Li Brocade'}}</view>
-      <view class="media-video-sub">{{zh ? '图文 / 视频展播预留框架 · 接入正式素材后一键播放' : 'Reserved video & photo story slot for upcoming heritage media'}}</view>
+      <view class="media-video-sub">{{zh ? '支持会员上传黎锦文化图文/影像素材 · 经平台审核后公开展示' : 'Members can submit heritage photos & stories — published after platform review'}}</view>
+    </view>
+    <view wx:if="{{ugcItems.length > 0}}" class="ugc-feed">
+      <view class="ugc-feed-item" wx:for="{{ugcItems}}" wx:key="id">
+        <view class="row-between">
+          <text class="ugc-feed-title">{{item.title}}</text>
+          <text class="ugc-feed-tag">{{item.status === 'approved' ? (zh ? '已展示' : 'Live') : (zh ? '待平台审核' : 'Pending Review')}}</text>
+        </view>
+        <view class="ugc-feed-desc">{{item.summary}}</view>
+        <view class="ugc-feed-meta">{{item.author}} · {{item.category}} · {{item.createdAt}}</view>
+      </view>
     </view>
   </view>
 
@@ -59,15 +69,45 @@
   </view>
   <view class="glass timeline-card">
     <view class="tl-item" wx:for="{{timeline}}" wx:key="era">
-      <view class="tl-era">{{item.era}}</view>
+      <view class="tl-era">{{zh ? item.era : item.eraEn}}</view>
       <view class="tl-content">
-        <view class="tl-title">{{item.titleZh}}</view>
-        <view class="tl-desc">{{item.descZh}}</view>
+        <view class="tl-title">{{zh ? item.titleZh : item.titleEn}}</view>
+        <view class="tl-desc">{{zh ? item.descZh : item.descEn}}</view>
       </view>
     </view>
   </view>
 
   <view class="btn-primary" style="margin-top: 24rpx;" catchtap="onOpenStudio" hover-class="btn-press">
     ✨ {{zh ? '进入「符号及创作」亲自织一幅' : 'Open Studio & Weave Your Own'}}
+  </view>
+
+  <!-- Compact Heritage Credits & Filing Footer -->
+  <view class="footer-note">
+    <view class="footer-line">{{zh ? '研发：Hasan T Abbas · 唐劭岩（Tang Shaoyan）' : 'Developers: Hasan T Abbas · Tang Shaoyan'}}</view>
+    <view class="footer-line">{{zh ? '非遗共创：符桂英（Guiying (Sarah) Fu） · 王芳 · 杨美娇' : 'Heritage Co-Creators: Guiying (Sarah) Fu · Wang Fang · Yang Meijiao'}}</view>
+    <view class="footer-icp">{{zh ? 'ICP / 小程序备案号：主体备案推进中，完成后公示 · AGPLv3 / 商业双许可' : 'ICP / Filing: Entity registration in progress · AGPLv3 / Commercial Dual License'}}</view>
+  </view>
+
+  <!-- Member Culture UGC Submission Modal -->
+  <view wx:if="{{showUgcModal}}" class="modal-mask" catchtap="onCloseUgcModal">
+    <view class="glass modal-box" catchtap="onNoop">
+      <view class="row-between" style="margin-bottom: 14rpx;">
+        <text class="modal-title">🏛️ {{zh ? '黎锦文化 · 会员投稿' : 'Submit Heritage Story'}}</text>
+        <text class="modal-x" catchtap="onCloseUgcModal">✕</text>
+      </view>
+      <view class="ugc-notice">{{zh ? '提交后将进入平台审核队列，审核通过后将在「文化介绍」展厅公开展示并保留作者署名。' : 'Submissions enter the platform review queue and are published with creator credit once approved.'}}</view>
+      <view class="field-label">{{zh ? '投稿标题 *' : 'Title *'}}</view>
+      <input class="field-input" value="{{ugcTitle}}" maxlength="48" placeholder="{{zh ? '例如：五指山润方言龙被纹样口述史' : 'e.g. Oral history of Baisha Run motifs'}}" bindinput="onUgcTitleInput" />
+      <view class="field-label">{{zh ? '内容分类' : 'Category'}}</view>
+      <input class="field-input" value="{{ugcCategory}}" maxlength="24" placeholder="{{zh ? '例如：非遗故事 / 老织物图文 / 影像记录' : 'e.g. Story / Photo Archive / Documentary'}}" bindinput="onUgcCategoryInput" />
+      <view class="field-label">{{zh ? '图文介绍或背景说明 *' : 'Summary / Description *'}}</view>
+      <textarea class="field-textarea" value="{{ugcSummary}}" maxlength="320" placeholder="{{zh ? '请简述纹样寓意、出处或传承人故事...' : 'Describe the heritage story, motif meaning or source...'}}" bindinput="onUgcSummaryInput" />
+      <view class="field-label">{{zh ? '视频链接或素材备注（选填）' : 'Video Ref / Media Note (Optional)'}}</view>
+      <input class="field-input" value="{{ugcVideoNote}}" maxlength="120" placeholder="{{zh ? '可填写视频号标题或素材说明' : 'Video link or media note'}}" bindinput="onUgcVideoNoteInput" />
+      <view class="ugc-img-btn" catchtap="onPickUgcImage" hover-class="btn-press">
+        {{ugcImagePath ? (zh ? '✓ 已附入实拍配图（点此更换）' : '✓ Photo attached (tap to replace)') : (zh ? '📷 附入配图（选填）' : '📷 Attach Photo (Optional)')}}
+      </view>
+      <view class="btn-primary" style="margin-top: 18rpx;" catchtap="onSubmitUgc" hover-class="btn-press">{{zh ? '提交平台审核' : 'Submit for Review'}}</view>
+    </view>
   </view>
 </view>

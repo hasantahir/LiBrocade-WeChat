@@ -21,7 +21,7 @@ const FORMAT_BASE = {
 
 const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'crosses', 'stripes', 'key', 'waves', 'stones', 'ikat'];
 const VALID_FRINGE_DIRS = ['auto', 'vertical', 'horizontal', 'none'];
-const VALID_TECHNIQUES = ['brocade', 'ikat', 'embroidery'];
+const VALID_TECHNIQUES = ['brocade', 'warp_jacquard', 'ikat', 'embroidery'];
 const VALID_FIBERS = ['handspun', 'kapok', 'combed', 'silk'];
 const DESIGN_QUERY_KEYS = ['remix', 'palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech'];
 
@@ -37,7 +37,8 @@ function makeDefaultGauge() {
 function makeDefaultDesign() {
   return {
     palette: 'hainan_indigo',
-    technique: 'brocade', // 'brocade' (哈/杞/赛) | 'ikat' (美孚) | 'embroidery' (白沙润)
+    technique: 'brocade', // 'brocade' (单面织·纬显花/品字格) | 'warp_jacquard' (经线提花·双层经/田字格) | 'ikat' (美孚) | 'embroidery' (白沙润)
+    warpJacquardPreset: 'festival_dual',
     fiberProfile: 'handspun', // 'handspun' | 'kapok' | 'combed' | 'silk'
     yarnSlotOrder: [0, 1, 2, 3, 4], // O(1) yarn colour slot permutation (换纱序)
     warpStripeSeq: [], // Stage 2 Warp-Stripe Sequence Builder: [{ colorIdx: 0..5, ends: 1..12 }]
@@ -349,7 +350,7 @@ App({
     if (q.lattice === 'square' || q.lattice === 'pinzi') d.lattice = q.lattice;
     if (q.tech && VALID_TECHNIQUES.indexOf(q.tech) >= 0) {
       d.technique = q.tech;
-      if (q.tech === 'embroidery') d.lattice = 'square';
+      if (q.tech === 'embroidery' || q.tech === 'warp_jacquard') d.lattice = 'square';
       else if (q.tech === 'ikat') { d.centreMode = 'ikat'; d.ikat = true; }
     }
     if (q.ikat !== undefined && !q.cm) {
@@ -543,8 +544,20 @@ App({
     return false;
   },
 
+  syncTabBarLang() {
+    if (typeof wx === 'undefined' || typeof wx.setTabBarItem !== 'function') return;
+    const isZh = this.globalData.lang !== 'en';
+    const labels = isZh
+      ? ['文化介绍', '织锦学习', '符号及创作', '我的']
+      : ['Culture', 'Learn', 'Studio', 'Mine'];
+    for (let i = 0; i < labels.length; i++) {
+      try { wx.setTabBarItem({ index: i, text: labels[i] }); } catch (e) {}
+    }
+  },
+
   toggleLang() {
     this.globalData.lang = this.globalData.lang === 'zh' ? 'en' : 'zh';
+    this.syncTabBarLang();
     this.schedulePersist();
     return this.globalData.lang;
   },

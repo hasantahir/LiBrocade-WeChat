@@ -3,7 +3,7 @@
 const app = getApp();
 const { PALETTES, setPhotoPalette, getPaletteBrushHexes } = require('../../engine/palettes');
 const { DOODLE_TEMPLATES, SAMPLE_TXT_CHART, BANDS, STAMP_LIBRARY, getStampMotif, stampMotifOntoDoodleGrid } = require('../../engine/motifs');
-const { composeSingleMotif, composeBandPreview, weavePanel } = require('../../engine/pinzi');
+const { composeSingleMotif, composeBandPreview, weavePanel, WARP_JACQUARD_PRESETS, buildWarpJacquardColumnHexes } = require('../../engine/pinzi');
 const { renderCloth, renderDraft, renderArtisanChart } = require('../../engine/renderer');
 const {
   analyzePhotoQuality,
@@ -21,6 +21,7 @@ const {
   mirrorGridQuad
 } = require('../../engine/importer');
 const storage = require('../../engine/storage');
+const { recognizeTraditionalSymbol } = require('../../engine/symbol-recognizer');
 
 const MAX_DOODLE_UNDO = 20;
 const MIN_DOODLE_SIZE = 11;
@@ -66,6 +67,8 @@ Page({
     symmetryMode: 'none', // 'none' | 'lr' | 'quad'
     symmetryHint: '',
     extractedGridText: '25×25',
+    recognizedSymbols: [],
+    doodleRecognizedSymbols: [],
     stats: { bricks: 0, maxColorsRow: 2, level: 'good', labelZh: '很好织 · 品字对齐', labelEn: 'Pinzi Ready' },
 
     // Item 2: Border Band
@@ -84,6 +87,8 @@ Page({
     // Artisan Chart Designer state (11..180 cells, Pinzi or Square, L/R + T/B mirror, 1x..8x zoom + chart PNG download)
     doodleSize: 21,
     doodlePinzi: true,
+    doodleWarpPreset: 'festival_dual',
+    warpJacquardPresets: WARP_JACQUARD_PRESETS,
     doodleMirror: true,
     doodleMirrorTB: false,
     doodleBrush: 1,
@@ -143,6 +148,7 @@ Page({
       activeTab: initialTab,
       doodleSize: initSize,
       doodlePinzi: savedDoodle ? savedDoodle.pinzi : true,
+      doodleWarpPreset: (savedDoodle && savedDoodle.warpPreset) || (app.globalData.design && app.globalData.design.warpJacquardPreset) || 'festival_dual',
       doodleMirror: savedDoodle ? savedDoodle.mirror : true,
       doodleMirrorTB: savedDoodle ? !!savedDoodle.mirrorTB : false,
       doodleBrush: savedDoodle ? savedDoodle.brush : 1
@@ -184,6 +190,7 @@ Page({
     storage.saveDoodleDraft({
       size: this.data.doodleSize,
       pinzi: this.data.doodlePinzi,
+      warpPreset: this.data.doodleWarpPreset,
       mirror: this.data.doodleMirror,
       mirrorTB: this.data.doodleMirrorTB,
       brush: this.data.doodleBrush,
@@ -634,9 +641,11 @@ Page({
     }
 
     this.currentImportedMotif = motif;
+    const recognizedSymbols = recognizeTraditionalSymbol(motif, 3);
     this.setData({
       stats: motif.stats,
       extractedGridText: `${motif.w}×${motif.h}`,
+      recognizedSymbols,
       detectedBandLabel: zh ? bandMeta.nameZh : bandMeta.nameEn,
       activeColorModeLabel: zh ? pal.nameZh : pal.nameEn,
       activeGroundHex: pal.paneGround || pal.ground,
@@ -802,6 +811,40 @@ Page({
     this.applyConfirmedToStudio();
   },
 
+  onApplyRecognizedSymbol(e) {
+    const figId = e.currentTarget.dataset.fig;
+    const nameZh = e.currentTarget.dataset.zh || figId;
+    const nameEn = e.currentTarget.dataset.en || figId;
+    if (!figId) return;
+    app.haptic('medium');
+    const d = app.globalData.design;
+    if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
+    d.centreMode = 'figures';
+    d.figure = figId;
+    d.figureSequence = [figId, figId, figId, figId, figId];
+    d.ikat = false;
+    app.globalData.pendingStudioMode = 'face';
+    app.persistState({ recordRecent: true });
+    wx.showToast({
+      title: this.data.zh ? `已织入传统纹样「${nameZh}」` : `Applied heritage motif: ${nameEn}`,
+      icon: 'none',
+      duration: 1500
+    });
+    setTimeout(() => wx.navigateBack({ delta: 1 }), 260);
+  },
+
+  onRecognizeDoodleSymbol() {
+    if (!this.doodleRows) return;
+    app.haptic();
+    const N = this.data.doodleSize;
+    const trimmed = trimMotifGrid({ w: N, h: N, rows: this.doodleRows, nativePinzi: this.data.doodlePinzi }, 0);
+    const matches = recognizeTraditionalSymbol(trimmed, 3);
+    this.setData({ doodleRecognizedSymbols: matches });
+    if (!matches.length) {
+      wx.showToast({ title: this.data.zh ? '请先在画布绘制纹样再识别' : 'Draw a motif first to identify', icon: 'none' });
+    }
+  },
+
   applyConfirmedToStudio() {
     if (!this.currentImportedMotif) return;
     app.haptic('medium');
@@ -964,24 +1007,24 @@ Page({
     const out = Array.from({ length: N }, () => new Uint8Array(N));
     const rOff = Math.max(0, Math.floor((N - tpl.h) / 2)) & ~1;
     const cOff = Math.max(0, Math.floor((N - tpl.w) / 2));
-    const mid = Math.floor(tpl.w / 2);
     for (let r = 0; r < Math.min(N - rOff, tpl.h); r++) {
       const src = tpl.rows[r];
       const dr = rOff + r;
       if (!this.data.doodlePinzi || (dr & 1) === 0) {
         for (let c = 0; c < Math.min(N - cOff, tpl.w); c++) out[dr][cOff + c] = src[c];
       } else {
-        for (let c = 0; c < Math.min(N - cOff, tpl.w); c++) {
-          const s = src[c];
-          if (!s) continue;
-          const isStem = (c === 0 || src[c - 1] === 0) && (c === tpl.w - 1 || src[c + 1] === 0);
-          if (isStem && c === mid && cOff + mid - 1 >= 0 && cOff + mid < N - 1) {
-            out[dr][cOff + mid - 1] = s;
-            out[dr][cOff + mid] = s;
-          } else {
-            const tc = Math.max(0, Math.min(N - 2, cOff + (c < mid ? c : c - 1)));
-            out[dr][tc] = s;
-          }
+        // Exact symmetric 1-2-1 Pinzi mapping: odd-row brick k spans [k+0.5, k+1.5),
+        // overlapping blueprint cells k and k+1; smaller non-zero colour wins on ties
+        // so axially symmetric templates remain 100% axially symmetric.
+        for (let k = -1; k < tpl.w; k++) {
+          const dc = cOff + k;
+          if (dc < 0 || dc >= N - 1) continue;
+          const v0 = (k >= 0 && k < tpl.w) ? src[k] : 0;
+          const v1 = (k + 1 >= 0 && k + 1 < tpl.w) ? src[k + 1] : 0;
+          let s = 0;
+          if (v0 > 0 && v1 > 0) s = Math.min(v0, v1);
+          else s = v0 || v1;
+          if (s > 0) out[dr][dc] = s;
         }
       }
     }
@@ -998,8 +1041,30 @@ Page({
 
   onToggleDoodlePinzi() {
     app.haptic();
-    this.setData({ doodlePinzi: !this.data.doodlePinzi }, () => {
+    const nextPinzi = !this.data.doodlePinzi;
+    const patch = { doodlePinzi: nextPinzi };
+    if (!nextPinzi && this.data.doodleBrush === 0) {
+      patch.doodleBrush = 1;
+      patch.lastPaintBrush = 1;
+    }
+    this.setData(patch, () => {
       this.drawDoodleAll();
+      this.scheduleDoodleSave();
+    });
+  },
+
+  onPickDoodleWarpPreset(e) {
+    app.haptic();
+    const preset = e.currentTarget.dataset.preset || 'festival_dual';
+    this.setData({ doodleWarpPreset: preset }, () => {
+      this.drawDoodleAll();
+      this.scheduleDoodleSave();
+    });
+  },
+
+  onPickWarpPickup() {
+    app.haptic();
+    this.setData({ doodleBrush: 1, lastPaintBrush: 1, doodlePanMode: false, doodleStampMode: false }, () => {
       this.scheduleDoodleSave();
     });
   },
@@ -1321,23 +1386,44 @@ Page({
       const rLo = Math.max(0, N - 1 - rFromTopHi);
       const rHi = Math.min(N - 1, N - 1 - rFromTopLo);
 
-      // Batch painted bricks by yarn color (1..5) for ultra-fast GPU fill
-      for (let s = 1; s <= 5; s++) {
-        ctx.fillStyle = colors[s] || colors[1];
-        ctx.beginPath();
-        for (let r = rLo; r <= rHi; r++) {
-          const y = (N - 1 - r) * ch;
-          const off = (pinzi && (r & 1) === 1) ? 0.5 : 0;
-          const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
-          const row = this.doodleRows[r];
-          const cEnd = Math.min(maxC - 1, cHi);
-          for (let c = cLo; c <= cEnd; c++) {
-            if (row[c] === s) {
-              ctx.rect((c + off) * cw + gap, y + gap, Math.max(0.5, cw - gap * 2), Math.max(0.5, ch - gap * 2));
+      // Batch painted bricks by yarn color (1..5), or lock strictly to pre-wound dual-layer warp column colors in Warp-Jacquard mode!
+      if (!pinzi) {
+        const wmap = buildWarpJacquardColumnHexes(N, this.data.doodleWarpPreset || 'festival_dual');
+        // 1. Paint lower-layer warp ground strips per column
+        for (let c = cLo; c <= cHi; c++) {
+          ctx.fillStyle = wmap.lowerHex[c] || colors[0];
+          ctx.fillRect(c * cw, vy0, cw + 0.35, vy1 - vy0);
+        }
+        // 2. Paint picked-up upper-layer warp cells per column (any non-zero cell raises that column's locked upper warp!)
+        for (let c = cLo; c <= cHi; c++) {
+          ctx.fillStyle = wmap.upperHex[c] || colors[1];
+          ctx.beginPath();
+          for (let r = rLo; r <= rHi; r++) {
+            if (this.doodleRows[r][c] > 0) {
+              const y = (N - 1 - r) * ch;
+              ctx.rect(c * cw + gap, y + gap, Math.max(0.5, cw - gap * 2), Math.max(0.5, ch - gap * 2));
             }
           }
+          ctx.fill();
         }
-        ctx.fill();
+      } else {
+        for (let s = 1; s <= 5; s++) {
+          ctx.fillStyle = colors[s] || colors[1];
+          ctx.beginPath();
+          for (let r = rLo; r <= rHi; r++) {
+            const y = (N - 1 - r) * ch;
+            const off = (pinzi && (r & 1) === 1) ? 0.5 : 0;
+            const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
+            const row = this.doodleRows[r];
+            const cEnd = Math.min(maxC - 1, cHi);
+            for (let c = cLo; c <= cEnd; c++) {
+              if (row[c] === s) {
+                ctx.rect((c + off) * cw + gap, y + gap, Math.max(0.5, cw - gap * 2), Math.max(0.5, ch - gap * 2));
+              }
+            }
+          }
+          ctx.fill();
+        }
       }
 
       // 1-cell fine grid (shown whenever zoomed enough that cells are >= 3.5px)
@@ -1415,7 +1501,12 @@ Page({
     const lat = pinzi ? 'pinzi' : 'square';
     const palId = app.globalData.design.palette;
     const trimmed = trimMotifGrid({ w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, 0);
-    const tile = composeSingleMotif(trimmed, palId, { lattice: lat, pad: 1 });
+    const tile = composeSingleMotif(trimmed, palId, {
+      lattice: lat,
+      technique: pinzi ? 'brocade' : 'warp_jacquard',
+      warpJacquardPreset: this.data.doodleWarpPreset || 'festival_dual',
+      pad: 1
+    });
     const woven = weavePanel(tile, { maxFloat: 5, tiePattern: 'twill' });
 
     this.withCachedCanvas('#doodleWovenCanvas', (ctx, w, h) => {
@@ -1543,8 +1634,12 @@ Page({
     d.figure = 'custom';
     d.figureSequence = ['custom', 'custom', 'custom', 'custom', 'custom'];
     d.ikat = false;
-    // Preserve exact grid type chosen by the artisan (Pinzi or Square)!
+    // Preserve exact grid type & weaving technique chosen by the artisan (Pinzi Weft Brocade or Square Warp Jacquard)!
     d.lattice = nativePinzi ? 'pinzi' : 'square';
+    d.technique = nativePinzi ? 'brocade' : 'warp_jacquard';
+    if (!nativePinzi) {
+      d.warpJacquardPreset = this.data.doodleWarpPreset || 'festival_dual';
+    }
     app.globalData.pendingStudioMode = 'face';
     app.persistState({ recordRecent: true });
     wx.navigateBack({ delta: 1 });

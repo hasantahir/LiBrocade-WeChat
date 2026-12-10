@@ -15,10 +15,14 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 - **Extended Vector & Industrial Textile Exporters (`engine/exporters.js`, `pages/studio/`):**
   - Added pure-JS zero-dependency encoders for **20 professional formats**: Native Vector **PDF 1.4**, Flat-Colour **CAD SVG**, **1-bit 300 DPI TIFF**, **24-bit BMP**, Jacquard **EP / WEA / S01 / DAT**, and Embroidery **DST / PES / EXP / JEF / VP3** (plus **WIF / SVG / JPG / TXT / CSV / JSON / LaTeX**).
   - Added **Stitch / Dot Matrix / Vector** 3-view preview modes, crisp dark cell-to-cell separators, flat vivid default (daylight gradient OFF by default), `＋`/`－` precision zoom (`0.5×–6.0×`), reusable **Motif Unit Library** (`engine/storage.js`), **2-Level Motif Taxonomy** (`传统纹样` 6 subcategories + `创新纹样`), **Creator Attribution**, and built-in **Tool Usage Tutorial**.
-  - Added **4-Tab Platform Architecture** (`文化介绍` / `织锦学习` / `符号及创作` / `我的`), reserved video/media frameworks, compliance **Login/Registration** & traceable **Open-Source / Commercial IP License Application** (`engine/auth.js`).
+  - Added **4-Tab Platform Architecture** (`文化介绍` / `织锦学习` / `符号及创作` / `我的`), full bilingual EN/ZH parity (including `wx.setTabBarItem` sync across all 4 tabs), compliance **Filing & Team Credits Footer** (`Hasan T Abbas`, `唐劭岩（Tang Shaoyan）`, `符桂英`, `王芳`, `杨美娇`), and `Dialogs/` packaging exclusion.
+  - Added **Warp Jacquard (经线提花 · 双层经线 · 田字格)** across Studio and the 180-cell Chart Designer (`WARP_JACQUARD_PRESETS`, `buildWarpJacquardColumnHexes`, column-locked dual-layer rendering, binary warp pick-up tool, and yin-yang complementary back face), plus cleaned up single-face weft brocade back-pass rendering (`engine/renderer.js`).
+  - Added **On-Device Traditional Symbol Recognizer** (`engine/symbol-recognizer.js`) matching photographed or hand-drawn motifs against documented traditional Li symbols with Top-3 confidence scores, cultural meaning, and 1-tap standard motif apply.
+  - Upgraded **Creator Registration** (`engine/auth.js`, `pages/mine/`) with phone validation, certificate type & photo upload (`非遗传承人证 / 职业技能证 / 教师资格证`), profile visibility toggle, and automatic **Free Open-Source (AGPLv3) vs Commercial Tier** assignment.
+  - Added **3-Tier Work Archive & Publication Settings** (`engine/storage.js`: `private / public_free / public_paid` with CNY license fee & purchasable license preview card) and **Member UGC Submission + Platform Review Queue** (`engine/ugc.js` on `pages/culture/`, `pages/learn/`, and `pages/mine/`).
   - Added `devtools`-only Canvas 2D safe-area workaround & haptic shake guard so WeChat DevTools 2.x simulators debug cleanly (zero impact on real devices).
   - Added project task roadmap (`ROADMAP.md`).
-- `tests/run.js`: expanded to **90 automated checks** (all passing).
+- `tests/run.js`: expanded to **98 automated checks** (all passing; main package ~975 KB).
 
 ---
 

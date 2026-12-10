@@ -669,9 +669,10 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   const userScale = opts.userScale || 1.0;
 
   const { panel, runs, backFloats, backPasses, colTone, rowTone, stitch, warpAspect } = woven;
-  const { nc, nr, gground, warpDyed, warpCol, rowEdgeCol, colours, lattice, seed, twinedCord } = panel;
+  const { nc, nr, gground, warpDyed, warpCol, warpUpperCol, warpLowerCol, rowEdgeCol, colours, lattice, seed, twinedCord } = panel;
   const isEmbroidery = (woven.technique || panel.technique) === 'embroidery';
-  const pinzi = !isEmbroidery && lattice === 'pinzi';
+  const isWarpJacquard = (woven.technique || panel.technique) === 'warp_jacquard';
+  const pinzi = !isEmbroidery && !isWarpJacquard && lattice === 'pinzi';
   const b = stitch || 2;
   const isBack = mode === 'back';
   const ts = woven.threadSize || 0.08;
@@ -826,11 +827,15 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     let c = visColLo;
     while (c <= visColHi) {
       const idx = c * nr + r;
-      const gi = warpDyed[idx] > 0 ? warpDyed[idx] : (gground[idx] || 1);
+      const gi = (isWarpJacquard && isBack && warpUpperCol)
+        ? warpUpperCol[c]
+        : (warpDyed[idx] > 0 ? warpDyed[idx] : (gground[idx] || 1));
       let c1 = c + 1;
       while (c1 <= visColHi) {
         const i2 = c1 * nr + r;
-        const g2 = warpDyed[i2] > 0 ? warpDyed[i2] : (gground[i2] || 1);
+        const g2 = (isWarpJacquard && isBack && warpUpperCol)
+          ? warpUpperCol[c1]
+          : (warpDyed[i2] > 0 ? warpDyed[i2] : (gground[i2] || 1));
         if (g2 !== gi) break;
         c1++;
       }
@@ -884,34 +889,40 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   ctx.rect(0, 0, revealX, clothH);
   ctx.clip();
 
-  // 3. Discontinuous back-of-cloth weft turns (omitted on Run double-face embroidery)
-  if (isBack && !isEmbroidery) {
+  // 3. Discontinuous back-of-cloth weft turns (neat tucked returns; omitted on double-face embroidery & warp jacquard)
+  if (isBack && !isEmbroidery && !isWarpJacquard) {
+    ctx.save();
     ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.72;
     for (const p of backPasses) {
       if (p.r < visRowLo || p.r > visRowHi) continue;
-      const col = mixScalar(colours[p.ci], 0, 0.14);
-      ctx.strokeStyle = rgbCss(col);
-      ctx.lineWidth = Math.max(0.9, 0.42 * Py);
+      if (!p.next || p.next.r >= maxRow) continue;
+      const q = p.next;
+      if (Math.abs(q.r - p.r) > 2) continue;
       const hi = (p.r & 1) === 0;
       const offP = rowOffset(lattice, p.r);
-      const x0 = ((hi ? (p.b + 0.85) : (p.a + 0.15)) + offP) * Px;
+      const offQ = rowOffset(lattice, q.r);
+      const x0 = ((hi ? (p.b + 0.92) : (p.a + 0.08)) + offP) * Px;
       const y0 = (p.r + 0.5) * Py;
-      if (p.next && p.next.r < maxRow) {
-        const q = p.next;
-        const offQ = rowOffset(lattice, q.r);
-        const x3 = ((hi ? (q.b + 0.85) : (q.a + 0.15)) + offQ) * Px;
-        const y3 = (q.r + 0.5) * Py;
-        const bulge = (hi ? 0.65 : -0.65) * Px;
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.bezierCurveTo(x0 + bulge, y0, x3 + bulge, y3, x3, y3);
-        ctx.stroke();
-      }
+      const x3 = ((hi ? (q.b + 0.92) : (q.a + 0.08)) + offQ) * Px;
+      const y3 = (q.r + 0.5) * Py;
+      // Skip long horizontal jumps so stray flying arcs never clutter the back view
+      if (Math.abs(x3 - x0) > 3.2 * Px) continue;
+      const col = mixScalar(colours[p.ci], 0, 0.28);
+      ctx.strokeStyle = rgbCss(col);
+      ctx.lineWidth = Math.max(0.7, 0.26 * Py);
+      const bulge = (hi ? 0.22 : -0.22) * Px;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.bezierCurveTo(x0 + bulge, y0, x3 + bulge, y3, x3, y3);
+      ctx.stroke();
     }
+    ctx.restore();
   }
 
-  // 4. Matte Spun-Cotton Pattern Floats — strictly aligned to horizontal repp rows (zero vertical waver or protruding twist ticks)
-  const activeRuns = (isBack && !isEmbroidery) ? backFloats : runs;
+  // 4. Matte Spun-Cotton Pattern Floats — strictly aligned to horizontal repp rows
+  // On Warp Jacquard back face, lower warp shows where upper warp floated on front (阴阳互补双面)
+  const activeRuns = (isBack && !isEmbroidery && !isWarpJacquard) ? backFloats : runs;
   const renderStyle = (opts.renderStyle === 'dot' || opts.renderStyle === 'vector') ? opts.renderStyle : 'stitch';
   const hh = (isEmbroidery ? 0.86 : 0.84) * Py;
   const ge = (isEmbroidery ? 0.06 : 0.055) * Px;
@@ -950,8 +961,9 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     if (isAnimating && (run.a + (isEmbroidery ? 0 : rowOffset(lattice, run.r))) * Px > revealX + Px) continue;
 
     const slub = (1 - slubAmp) + (slubAmp * 2) * hash(run.a, run.r, seed + 17);
-    const base = boostVivid(scaleRgb(colours[run.ci], rowTone[run.r] * slub));
-    const off = isEmbroidery ? 0 : rowOffset(lattice, run.r);
+    const runCi = (isWarpJacquard && isBack && warpLowerCol) ? warpLowerCol[run.a] : run.ci;
+    const base = boostVivid(scaleRgb(colours[runCi], rowTone[run.r] * slub));
+    const off = (isEmbroidery || isWarpJacquard) ? 0 : rowOffset(lattice, run.r);
     const len = run.b - run.a + 1;
     const x0 = (run.a + off) * Px + ge;
     const x1 = (run.a + off + len) * Px - ge;
@@ -960,7 +972,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     const yc = (run.r + 0.5) * Py;
 
     if (renderStyle === 'dot') {
-      const pureCol = boostVivid(colours[run.ci]);
+      const pureCol = boostVivid(colours[runCi]);
       const rad = Math.max(0.8, Math.min(Px, Py) * 0.38);
       for (let sc = run.a; sc <= run.b; sc++) {
         addBucket(dotCircles, pureCol, [(sc + 0.5 + off) * Px, yc, rad]);
@@ -969,7 +981,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     }
 
     if (renderStyle === 'vector' || !yarns) {
-      const pureCol = renderStyle === 'vector' ? boostVivid(colours[run.ci]) : base;
+      const pureCol = renderStyle === 'vector' ? boostVivid(colours[runCi]) : base;
       addBucket(flatRects, pureCol, [x0, yc - hh * 0.5, w, hh]);
       if (renderStyle === 'vector' && useCellSeparators && len > 1) {
         const gcolV = colours[gground[run.a * nr + run.r] || 1];
