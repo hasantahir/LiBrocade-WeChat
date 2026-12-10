@@ -1726,6 +1726,29 @@ function recordingCtx() {
       gitignore.includes('Dialogs/') && dialogsIgnored &&
       missingHandlers.length === 0,
       missingHandlers.length ? `missing=${missingHandlers.join(',')}` : 'all credits, bilingual fields & handlers ok');
+
+    // 10t. RequestDialogs_02 updates: Back button removed from Studio UI; Draft has zero phantom black backties & supports 90deg rotation
+    const studioWxml = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxml'), 'utf8');
+    const studioJs = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    setDesign({ format: 'panel', palette: 'cobalt', centreMode: 'crosses', threadSize: 0.07, lattice: 'pinzi', technique: 'brocade' });
+    const wCross = app.buildCurrentWoven();
+    const dCtxFlat = recordingCtx();
+    const dCtxRot = recordingCtx();
+    const layFlat = renderer.renderDraft(dCtxFlat, wCross, 390, 760, { draftMode: 'pinzi', rotate90: false, topInset: 90, bottomInset: 150 });
+    const layRot = renderer.renderDraft(dCtxRot, wCross, 390, 760, { draftMode: 'pinzi', rotate90: true, userScale: 1.5, topInset: 90, bottomInset: 150 });
+    const blackDotsFlat = dCtxFlat.calls.filter((c) => c[0] === 'arc').length;
+    const hasRotateCall = dCtxRot.calls.some((c) => c[0] === 'rotate');
+    const rotMethodMatch = /onToggleRotate\s*\(\)\s*\{[\s\S]*?\n\s*\},/.exec(studioJs);
+    const rotKeepsDraft = !!(rotMethodMatch && !rotMethodMatch[0].includes("viewMode:"));
+    check('Studio removes Back button; Draft matches front cloth (zero phantom black backties) & rotates 90deg cleanly',
+      !studioWxml.includes('onToggleBack') &&
+      rotKeepsDraft &&
+      blackDotsFlat === 0 &&
+      hasRotateCall &&
+      layRot.rotate90 === true &&
+      layRot.localW > layFlat.localW &&
+      layRot.cellW > layFlat.cellW,
+      `backBtnRemoved=${!studioWxml.includes('onToggleBack')}, rotKeepsDraft=${rotKeepsDraft}, blackDots=${blackDotsFlat}, flatCellW=${layFlat.cellW.toFixed(2)}, rotCellW=${layRot.cellW.toFixed(2)}`);
   }
 
   setDesign({});

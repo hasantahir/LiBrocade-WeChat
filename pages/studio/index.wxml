@@ -63,7 +63,7 @@
     catchtap="onOpenSheet"
     hover-class="pill-press"
   >
-    <text>{{viewMode === 'back' ? (design.technique === 'warp_jacquard' ? (zh ? '背面 · 经线提花阴阳双面' : 'Back · Warp Pick-Up Yin-Yang') : (design.technique === 'embroidery' ? (zh ? '背面 · 双面绣正反同纹' : 'Back · Double-Face') : (zh ? '背面 · 单面织断纬过线' : 'Back · Single-Face Carries'))) : (design.technique === 'warp_jacquard' ? (zh ? '经线提花(田字格)' : 'Warp Pick-Up') : formatLabel) + ' · ' + centreLabel + ' · ' + threadSizeText}}</text>
+    <text>{{(design.technique === 'warp_jacquard' ? (zh ? '经线提花(田字格)' : 'Warp Pick-Up') : formatLabel) + ' · ' + centreLabel + ' · ' + threadSizeText}}</text>
   </view>
 
   <!-- Bottom-Left Quick Create (1-Tap Pinzi Doodle & Photo) + 1-Tap WeChat Share -->
@@ -91,13 +91,10 @@
     <view class="glass-dark float-btn {{isRotated ? 'float-btn-active' : ''}}" catchtap="onToggleRotate" hover-class="pill-press">
       <text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
     </view>
-    <view class="glass-dark float-btn" catchtap="onCycleZoom" hover-class="pill-press">
+    <view wx:if="{{viewMode !== 'draft'}}" class="glass-dark float-btn" catchtap="onCycleZoom" hover-class="pill-press">
       <text>{{zoomLevel === 'hero' ? (zh ? '全幅' : 'Full') : (zoomLevel === 'full' ? (zh ? '微距' : 'Macro') : (zh ? '特写' : 'Hero'))}}</text>
     </view>
-    <view class="glass-dark float-btn {{viewMode === 'back' ? 'float-btn-active' : ''}}" catchtap="onToggleBack" hover-class="pill-press">
-      <text>{{viewMode === 'back' ? (zh ? '正面' : 'Face') : (zh ? '背面' : 'Back')}}</text>
-    </view>
-    <view class="glass-dark float-btn {{renderStyle !== 'stitch' ? 'float-btn-active' : ''}}" catchtap="onCycleRenderStyle" hover-class="pill-press">
+    <view wx:if="{{viewMode !== 'draft'}}" class="glass-dark float-btn {{renderStyle !== 'stitch' ? 'float-btn-active' : ''}}" catchtap="onCycleRenderStyle" hover-class="pill-press">
       <text>{{renderStyle === 'dot' ? (zh ? '点阵' : 'Dot') : (renderStyle === 'vector' ? (zh ? '矢量' : 'Vector') : (zh ? '针迹' : 'Stitch'))}}</text>
     </view>
     <view class="glass-dark float-btn {{viewMode === 'draft' ? 'float-btn-active' : ''}}" catchtap="onToggleDraft" hover-class="pill-press">

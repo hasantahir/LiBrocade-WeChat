@@ -311,7 +311,7 @@ Page({
       isDevtools,
       careMode: !!app.globalData.careMode,
       stories: enrichedStories,
-      viewMode: ui.viewMode || 'face',
+      viewMode: (ui.viewMode === 'draft' ? 'draft' : 'face'),
       zoomLevel: ui.zoomLevel || 'full',
       exportKind: pc.exportKind || 'postcard',
       exportBg: pc.exportBg || 'paper',
@@ -332,7 +332,7 @@ Page({
     const nav = app.computeNavMetrics();
     const patch = { ...nav, careMode: !!app.globalData.careMode };
     if (app.globalData.pendingStudioMode) {
-      patch.viewMode = app.globalData.pendingStudioMode;
+      patch.viewMode = app.globalData.pendingStudioMode === 'draft' ? 'draft' : 'face';
       app.globalData.pendingStudioMode = '';
       this.panX = 0;
       this.panY = 0;
@@ -671,8 +671,6 @@ Page({
         if (viewMode === 'draft') {
           const d = app.globalData.design;
           const activeFig = (d.figureSequence && d.figureSequence[activeSlot >= 0 ? activeSlot : 0]) || d.figure || 'coconut';
-          const hasCustomStripes = Array.isArray(d.warpStripeSeq) && d.warpStripeSeq.length > 0;
-          const useSingleMotif = (d.centreMode === 'figures' && !(hasCustomStripes && this.data.draftPanelMode)) || draftMode === 'compare';
 
           if (draftMode === 'compare') {
             const motif = (activeFig === 'custom' && app.globalData.customMotif)
@@ -699,25 +697,18 @@ Page({
             return;
           }
 
-          let wovenDraft;
-          if (useSingleMotif) {
-            const motif = (activeFig === 'custom' && app.globalData.customMotif)
-              ? app.globalData.customMotif
-              : getFigure(activeFig);
-            const tile = composeSingleMotif(motif, d.palette, {
-              lattice: draftMode === 'square' ? 'square' : 'pinzi',
-              skewTest: draftMode === 'skewed',
-              yarnSlotOrder: d.yarnSlotOrder,
-              pad: 2,
-              seed: d.seed
-            });
-            wovenDraft = weavePanel(tile, { maxFloat: 5, tiePattern: 'twill' });
-          } else {
-            wovenDraft = app.buildCurrentWoven({
-              lattice: draftMode === 'square' ? 'square' : 'pinzi',
-              skewTest: draftMode === 'skewed'
-            });
-          }
+          // Always build the EXACT full active cloth for the weaver's draft so the grid matches the front cloth 1:1!
+          const wovenDraft = app.buildCurrentWoven({
+            lattice: draftMode === 'square' ? 'square' : 'pinzi',
+            skewTest: draftMode === 'skewed'
+          });
+          const isLand = w > h;
+          const fDir = wovenDraft.fringeDir || wovenDraft.panel.fringeDir || 'vertical';
+          const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, wovenDraft.panel.nc * 0.072) : Math.max(5.5, wovenDraft.panel.nr * 0.068));
+          const spanW = (wovenDraft.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (wovenDraft.warpAspect || 0.8);
+          const spanH = wovenDraft.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
+          const autoRot = isLand && (spanH > spanW);
+          const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
 
           const totalRows = wovenDraft.panel.nr;
           const draftPanelMode = this.data.draftPanelMode || '';
@@ -726,22 +717,31 @@ Page({
           const floatThreshold = this.data.floatThreshold || 0;
           const floatReport = scanLongFloats(wovenDraft, floatThreshold > 0 ? floatThreshold : 5);
           const highlightRodId = draftPanelMode === 'rods' ? (this.data.highlightRodId || 0) : 0;
+          const topInset = this.data.isDevtools ? 4 : ((this.data.navTop || 48) + (this.data.navHeight || 32) + 42);
+          const baseBottom = this.data.isDevtools ? 4 : (148 + (draftStepMode ? 44 : 0));
+          const subPanelExtra = this.data.isDevtools ? 0 : (draftPanelMode === 'cross' ? 136 : (draftPanelMode === 'rods' ? 92 : 0));
           const draftLayout = renderDraft(ctx, wovenDraft, w, h, {
             draftMode,
             guides: 8,
-            highlightPinzi: draftMode === 'pinzi' && !draftStepMode && !draftPanelMode && useSingleMotif,
+            highlightPinzi: false,
+            rotate90,
+            userScale: this.userScale || 1.0,
+            panX: this.panX || 0,
+            panY: this.panY || 0,
+            topInset,
             activeRow,
             floatThreshold,
             floatReport: floatThreshold > 0 ? floatReport : null,
             showPegPlan: draftPanelMode === 'rods',
             highlightRodId,
-            bottomInset: draftPanelMode === 'cross' ? 196 : (draftPanelMode === 'rods' ? 132 : 0)
+            bottomInset: baseBottom + subPanelExtra
           });
           this.lastDraftWoven = wovenDraft;
           this.lastDraftLayout = draftLayout;
           const sc = classifyScreening(wovenDraft.screening, d.technique, zh);
           const draftPatch = {
             canvasReady: true,
+            isRotated: rotate90,
             screening: wovenDraft.screening,
             screeningLevel: sc.level,
             screeningLevelLabel: sc.label,
@@ -1017,12 +1017,18 @@ Page({
       return;
     }
 
-    // Direct Tap-on-Row inside Loom Mode (织稿) to inspect that weft pick's Cross-Section Strip
+    // Direct Tap-on-Row inside Loom Mode (织稿) to inspect that weft pick's Cross-Section Strip (supports rotated & zoomed drafts!)
     if (this.data.viewMode === 'draft' && this.data.draftMode !== 'compare' && this.lastDraftLayout && this.lastDraftWoven) {
       const L = this.lastDraftLayout;
-      if (tx >= L.ox && tx <= L.ox + L.chartW && ty >= L.oy && ty <= L.oy + L.chartH) {
-        const pickedRow = Math.max(0, Math.min(L.nr - 1, Math.floor((L.oy + L.chartH - ty) / L.cellH)));
-        const pickedCol = Math.max(0, Math.min(L.nc - 1, Math.floor((tx - L.ox) / L.cellW)));
+      const sc = L.userScale || 1;
+      const dx = (tx - (L.cx + (L.panX || 0))) / sc;
+      const dy = (ty - (L.cy + (L.panY || 0))) / sc;
+      // Inverse of +PI/2 rotation: (x', y') = (dy, -dx)
+      const lx = (L.rotate90 ? dy : dx) + (L.localW || 0) / 2;
+      const ly = (L.rotate90 ? -dx : dy) + (L.localH || 0) / 2;
+      if (lx >= L.ox && lx <= L.ox + L.chartW && ly >= L.oy && ly <= L.oy + L.chartH) {
+        const pickedRow = Math.max(0, Math.min(L.nr - 1, Math.floor((L.oy + L.chartH - ly) / L.cellH)));
+        const pickedCol = Math.max(0, Math.min(L.nc - 1, Math.floor((lx - L.ox) / L.cellW)));
         const b = this.lastDraftWoven.stitch || 2;
         const startEnd = Math.max(0, pickedCol * b - 10);
         app.haptic();
@@ -1074,7 +1080,7 @@ Page({
     this.manualRotate = nextRot;
     this.panX = 0;
     this.panY = 0;
-    this.setData({ isRotated: nextRot, viewMode: this.data.viewMode === 'draft' ? 'face' : this.data.viewMode }, () => this.redraw(1));
+    this.setData({ isRotated: nextRot }, () => this.redraw(1));
   },
 
   onStepZoom(e) {
@@ -1167,7 +1173,16 @@ Page({
   onToggleDraft() {
     app.haptic();
     const next = this.data.viewMode === 'draft' ? 'face' : 'draft';
-    this.setData({ viewMode: next }, () => {
+    const d = app.globalData.design || {};
+    const isSquareCloth = d.technique === 'warp_jacquard' || d.technique === 'embroidery' || d.lattice === 'square';
+    const patch = { viewMode: next };
+    if (next === 'draft' && this.data.draftMode !== 'compare') {
+      patch.draftMode = isSquareCloth ? 'square' : 'pinzi';
+    }
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.setData(patch, () => {
       this.redraw(1);
       this.queuePersist();
     });
@@ -1358,7 +1373,7 @@ Page({
   },
 
   onCanvasTouchStart(e) {
-    if (this.data.viewMode === 'draft' || !e.touches) return;
+    if ((this.data.viewMode === 'draft' && this.data.draftMode === 'compare') || !e.touches) return;
     if (this.interactEndTimer) { clearTimeout(this.interactEndTimer); this.interactEndTimer = null; }
     if (e.touches.length >= 2) {
       const dx = e.touches[0].x - e.touches[1].x;
@@ -1378,7 +1393,7 @@ Page({
   },
 
   onCanvasTouchMove(e) {
-    if (this.data.viewMode === 'draft' || !e.touches) return;
+    if ((this.data.viewMode === 'draft' && this.data.draftMode === 'compare') || !e.touches) return;
     if (e.touches.length >= 2) {
       // 2-finger pinch strictly zooms IN & OUT around the midpoint between both fingers
       const dx = e.touches[0].x - e.touches[1].x;

@@ -1273,8 +1273,14 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const showRods = opts.showRods !== false;
   const showPegPlan = !!opts.showPegPlan;
   const highlightRodId = Number(opts.highlightRodId) || 0;
+  const rotate90 = !!opts.rotate90;
+  const userScale = Math.max(0.5, Math.min(6.0, Number(opts.userScale) || 1));
+  const panX = Number(opts.panX) || 0;
+  const panY = Number(opts.panY) || 0;
+  const topInset = Number(opts.topInset) || 0;
+  const bottomInset = Number(opts.bottomInset) || 0;
 
-  const { panel, faceties, backties, rodOfRow } = woven;
+  const { panel, faceties, rodOfRow } = woven;
   const { nc, nr, grid, colours, isGround, warpCol } = panel;
   const isStaggered = draftMode !== 'square';
 
@@ -1291,20 +1297,34 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const pegStripW = showPegPlan ? Math.min(92, Math.max(44, pegCols * 5 + 10)) : 0;
   const warpStripH = showPegPlan ? 16 : 0;
 
-  const rightMargin = showPegPlan ? (pegStripW + 18) : (showRods ? 26 : 10);
+  // Screen safe area box, then optionally rotate 90° clockwise (matching renderCloth!) + apply user zoom/pan
   const pad = 12;
-  const topPad = pad + (showPegPlan ? warpStripH + 8 : 0);
-  const botPad = pad + (opts.bottomInset ? Number(opts.bottomInset) : 0);
-  const availW = Math.max(10, width - pad - rightMargin);
-  const availH = Math.max(10, height - topPad - botPad);
+  const boxW = Math.max(20, width - pad * 2);
+  const boxH = Math.max(20, height - topInset - bottomInset - pad * 2);
+  const cx = pad + boxW / 2;
+  const cy = topInset + pad + boxH / 2;
+
+  const localW = rotate90 ? boxH : boxW;
+  const localH = rotate90 ? boxW : boxH;
+
+  const rightMargin = showPegPlan ? (pegStripW + 14) : (showRods ? 22 : 4);
+  const topMargin = showPegPlan ? (warpStripH + 8) : 0;
+  const availW = Math.max(10, localW - rightMargin);
+  const availH = Math.max(10, localH - topMargin);
 
   const yFactor = isStaggered ? 0.66 : 1.0;
   const cellW = Math.min(availW / nc, availH / (nr * yFactor));
   const cellH = cellW * yFactor;
   const chartW = nc * cellW;
   const chartH = nr * cellH;
-  const ox = pad + (availW - chartW) / 2;
-  const oy = topPad + (availH - chartH) / 2;
+  const ox = (availW - chartW) / 2;
+  const oy = topMargin + (availH - chartH) / 2;
+
+  ctx.save();
+  ctx.translate(cx + panX, cy + panY);
+  if (userScale !== 1) ctx.scale(userScale, userScale);
+  if (rotate90) ctx.rotate(Math.PI / 2);
+  ctx.translate(-localW / 2, -localH / 2);
 
   // Zone A (Top): Warp-End Colour & Selvedge Stripe Strip (经纱排列)
   if (showPegPlan && warpCol && warpCol.length === nc) {
@@ -1340,7 +1360,7 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   }
 
   ctx.strokeStyle = 'rgba(27, 38, 59, 0.22)';
-  ctx.lineWidth = 0.5;
+  ctx.lineWidth = 0.5 / userScale;
   ctx.beginPath();
   for (let r = 0; r <= nr; r++) {
     ctx.moveTo(0, r * cellH);
@@ -1364,7 +1384,7 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
 
   if (guides > 0) {
     ctx.strokeStyle = 'rgba(38, 66, 148, 0.55)';
-    ctx.lineWidth = 1.0;
+    ctx.lineWidth = 1.0 / userScale;
     ctx.beginPath();
     for (let c = guides; c < nc; c += guides) {
       ctx.moveTo(c * cellW, 0);
@@ -1377,15 +1397,20 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     ctx.stroke();
   }
 
-  for (let r = 0; r < nr; r++) {
-    const off = isStaggered ? 0.5 * (r & 1) : 0;
-    for (let c = 0; c < nc; c++) {
-      const idx = c * nr + r;
-      if (faceties[idx] || backties[idx]) {
-        ctx.fillStyle = faceties[idx] ? '#FFFFFF' : '#111111';
-        ctx.beginPath();
-        ctx.arc((c + 0.5 + off) * cellW, (r + 0.5) * cellH, Math.max(1.0, cellH * 0.22), 0, Math.PI * 2);
-        ctx.fill();
+  // Only show crisp front-face tie-down dots when zoomed large enough to read cleanly;
+  // never draw back-of-cloth `backties` in empty ground cells (prevents phantom black motifs!).
+  if (cellH * userScale >= 5.5 && opts.showFaceTies !== false) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    const dotR = Math.min(cellH * 0.20, cellW * 0.22);
+    for (let r = 0; r < nr; r++) {
+      const off = isStaggered ? 0.5 * (r & 1) : 0;
+      for (let c = 0; c < nc; c++) {
+        const idx = c * nr + r;
+        if (faceties[idx]) {
+          ctx.beginPath();
+          ctx.arc((c + 0.5 + off) * cellW, (r + 0.5) * cellH, dotR, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
   }
@@ -1548,7 +1573,8 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
   ctx.restore();
-  return { ox, oy, chartW, chartH, cellW, cellH, nr, nc };
+  ctx.restore();
+  return { ox, oy, chartW, chartH, cellW, cellH, nr, nc, cx, cy, panX, panY, userScale, rotate90, localW, localH };
 }
 
 /**

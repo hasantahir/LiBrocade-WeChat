@@ -22,7 +22,8 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
   - Added **3-Tier Work Archive & Publication Settings** (`engine/storage.js`: `private / public_free / public_paid` with CNY license fee & purchasable license preview card) and **Member UGC Submission + Platform Review Queue** (`engine/ugc.js` on `pages/culture/`, `pages/learn/`, and `pages/mine/`).
   - Added `devtools`-only Canvas 2D safe-area workaround & haptic shake guard so WeChat DevTools 2.x simulators debug cleanly (zero impact on real devices).
   - Added project task roadmap (`ROADMAP.md`).
-- `tests/run.js`: expanded to **98 automated checks** (all passing; main package ~975 KB).
+  - Removed the confusing **Back / Face** toggle button from the Studio canvas (weaving back carries vary by artisan technique) and fixed **Draft (`织稿`)** parity & interactivity: removed phantom black `backties` blobs from empty ground cells, always render the full active cloth 1:1 in Draft mode, and wired full **90° Rotation (`↻ 旋转`)**, **Zoom (`＋ / －`)**, and pinch/pan support into `renderDraft()` (`engine/renderer.js`, `pages/studio/`).
+- `tests/run.js`: expanded to **99 automated checks** (all passing; main package ~977 KB).
 
 ---
 
