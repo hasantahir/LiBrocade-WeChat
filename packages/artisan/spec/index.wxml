@@ -1,5 +1,5 @@
 <!-- packages/artisan/spec/index.wxml — Lazy-Loaded Artisan Technical Spec & Yarn Calculator -->
-<view class="spec-page">
+<view class="spec-page {{isDesktop ? 'is-desktop' : ''}}">
   <view class="top-bar" style="padding-top: {{statusBarHeight + 8}}px;">
     <view class="back-btn" bindtap="onBack">
       <text class="back-icon">‹</text>

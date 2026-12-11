@@ -16,14 +16,15 @@ const FORMAT_BASE = {
   panel:            { nc: 148, nr: 98,  cells: 3, defaultFringe: 'vertical',   nameZh: '标准锦片',   nameEn: 'Panel' },
   scarf:            { nc: 168, nr: 112, cells: 4, defaultFringe: 'vertical',   nameZh: '宽幅围巾',   nameEn: 'Wide Scarf' },
   allover:          { nc: 144, nr: 136, cells: 3, defaultFringe: 'vertical',   nameZh: '满地菱格',   nameEn: 'All-Over' },
-  belt:             { nc: 164, nr: 52,  cells: 5, defaultFringe: 'horizontal', nameZh: '织锦腰带',   nameEn: 'Belt' }
+  belt:             { nc: 56,  nr: 165, cells: 5, defaultFringe: 'vertical',   defaultWeaveDir: 'vertical', nameZh: '织锦腰带', nameEn: 'Belt' }
 };
 
 const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'crosses', 'stripes', 'key', 'waves', 'stones', 'ikat'];
 const VALID_FRINGE_DIRS = ['auto', 'vertical', 'horizontal', 'none'];
+const VALID_WEAVE_DIRS = ['auto', 'horizontal', 'vertical'];
 const VALID_TECHNIQUES = ['brocade', 'warp_jacquard', 'ikat', 'embroidery'];
 const VALID_FIBERS = ['handspun', 'kapok', 'combed', 'silk'];
-const DESIGN_QUERY_KEYS = ['remix', 'palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech'];
+const DESIGN_QUERY_KEYS = ['remix', 'palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech', 'wdir'];
 
 function makeDefaultGauge() {
   return {
@@ -53,6 +54,7 @@ function makeDefaultDesign() {
     separator: 'diamonds',
     band: 'zigzag',
     format: 'heritage_indigo',
+    weaveDir: 'auto', // 'auto' (belt->vertical, others->horizontal) | 'horizontal' | 'vertical'
     fringeDir: 'auto', // 'auto' | 'vertical' | 'horizontal' | 'none'
     seed: 15,
     symmetryLR: true,
@@ -73,6 +75,9 @@ App({
     navHeight: 32,
     navRightPad: 100,
     isLandscape: false,
+    isDesktop: false,
+    isMac: false,
+    platform: '',
     design: makeDefaultDesign(),
     customMotif: null,
     uiPrefs: {
@@ -157,6 +162,7 @@ App({
     if (!PALETTES[merged.palette]) merged.palette = 'hainan_indigo';
     if (VALID_CENTRE_MODES.indexOf(merged.centreMode) < 0) merged.centreMode = 'figures';
     if (VALID_FRINGE_DIRS.indexOf(merged.fringeDir) < 0) merged.fringeDir = 'auto';
+    if (VALID_WEAVE_DIRS.indexOf(merged.weaveDir) < 0) merged.weaveDir = 'auto';
     if (VALID_TECHNIQUES.indexOf(merged.technique) < 0) merged.technique = merged.centreMode === 'ikat' ? 'ikat' : 'brocade';
     if (VALID_FIBERS.indexOf(merged.fiberProfile) < 0) merged.fiberProfile = 'handspun';
     if (!Array.isArray(merged.yarnSlotOrder) || merged.yarnSlotOrder.length < 3) {
@@ -254,16 +260,30 @@ App({
   computeNavMetrics(resizeInfo) {
     try {
       const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+      const dev = wx.getDeviceInfo ? wx.getDeviceInfo() : win;
+      const platform = String((dev && dev.platform) || '').toLowerCase();
       const winW = (resizeInfo && resizeInfo.size && resizeInfo.size.windowWidth) || win.windowWidth || 375;
       const winH = (resizeInfo && resizeInfo.size && resizeInfo.size.windowHeight) || win.windowHeight || 667;
       const isLandscape = winW > winH;
+      const isMac = platform === 'mac';
+      const isDesktop = isMac || platform === 'windows' || winW >= 600;
+      this.globalData.platform = platform;
+      this.globalData.isMac = isMac;
+      this.globalData.isDesktop = isDesktop;
       this.globalData.isLandscape = isLandscape;
 
       const menu = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null;
-      if (menu && menu.height > 0 && menu.left > 0 && menu.left < winW) {
+      if (!isDesktop && menu && menu.height > 0 && menu.left > 0 && menu.left < winW) {
         this.globalData.navTop = Math.max(8, menu.top);
         this.globalData.navHeight = menu.height;
-        this.globalData.navRightPad = Math.max(92, (winW - menu.left) + 12);
+        this.globalData.navRightPad = Math.max(96, (winW - menu.left) + 12);
+      } else if (isDesktop) {
+        // WeChat Desktop (macOS / Windows): keep crisp header clear of desktop window titlebar & capsule
+        const safeRight = (menu && menu.left > 0 && menu.left < winW) ? Math.max(104, (winW - menu.left) + 14) : 112;
+        const safeTop = (menu && menu.top >= 6 && menu.top <= 40) ? menu.top : 12;
+        this.globalData.navTop = safeTop;
+        this.globalData.navHeight = 32;
+        this.globalData.navRightPad = safeRight;
       } else {
         this.globalData.navTop = isLandscape ? 10 : ((win.statusBarHeight || 24) + 6);
         this.globalData.navHeight = 32;
@@ -271,6 +291,8 @@ App({
       }
     } catch (e) {
       this.globalData.isLandscape = false;
+      this.globalData.isDesktop = false;
+      this.globalData.isMac = false;
       this.globalData.navTop = 44;
       this.globalData.navHeight = 32;
       this.globalData.navRightPad = 104;
@@ -279,26 +301,114 @@ App({
       navTop: this.globalData.navTop,
       navHeight: this.globalData.navHeight,
       navRightPad: this.globalData.navRightPad,
-      isLandscape: this.globalData.isLandscape
+      isLandscape: this.globalData.isLandscape,
+      isDesktop: this.globalData.isDesktop,
+      isMac: this.globalData.isMac
     };
   },
 
   haptic(style = 'light') {
     try {
-      if (this._isDevtools === undefined) {
+      if (this._noHaptic === undefined) {
         const dev = wx.getDeviceInfo ? wx.getDeviceInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
-        this._isDevtools = !!(dev && dev.platform === 'devtools');
+        const p = String((dev && dev.platform) || '').toLowerCase();
+        this._noHaptic = (p === 'devtools' || p === 'mac' || p === 'windows');
       }
-      if (this._isDevtools) return;
+      if (this._noHaptic) return;
       wx.vibrateShort({ type: style });
     } catch (e) {}
   },
 
-  resolveFringeDir(fringeDir, format) {
+  /**
+   * Desktop-safe (macOS / Windows WeChat) image save:
+   * Mobile saves directly to Photos Album; macOS/Windows WeChat opens native preview with Save As / Forward.
+   */
+  saveImageSmart(filePath, zh, onDone) {
+    const finish = (ok) => { if (typeof onDone === 'function') onDone(ok); };
+    if (!filePath) { finish(false); return; }
+    if (this.globalData.isDesktop || !wx.saveImageToPhotosAlbum) {
+      wx.previewImage({
+        current: filePath,
+        urls: [filePath],
+        success: () => {
+          if (wx.showToast) {
+            wx.showToast({
+              title: zh ? '已打开大图预览，可点右上角「另存为」保存' : 'Preview opened — use Save As in viewer',
+              icon: 'none',
+              duration: 2400
+            });
+          }
+          finish(true);
+        },
+        fail: () => finish(false)
+      });
+      return;
+    }
+    wx.saveImageToPhotosAlbum({
+      filePath,
+      success: () => finish(true),
+      fail: (err) => {
+        if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) { finish(false); return; }
+        wx.previewImage({ current: filePath, urls: [filePath] });
+        finish(true);
+      }
+    });
+  },
+
+  /**
+   * Desktop-safe (macOS / Windows WeChat) image picker:
+   * On macOS/Windows, maps mobile 'camera' sourceType to ['album'] so Finder/Explorer opens cleanly.
+   */
+  pickImageSmart(source, onPath, onFail) {
+    const isDesktop = !!this.globalData.isDesktop;
+    const srcArr = isDesktop
+      ? ['album']
+      : (source === 'camera' ? ['camera'] : (source === 'album' ? ['album'] : ['album', 'camera']));
+    const fallback = () => {
+      if (!wx.chooseImage) { if (onFail) onFail({ errMsg: 'unsupported' }); return; }
+      wx.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        sourceType: srcArr,
+        success: (r2) => { if (onPath) onPath(r2.tempFilePaths && r2.tempFilePaths[0]); },
+        fail: (e2) => { if (onFail) onFail(e2); }
+      });
+    };
+    if (wx.chooseMedia) {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: srcArr,
+        sizeType: ['compressed'],
+        camera: 'back',
+        success: (res) => {
+          const f = res.tempFiles && res.tempFiles[0];
+          if (onPath) onPath(f && f.tempFilePath);
+        },
+        fail: (err) => {
+          if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) { if (onFail) onFail(err); return; }
+          fallback();
+        }
+      });
+    } else {
+      fallback();
+    }
+  },
+
+  resolveWeaveDir(weaveDir, format) {
+    if (weaveDir === 'vertical' || weaveDir === 'horizontal') return weaveDir;
+    const base = FORMAT_BASE[format] || FORMAT_BASE.panel;
+    return base.defaultWeaveDir || 'horizontal';
+  },
+
+  resolveFringeDir(fringeDir, format, weaveDir) {
     if (fringeDir && fringeDir !== 'auto' && VALID_FRINGE_DIRS.indexOf(fringeDir) >= 0) {
       return fringeDir;
     }
     const base = FORMAT_BASE[format] || FORMAT_BASE.panel;
+    const wdir = this.resolveWeaveDir(weaveDir, format);
+    if (format === 'belt') return wdir === 'horizontal' ? 'horizontal' : 'vertical';
+    if (wdir === 'vertical') return 'vertical';
     return base.defaultFringe || 'vertical';
   },
 
@@ -345,6 +455,7 @@ App({
     if (q.sep === 'diamonds' || q.sep === 'stripes' || q.sep === 'none') d.separator = q.sep;
     if (q.band) d.band = q.band;
     if (q.fmt && FORMAT_BASE[q.fmt]) d.format = q.fmt;
+    if (q.wdir && VALID_WEAVE_DIRS.indexOf(q.wdir) >= 0) d.weaveDir = q.wdir;
     if (q.fdir && VALID_FRINGE_DIRS.indexOf(q.fdir) >= 0) d.fringeDir = q.fdir;
     if (q.seed) d.seed = parseInt(q.seed, 10) || 15;
     if (q.lattice === 'square' || q.lattice === 'pinzi') d.lattice = q.lattice;
@@ -369,17 +480,30 @@ App({
     this.ensureFigureSequence(d);
   },
 
-  getThreadSpec(threadSize, format, lattice) {
+  getThreadSpec(threadSize, format, lattice, weaveDir) {
     const fmt = FORMAT_BASE[format] ? format : 'panel';
     const base = FORMAT_BASE[fmt];
     const ts = Math.max(0.06, Math.min(0.16, Number(threadSize) || 0.08));
     const ratio = 0.08 / ts;
     const lat = lattice || (this.globalData && this.globalData.design && this.globalData.design.lattice) || 'pinzi';
     const pinzi = lat !== 'square';
-    const nc = Math.max(72, Math.min(220, Math.round((base.nc * ratio) / 2) * 2));
+    const wdir = this.resolveWeaveDir(weaveDir !== undefined ? weaveDir : (this.globalData && this.globalData.design && this.globalData.design.weaveDir), fmt);
+
+    let baseNc = base.nc;
+    let baseNr = base.nr;
+    if (fmt === 'belt') {
+      baseNc = wdir === 'horizontal' ? 164 : 56;
+      baseNr = wdir === 'horizontal' ? 52 : 165;
+    } else if (wdir === 'vertical' && base.nc > base.nr) {
+      baseNc = Math.max(56, Math.min(124, base.nr));
+      baseNr = Math.max(125, base.nc);
+    }
+
+    const minNc = (wdir === 'vertical' && fmt === 'belt') ? 40 : 60;
+    const nc = Math.max(minNc, Math.min(220, Math.round((baseNc * ratio) / 2) * 2));
     // Odd number of rows, as librocade expects: rows r and nr - 1 - r then lie on the
     // same offset, so top-bottom mirrored registers (上下对称) match brick for brick.
-    const nr = Math.max(37, Math.min(215, Math.round((base.nr * ratio - 1) / 2) * 2 + 1));
+    const nr = Math.max(37, Math.min(225, Math.round((baseNr * ratio - 1) / 2) * 2 + 1));
     // Pinzi: one brick is two warp ends, so the half-brick shift of alternate rows is
     // exactly one warp end and can be woven. Thread size then changes only the number
     // of bricks. The square lattice keeps 1 to 3 ends per stitch.
@@ -387,8 +511,9 @@ App({
     const maxFloat = ts >= 0.13 ? 2 : (ts >= 0.08 ? 3 : 4);
     return {
       format: fmt,
+      weaveDir: wdir,
       cells: base.cells,
-      defaultFringe: base.defaultFringe,
+      defaultFringe: this.resolveFringeDir('auto', fmt, wdir),
       formatZh: base.nameZh,
       formatEn: base.nameEn,
       threadSize: Math.round(ts * 100) / 100,
@@ -412,7 +537,7 @@ App({
     const cm = d.centreMode || (d.ikat ? 'ikat' : 'figures');
     const palId = d.palette === 'photo' ? 'hainan_indigo' : d.palette;
     const tech = d.technique || (cm === 'ikat' ? 'ikat' : 'brocade');
-    let query = `palette=${palId}&tech=${tech}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
+    let query = `palette=${palId}&tech=${tech}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&wdir=${d.weaveDir || 'auto'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
     if (keepCustom) query += `&cmotif=${encodedCustom}`;
     if (opts && opts.blessingId) query += `&blessing=${opts.blessingId}`;
     return query;
@@ -481,13 +606,14 @@ App({
   buildCurrentWoven(extraOpts = {}) {
     const d = { ...this.globalData.design, ...extraOpts };
     this.ensureFigureSequence(d);
-    const spec = this.getThreadSpec(d.threadSize, d.format, d.lattice);
-    const effectiveFringeDir = this.resolveFringeDir(d.fringeDir, d.format);
+    const effectiveWeaveDir = this.resolveWeaveDir(d.weaveDir, d.format);
+    const spec = this.getThreadSpec(d.threadSize, d.format, d.lattice, effectiveWeaveDir);
+    const effectiveFringeDir = this.resolveFringeDir(d.fringeDir, d.format, effectiveWeaveDir);
     // Composing and weaving a cloth takes tens of milliseconds; pan, pinch and the
     // shuttle animation redraw many times per second without changing the design,
     // so the woven cloth is kept until the design, the custom motif or the palette
     // (the photo palette can be replaced under the same id) changes.
-    const key = JSON.stringify(d);
+    const key = JSON.stringify({ ...d, _wdir: effectiveWeaveDir });
     const motif = this.globalData.customMotif;
     const pal = PALETTES[d.palette];
     const c = this._wovenCache;
@@ -497,6 +623,7 @@ App({
       ...d,
       nc: d.nc || spec.nc,
       nr: d.lattice === 'square' ? nr : (nr | 1),
+      weaveDir: effectiveWeaveDir,
       motifScale: spec.ratio,
       fringeDir: effectiveFringeDir
     }, motif);

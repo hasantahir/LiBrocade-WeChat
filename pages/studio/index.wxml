@@ -1,4 +1,4 @@
-<view class="studio-root {{isLandscape ? 'is-landscape' : ''}} {{careMode ? 'care-mode' : ''}}">
+<view class="studio-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{careMode ? 'care-mode' : ''}}">
   <!-- Full-Bleed Interactive Brocade Canvas -->
   <canvas
     type="2d"
@@ -666,6 +666,22 @@
             <view class="gauge-pill {{design.format === 'belt' ? 'gauge-pill-active' : ''}}" data-fmt="belt" catchtap="onSelectFormat" hover-class="pill-press">
               {{zh ? '织锦腰带' : 'Belt'}}
             </view>
+          </view>
+
+          <view class="sub-label">{{zh ? '格子与织造方向（窄幅织带默认纵向从下往上织）' : 'Grid & Weave Direction (Belts Weave Vertically)'}}</view>
+          <view class="row-between" style="margin-bottom: 8rpx; gap: 10rpx;">
+            <view class="gauge-pill {{(design.weaveDir || 'auto') === 'auto' ? 'gauge-pill-active' : ''}}" data-wdir="auto" catchtap="onSelectWeaveDir" hover-class="pill-press">
+              {{zh ? '自动' : 'Auto'}}
+            </view>
+            <view class="gauge-pill {{design.weaveDir === 'horizontal' ? 'gauge-pill-active' : ''}}" data-wdir="horizontal" catchtap="onSelectWeaveDir" hover-class="pill-press">
+              ↔ {{zh ? '横向织锦' : 'Horizontal'}}
+            </view>
+            <view class="gauge-pill {{design.weaveDir === 'vertical' ? 'gauge-pill-active' : ''}}" data-wdir="vertical" catchtap="onSelectWeaveDir" hover-class="pill-press">
+              ↕ {{zh ? '纵向织带' : 'Vertical Belt'}}
+            </view>
+          </view>
+          <view style="font-size: 20rpx; color: #5A6474; margin-bottom: 14rpx; line-height: 1.45;">
+            {{zh ? '窄幅腰带/织带按真实织机从下往上纵向织造（经线沿长边、纹样竖排正立）；也可按织造需要随时切换格子方向。' : 'Narrow belts weave bottom-to-top along vertical warps with upright stacked motifs; switch grid direction anytime.'}}
           </view>
 
           <view class="gauge-box">

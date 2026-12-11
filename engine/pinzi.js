@@ -733,6 +733,9 @@ function composePanel(state, customMotif) {
   const cordRgbB = hexToRgb(cordHexes[1]);
 
   const format = state.format || 'heritage_loom';
+  const weaveDir = state.weaveDir === 'vertical'
+    ? 'vertical'
+    : (state.weaveDir === 'horizontal' ? 'horizontal' : (format === 'belt' ? 'vertical' : 'horizontal'));
   const nc = state.nc || 156;
   const nr = state.nr || 104;
   const total = nc * nr;
@@ -764,7 +767,9 @@ function composePanel(state, customMotif) {
       state.warpStripeMode === 'full' ? 'full' : 'selvedge'
     );
   } else {
-    const selW = format === 'heritage_diamond' ? 3 : Math.min(6, selSlots.length);
+    const selW = (format === 'heritage_diamond' || (weaveDir === 'vertical' && nc <= 76))
+      ? 3
+      : Math.min(6, selSlots.length);
     cLo = applyMultiStripeSelvedge(warpCol, warpDyed, nc, nr, selSlots, selW);
   }
   const cHi = nc - cLo;
@@ -1308,56 +1313,105 @@ function composePanel(state, customMotif) {
       const sepMode = state.separator || 'diamonds';
       const sepCol = fCol(2), sepCol2 = fCol(0);
 
-      const mirrorSum = cLo + cHi - 1;
-      for (let k = 0; k < nCells; k++) {
-        const figId = rawSeq[k % rawSeq.length] || 'coconut';
-        let cx;
-        if ((nCells & 1) === 1 && k === Math.floor(nCells / 2)) {
-          cx = Math.floor(mirrorSum / 2);
-        } else if (k < nCells / 2) {
-          cx = Math.round(cLo + cellW * (k + 0.5) - 0.5);
-        } else {
-          const mirrorK = nCells - 1 - k;
-          const mirrorCx = Math.round(cLo + cellW * (mirrorK + 0.5) - 0.5);
-          cx = mirrorSum - mirrorCx;
-        }
-        const isRightHalf = !isHeroCustom && k >= Math.floor((nCells + 1) / 2);
-        const useAlt = (k & 1) === 1;
-        const fillW = isHeroCustom ? cellW * 0.96 : cellW * 0.88;
-        const fillH = isHeroCustom ? paneH * 0.95 : paneH * 0.92;
-        const useSlots = (figId === 'custom' && customMotif) ? customSlots : (useAlt ? slotSetAlt : slotSet);
-        stampFitted(figId, cx, paneMidY, fillW, fillH, useSlots, !!(state.symmetryLR && isRightHalf));
-        figureCells.push({
-          slot: k,
-          c0: Math.round(cLo + cellW * k),
-          c1: Math.round(cLo + cellW * (k + 1)),
-          r0: paneLo + 2,
-          r1: paneHi - 2
-        });
+      if (weaveDir === 'vertical' && !isHeroCustom) {
+        // Authentic narrow-belt vertical loom layout (纵向从下往上织 · 经线沿长边 · 纹样竖排正立):
+        // Stack motifs bottom-to-top upright along the warp with horizontal weft separators!
+        const availH = Math.max(18, paneHi - paneLo - 4);
+        const cellH = availH / nCells;
+        const centerCol = Math.floor((cLo + cHi - 1) / 2);
+        const fillW = Math.max(12, (cHi - cLo) * 0.88);
+        const fillH = Math.max(12, cellH * 0.82);
 
-        if (k < nCells - 1 && sepMode !== 'none') {
-          const sepMid = (nCells - 2) / 2;
-          let sx;
-          if (k < sepMid) {
-            sx = Math.round(cLo + cellW * (k + 1) - 0.5);
-          } else if (k === sepMid) {
-            sx = Math.floor(mirrorSum / 2);
-          } else {
-            const mirrorSepK = (nCells - 2) - k;
-            const mirrorSx = Math.round(cLo + cellW * (mirrorSepK + 1) - 0.5);
-            sx = mirrorSum - mirrorSx;
+        for (let k = 0; k < nCells; k++) {
+          const figId = rawSeq[k % rawSeq.length] || 'coconut';
+          const slotR0 = Math.round(paneLo + 2 + cellH * k);
+          const slotR1 = Math.round(paneLo + 2 + cellH * (k + 1));
+          const cyRaw = Math.round((slotR0 + slotR1) / 2);
+          const cy = pinziPane ? (cyRaw & ~1) : cyRaw;
+          const useAlt = (k & 1) === 1;
+          const useSlots = (figId === 'custom' && customMotif) ? customSlots : (useAlt ? slotSetAlt : slotSet);
+          stampFitted(figId, centerCol, cy, fillW, fillH, useSlots, false);
+          figureCells.push({
+            slot: k,
+            c0: cLo + 1,
+            c1: cHi - 1,
+            r0: slotR0,
+            r1: slotR1
+          });
+
+          // Horizontal divider band between consecutive stacked motifs (like real narrow Li belts!)
+          if (k < nCells - 1 && sepMode !== 'none') {
+            const syRaw = Math.round(paneLo + 2 + cellH * (k + 1));
+            const sy = Math.max(paneLo + 2, Math.min(paneHi - 2, pinziPane ? (syRaw & ~1) : syRaw));
+            if (sepMode === 'stripes') {
+              // Crisp 3-row horizontal stripe bar (blue / white / blue style from hand-loomed belts)
+              for (let cc = cLo + 1; cc < cHi - 1; cc++) {
+                if (sy - 1 > paneLo + 1) grid[cc * nr + (sy - 1)] = sepCol;
+                grid[cc * nr + sy] = (cc & 1) === 0 ? sepCol2 : sepCol;
+                if (sy + 1 < paneHi - 1) grid[cc * nr + (sy + 1)] = sepCol;
+              }
+            } else {
+              // Crisp horizontal diamond/bead divider across the narrow belt width
+              drawBeadRow(grid, nc, nr, sy, cLo + 1, cHi - 1, sepCol, sepCol2, 2);
+              for (let cc = cLo + 3; cc < cHi - 3; cc += 6) {
+                if (sy - 1 > paneLo + 1) grid[cc * nr + (sy - 1)] = sepCol2;
+                if (sy + 1 < paneHi - 1) grid[cc * nr + (sy + 1)] = sepCol2;
+              }
+            }
           }
-          if (sepMode === 'stripes') {
-            for (let rr = paneLo + 2; rr <= paneHi - 2; rr++) grid[sx * nr + rr] = (rr & 1) === 0 ? sepCol : sepCol2;
+        }
+      } else {
+        const mirrorSum = cLo + cHi - 1;
+        for (let k = 0; k < nCells; k++) {
+          const figId = rawSeq[k % rawSeq.length] || 'coconut';
+          let cx;
+          if ((nCells & 1) === 1 && k === Math.floor(nCells / 2)) {
+            cx = Math.floor(mirrorSum / 2);
+          } else if (k < nCells / 2) {
+            cx = Math.round(cLo + cellW * (k + 0.5) - 0.5);
           } else {
-            for (const dy of [-9, 0, 9]) {
-              const rr = paneMidY + dy;
-              if (rr > paneLo + 2 && rr < paneHi - 2) {
-                grid[sx * nr + rr] = sepCol;
-                if (sx - 1 >= cLo) grid[(sx - 1) * nr + rr] = sepCol2;
-                if (sx + 1 < cHi) grid[(sx + 1) * nr + rr] = sepCol2;
-                if (rr - 1 > paneLo + 1) grid[sx * nr + (rr - 1)] = sepCol2;
-                if (rr + 1 < paneHi - 1) grid[sx * nr + (rr + 1)] = sepCol2;
+            const mirrorK = nCells - 1 - k;
+            const mirrorCx = Math.round(cLo + cellW * (mirrorK + 0.5) - 0.5);
+            cx = mirrorSum - mirrorCx;
+          }
+          const isRightHalf = !isHeroCustom && k >= Math.floor((nCells + 1) / 2);
+          const useAlt = (k & 1) === 1;
+          const fillW = isHeroCustom ? cellW * 0.96 : cellW * 0.88;
+          const fillH = isHeroCustom ? paneH * 0.95 : paneH * 0.92;
+          const useSlots = (figId === 'custom' && customMotif) ? customSlots : (useAlt ? slotSetAlt : slotSet);
+          stampFitted(figId, cx, paneMidY, fillW, fillH, useSlots, !!(state.symmetryLR && isRightHalf));
+          figureCells.push({
+            slot: k,
+            c0: Math.round(cLo + cellW * k),
+            c1: Math.round(cLo + cellW * (k + 1)),
+            r0: paneLo + 2,
+            r1: paneHi - 2
+          });
+
+          if (k < nCells - 1 && sepMode !== 'none') {
+            const sepMid = (nCells - 2) / 2;
+            let sx;
+            if (k < sepMid) {
+              sx = Math.round(cLo + cellW * (k + 1) - 0.5);
+            } else if (k === sepMid) {
+              sx = Math.floor(mirrorSum / 2);
+            } else {
+              const mirrorSepK = (nCells - 2) - k;
+              const mirrorSx = Math.round(cLo + cellW * (mirrorSepK + 1) - 0.5);
+              sx = mirrorSum - mirrorSx;
+            }
+            if (sepMode === 'stripes') {
+              for (let rr = paneLo + 2; rr <= paneHi - 2; rr++) grid[sx * nr + rr] = (rr & 1) === 0 ? sepCol : sepCol2;
+            } else {
+              for (const dy of [-9, 0, 9]) {
+                const rr = paneMidY + dy;
+                if (rr > paneLo + 2 && rr < paneHi - 2) {
+                  grid[sx * nr + rr] = sepCol;
+                  if (sx - 1 >= cLo) grid[(sx - 1) * nr + rr] = sepCol2;
+                  if (sx + 1 < cHi) grid[(sx + 1) * nr + rr] = sepCol2;
+                  if (rr - 1 > paneLo + 1) grid[sx * nr + (rr - 1)] = sepCol2;
+                  if (rr + 1 < paneHi - 1) grid[sx * nr + (rr + 1)] = sepCol2;
+                }
               }
             }
           }
@@ -1482,12 +1536,12 @@ function composePanel(state, customMotif) {
   }
 
   const resolvedFringeDir = state.fringeDir || (
-    (format === 'heritage_skirt' || format === 'belt') ? 'horizontal' : 'vertical'
+    format === 'heritage_skirt' ? 'horizontal' : (format === 'belt' ? (weaveDir === 'horizontal' ? 'horizontal' : 'vertical') : 'vertical')
   );
 
   return {
     nc, nr, grid, gground, warpDyed, warpCol, warpUpperCol, warpLowerCol, warpJacquardPreset, rowEdgeCol, colours, isGround, colourSlotMap,
-    lattice, technique, figureCells, paletteId: pal.id, paneLo: rLo, paneHi: rHi, seed,
+    lattice, technique, weaveDir, figureCells, paletteId: pal.id, paneLo: rLo, paneHi: rHi, seed,
     fiberProfile: state.fiberProfile || 'handspun',
     yarnSlotOrder: Array.isArray(state.yarnSlotOrder) ? state.yarnSlotOrder.slice() : [0, 1, 2, 3, 4],
     headingRows,

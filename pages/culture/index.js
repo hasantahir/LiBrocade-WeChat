@@ -44,6 +44,8 @@ Page({
     zh: true,
     navTop: 48,
     navHeight: 32,
+    isDesktop: false,
+    isMac: false,
     dialects: DIALECT_CARDS,
     timeline: TIMELINE,
     ugcItems: [],
@@ -62,7 +64,19 @@ Page({
       zh: app.globalData.lang === 'zh',
       navTop: nav.navTop,
       navHeight: nav.navHeight,
+      isDesktop: nav.isDesktop,
+      isMac: nav.isMac,
       ugcItems: ugc.loadUgcSubmissions('culture')
+    });
+  },
+
+  onResize(res) {
+    const nav = app.computeNavMetrics(res);
+    this.setData({
+      navTop: nav.navTop,
+      navHeight: nav.navHeight,
+      isDesktop: nav.isDesktop,
+      isMac: nav.isMac
     });
   },
 
@@ -110,22 +124,9 @@ Page({
 
   onPickUgcImage() {
     app.haptic();
-    const handle = (p) => { if (p) this.setData({ ugcImagePath: p }); };
-    if (wx.chooseMedia) {
-      wx.chooseMedia({
-        count: 1,
-        mediaType: ['image'],
-        sourceType: ['album', 'camera'],
-        sizeType: ['compressed'],
-        success: (res) => handle(res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath)
-      });
-    } else if (wx.chooseImage) {
-      wx.chooseImage({
-        count: 1,
-        sizeType: ['compressed'],
-        success: (res) => handle(res.tempFilePaths && res.tempFilePaths[0])
-      });
-    }
+    app.pickImageSmart('any', (p) => {
+      if (p) this.setData({ ugcImagePath: p });
+    });
   },
 
   onSubmitUgc() {

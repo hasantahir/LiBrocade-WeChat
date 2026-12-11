@@ -122,6 +122,8 @@ Page({
     navHeight: 32,
     navRightPad: 100,
     isLandscape: false,
+    isDesktop: false,
+    isMac: false,
     isRotated: false,
     canUndo: false,
     showSharedBanner: false,
@@ -497,7 +499,7 @@ Page({
     const seq = app.ensureFigureSequence(d);
     const pal = PALETTES[d.palette] || PALETTES.cobalt;
     const cm = app.globalData.customMotif;
-    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
+    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice, d.weaveDir);
 
     let activeSlot = this.data.activeSlot;
     if (activeSlot >= seq.length) activeSlot = -1;
@@ -1541,7 +1543,7 @@ Page({
     const d = app.globalData.design;
     const preset = MIX_PRESETS[this.mixIdx % MIX_PRESETS.length];
     this.mixIdx++;
-    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
+    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice, d.weaveDir);
     d.centreMode = 'figures';
     d.ikat = false;
     if (d.technique === 'ikat') d.technique = 'brocade';
@@ -1581,7 +1583,7 @@ Page({
     if (d.centreMode === 'figures' && d.figure !== 'custom') {
       const fA = FIGURE_LIST[Math.floor(Math.random() * FIGURE_LIST.length)].id;
       const fB = FIGURE_LIST[Math.floor(Math.random() * FIGURE_LIST.length)].id;
-      const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
+      const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice, d.weaveDir);
       d.figureSequence = Array.from({ length: spec.cells }, (_, i) => (i === 1 || i === spec.cells - 2) ? fB : fA);
       d.figure = fA;
     }
@@ -1941,6 +1943,21 @@ Page({
     this.panX = 0;
     this.panY = 0;
     this.userScale = 1.0;
+    if (fmt === 'belt') this.manualRotate = false;
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onSelectWeaveDir(e) {
+    app.haptic();
+    this.pushUndoSnapshot();
+    const wdir = e.currentTarget.dataset.wdir || 'auto';
+    app.globalData.design.weaveDir = wdir;
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.manualRotate = false;
     this.syncState();
     this.redraw(1);
     this.queuePersist(true);
@@ -1981,7 +1998,7 @@ Page({
     app.globalData.design.threadSize = rounded;
 
     if (deferredRedraw) {
-      const spec = app.getThreadSpec(rounded, app.globalData.design.format, app.globalData.design.lattice);
+      const spec = app.getThreadSpec(rounded, app.globalData.design.format, app.globalData.design.lattice, app.globalData.design.weaveDir);
       const zh = this.data.zh;
       this.setData({
         threadSliderVal: Math.round(spec.threadSize * 100),
@@ -2426,7 +2443,7 @@ Page({
         wx.showToast({ title: this.data.zh ? '生成失败' : 'Failed', icon: 'none' });
         return;
       }
-      if (wx.showShareImageMenu) {
+      if (!app.globalData.isDesktop && wx.showShareImageMenu) {
         wx.showShareImageMenu({
           path: filePath,
           fail: (err) => {
@@ -2435,7 +2452,7 @@ Page({
           }
         });
       } else {
-        wx.previewImage({ current: filePath, urls: [filePath] });
+        app.saveImageSmart(filePath, this.data.zh);
       }
     });
   },
@@ -2450,15 +2467,10 @@ Page({
         wx.showToast({ title: this.data.zh ? '导出失败' : 'Failed', icon: 'none' });
         return;
       }
-      wx.saveImageToPhotosAlbum({
-        filePath,
-        success: () => {
-          this.setData({ savingPng: false });
+      app.saveImageSmart(filePath, this.data.zh, (ok) => {
+        this.setData({ savingPng: false });
+        if (ok && !app.globalData.isDesktop) {
           wx.showToast({ title: this.data.zh ? '已保存到相册' : 'Saved to album', icon: 'success' });
-        },
-        fail: (err) => {
-          this.setData({ savingPng: false });
-          app.explainPermissionFailure(err, this.data.zh);
         }
       });
     });
@@ -2474,7 +2486,7 @@ Page({
         wx.showToast({ title: this.data.zh ? 'JPG 生成失败' : 'JPG failed', icon: 'none' });
         return;
       }
-      if (wx.showShareImageMenu) {
+      if (!app.globalData.isDesktop && wx.showShareImageMenu) {
         wx.showShareImageMenu({
           path: filePath,
           fail: (err) => {
@@ -2483,7 +2495,7 @@ Page({
           }
         });
       } else {
-        wx.previewImage({ current: filePath, urls: [filePath] });
+        app.saveImageSmart(filePath, this.data.zh);
       }
     }, 'jpg');
   },

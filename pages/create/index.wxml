@@ -1,4 +1,4 @@
-<view class="create-root {{isLandscape ? 'is-landscape' : ''}} {{careMode ? 'care-mode' : ''}}">
+<view class="create-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{careMode ? 'care-mode' : ''}}">
 <view class="create-top" style="padding-top: {{navTop}}px; padding-right: {{navRightPad}}px;">
   <view class="glass back-pill" style="height: {{navHeight}}px;" catchtap="onGoBack" hover-class="box-press">
     <text style="margin-right:8rpx;">‹</text>

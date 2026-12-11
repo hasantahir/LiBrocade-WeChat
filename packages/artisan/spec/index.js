@@ -10,6 +10,7 @@ Page({
   data: {
     lang: 'zh',
     statusBarHeight: 24,
+    isDesktop: false,
     cardTitle: '',
     cardSubtitle: '',
     saving: false,
@@ -26,13 +27,22 @@ Page({
   },
 
   onLoad() {
+    const app = getApp();
+    const nav = app && app.computeNavMetrics ? app.computeNavMetrics() : { isDesktop: false };
     let sb = 24;
     try {
       const win = (wx.getWindowInfo && wx.getWindowInfo()) || wx.getSystemInfoSync();
-      sb = win.statusBarHeight || 24;
+      sb = nav.isDesktop ? 8 : (win.statusBarHeight || 24);
     } catch (e) {}
-    this.setData({ statusBarHeight: sb });
+    this.setData({ statusBarHeight: sb, isDesktop: !!nav.isDesktop });
     this.refreshSpec();
+  },
+
+  onResize(res) {
+    const app = getApp();
+    if (!app || !app.computeNavMetrics) return;
+    const nav = app.computeNavMetrics(res);
+    this.setData({ isDesktop: !!nav.isDesktop });
   },
 
   onShow() {
@@ -161,17 +171,19 @@ Page({
         success: (fileRes) => {
           wx.hideLoading();
           this.setData({ saving: false });
-          wx.saveImageToPhotosAlbum({
-            filePath: fileRes.tempFilePath,
-            success: () => {
-              wx.showToast({ title: zh ? '已保存工艺单到相册' : 'Saved Spec PNG', icon: 'success' });
-            },
-            fail: (err) => {
-              if (!app.explainPermissionFailure || !app.explainPermissionFailure(err, zh)) {
-                wx.previewImage({ urls: [fileRes.tempFilePath] });
+          if (app && app.saveImageSmart) {
+            app.saveImageSmart(fileRes.tempFilePath, zh, (ok) => {
+              if (ok && !app.globalData.isDesktop) {
+                wx.showToast({ title: zh ? '已保存工艺单到相册' : 'Saved Spec PNG', icon: 'success' });
               }
-            }
-          });
+            });
+          } else {
+            wx.saveImageToPhotosAlbum({
+              filePath: fileRes.tempFilePath,
+              success: () => wx.showToast({ title: zh ? '已保存工艺单到相册' : 'Saved Spec PNG', icon: 'success' }),
+              fail: () => wx.previewImage({ urls: [fileRes.tempFilePath] })
+            });
+          }
         },
         fail: () => {
           wx.hideLoading();

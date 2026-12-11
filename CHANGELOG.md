@@ -23,7 +23,10 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
   - Added `devtools`-only Canvas 2D safe-area workaround & haptic shake guard so WeChat DevTools 2.x simulators debug cleanly (zero impact on real devices).
   - Added project task roadmap (`ROADMAP.md`).
   - Removed the confusing **Back / Face** toggle button from the Studio canvas (weaving back carries vary by artisan technique) and fixed **Draft (`织稿`)** parity & interactivity: removed phantom black `backties` blobs from empty ground cells, always render the full active cloth 1:1 in Draft mode, and wired full **90° Rotation (`↻ 旋转`)**, **Zoom (`＋ / －`)**, and pinch/pan support into `renderDraft()` (`engine/renderer.js`, `pages/studio/`).
-- `tests/run.js`: expanded to **99 automated checks** (all passing; main package ~977 KB).
+  - **True Vertical Narrow-Belt Weaving & User-Selectable Grid/Weave Direction (`app.js`, `engine/pinzi.js`, `pages/studio/`):** upgraded `织锦腰带` (`belt`) to weave bottom-to-top along vertical warps by default (`weaveDir: 'auto' → 'vertical'`, upright vertically stacked motif registers with horizontal bead dividers & vertical top/bottom fringes, matching real Hainan Li backstrap narrow-belt weaving), and added a 3-way **`格子与织造方向` (`自动 / 横向织锦 / 纵向织带`)** selector in Craft Tab 1 so artisans can switch lattice/weave orientation on any format.
+  - **Studio Top-Bar Capsule Overlap Fix (`pages/studio/index.wxss`):** tightened `.top-bar`, `.nav-pill`, `.icon-pill`, and `.export-pill` flex sizing so `导出` never overlaps WeChat's right capsule (`••• ○`) on narrow screens even when Undo (`↩`) is active.
+  - **macOS / Desktop WeChat Mini Program Adaptation (`app.js`, `app.wxss`, all 5 pages + `packages/artisan/spec`):** added `isDesktop` / `isMac` platform detection in `computeNavMetrics()`, disabled unsupported desktop `wx.vibrateShort` calls, added `app.saveImageSmart()` (opens native preview with Save As on macOS/Windows WeChat) and `app.pickImageSmart()` (maps `camera` → `album`/Finder cleanly on desktop), and added responsive `.is-desktop` layouts (`max-width`, crisp `px` typography, capped modals, live `onResize` handling) across `studio`, `create`, `culture`, `learn`, `mine`, and `packages/artisan/spec`.
+- `tests/run.js`: expanded to **101 automated checks** (all passing; main package ~997 KB).
 
 ---
 

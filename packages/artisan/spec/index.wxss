@@ -315,3 +315,55 @@
   top: -9999px;
   pointer-events: none;
 }
+
+/* ==================== macOS / Desktop WeChat Adaptation ==================== */
+.spec-page.is-desktop .spec-scroll {
+  max-width: 760px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 16px 20px 0;
+}
+.spec-page.is-desktop .top-title {
+  font-size: 16px;
+}
+.spec-page.is-desktop .back-btn {
+  font-size: 13px;
+  padding: 6px 14px;
+}
+.spec-page.is-desktop .card {
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 14px;
+}
+.spec-page.is-desktop .hero-name {
+  font-size: 18px;
+}
+.spec-page.is-desktop .hero-sub,
+.spec-page.is-desktop .fiber-badge,
+.spec-page.is-desktop .section-title,
+.spec-page.is-desktop .tune-label,
+.spec-page.is-desktop .yarn-tr {
+  font-size: 13px;
+}
+.spec-page.is-desktop .metric-k,
+.spec-page.is-desktop .role-hex,
+.spec-page.is-desktop .hint-note {
+  font-size: 11px;
+}
+.spec-page.is-desktop .metric-v,
+.spec-page.is-desktop .total-chip,
+.spec-page.is-desktop .pill {
+  font-size: 13px;
+}
+.spec-page.is-desktop .action-bar {
+  max-width: 720px;
+  margin: 0 auto;
+  left: 0;
+  right: 0;
+  padding: 12px 20px 14px;
+  border-radius: 16px 16px 0 0;
+}
+.spec-page.is-desktop .act-btn {
+  padding: 11px 14px;
+  font-size: 14px;
+}

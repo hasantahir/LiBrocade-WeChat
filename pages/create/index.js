@@ -35,6 +35,8 @@ Page({
     navHeight: 32,
     navRightPad: 100,
     isLandscape: false,
+    isDesktop: false,
+    isMac: false,
     activeTab: 'upload',
     sourceKind: 'image',
     sampleId: 'swatch',
@@ -145,6 +147,8 @@ Page({
       navHeight: app.globalData.navHeight,
       navRightPad: app.globalData.navRightPad,
       isLandscape: app.globalData.isLandscape,
+      isDesktop: !!app.globalData.isDesktop,
+      isMac: !!app.globalData.isMac,
       activeTab: initialTab,
       doodleSize: initSize,
       doodlePinzi: savedDoodle ? savedDoodle.pinzi : true,
@@ -164,9 +168,16 @@ Page({
 
   onShow() {
     const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
+    const nav = app.computeNavMetrics();
     this.setData({
       zh: app.globalData.lang === 'zh',
       careMode: !!app.globalData.careMode,
+      navTop: nav.navTop,
+      navHeight: nav.navHeight,
+      navRightPad: nav.navRightPad,
+      isLandscape: nav.isLandscape,
+      isDesktop: nav.isDesktop,
+      isMac: nav.isMac,
       brushColors: getPaletteBrushHexes(pal)
     }, () => {
       if (this.data.activeTab === 'upload') this.recomputeUpload();
@@ -214,7 +225,9 @@ Page({
       navTop: nav.navTop,
       navHeight: nav.navHeight,
       navRightPad: nav.navRightPad,
-      isLandscape: nav.isLandscape
+      isLandscape: nav.isLandscape,
+      isDesktop: nav.isDesktop,
+      isMac: nav.isMac
     }, () => {
       setTimeout(() => {
         if (this.data.activeTab === 'upload') this.recomputeUpload();
@@ -290,46 +303,19 @@ Page({
   },
 
   launchMediaPicker(source) {
-    const srcArr = source === 'camera' ? ['camera'] : ['album'];
     const handleTempPath = (filePath) => {
       if (!filePath) return;
       this.decodeImageReliably(filePath);
     };
-
-    if (wx.chooseMedia) {
-      wx.chooseMedia({
-        count: 1,
-        mediaType: ['image'],
-        sourceType: srcArr,
-        sizeType: ['compressed'],
-        camera: 'back',
-        success: (res) => {
-          const f = res.tempFiles && res.tempFiles[0];
-          handleTempPath(f && f.tempFilePath);
-        },
-        fail: (err) => {
-          if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
-          if (app.explainPermissionFailure(err, this.data.zh)) return;
-          this.fallbackChooseImage(srcArr, handleTempPath);
-        }
+    app.pickImageSmart(source, handleTempPath, (err) => {
+      if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+      if (app.explainPermissionFailure(err, this.data.zh)) return;
+      wx.showToast({
+        title: this.data.zh
+          ? (this.data.isDesktop ? '未选择本地图片文件' : '未获得相机或相册权限')
+          : (this.data.isDesktop ? 'No local image selected' : 'Camera/Album permission denied'),
+        icon: 'none'
       });
-    } else {
-      this.fallbackChooseImage(srcArr, handleTempPath);
-    }
-  },
-
-  fallbackChooseImage(srcArr, cb) {
-    wx.chooseImage({
-      count: 1,
-      sizeType: ['compressed'],
-      sourceType: srcArr,
-      success: (res) => cb(res.tempFilePaths && res.tempFilePaths[0]),
-      fail: (err) => {
-        if (err && err.errMsg && err.errMsg.indexOf('cancel') < 0) {
-          if (app.explainPermissionFailure(err, this.data.zh)) return;
-          wx.showToast({ title: this.data.zh ? '未获得相机或相册权限' : 'Camera/Album permission denied', icon: 'none' });
-        }
-      }
     });
   },
 
@@ -1575,17 +1561,10 @@ Page({
               wx.showToast({ title: zh ? '图纸生成失败' : 'Chart export failed', icon: 'none' });
               return;
             }
-            wx.saveImageToPhotosAlbum({
-              filePath: tmp.tempFilePath,
-              success: () => {
-                this.setData({ savingChart: false });
+            app.saveImageSmart(tmp.tempFilePath, zh, (ok) => {
+              this.setData({ savingChart: false });
+              if (ok && !app.globalData.isDesktop) {
                 wx.showToast({ title: zh ? `${N}×${N} 高清图纸已存相册` : `${N}×${N} chart saved`, icon: 'success' });
-              },
-              fail: (err) => {
-                this.setData({ savingChart: false });
-                if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
-                // Fallback to full-screen preview so the artisan can still long-press save or forward!
-                wx.previewImage({ current: tmp.tempFilePath, urls: [tmp.tempFilePath] });
               }
             });
           },

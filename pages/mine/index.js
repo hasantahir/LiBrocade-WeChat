@@ -19,6 +19,8 @@ Page({
     zh: true,
     navTop: 48,
     navHeight: 32,
+    isDesktop: false,
+    isMac: false,
     profile: null,
     roleOptions: ROLE_OPTIONS,
     certOptions: auth.CERT_OPTIONS,
@@ -73,9 +75,21 @@ Page({
     this.setData({
       zh: app.globalData.lang === 'zh',
       navTop: nav.navTop,
-      navHeight: nav.navHeight
+      navHeight: nav.navHeight,
+      isDesktop: nav.isDesktop,
+      isMac: nav.isMac
     });
     this.refreshState();
+  },
+
+  onResize(res) {
+    const nav = app.computeNavMetrics(res);
+    this.setData({
+      navTop: nav.navTop,
+      navHeight: nav.navHeight,
+      isDesktop: nav.isDesktop,
+      isMac: nav.isMac
+    });
   },
 
   refreshState() {
@@ -164,36 +178,11 @@ Page({
   onUploadCertPhoto() {
     app.haptic();
     const zh = this.data.zh;
-    const handlePath = (p) => {
+    app.pickImageSmart('any', (p) => {
       if (!p) return;
       this.setData({ authCertImage: p });
       wx.showToast({ title: zh ? '证件照已附入（本机存储）' : 'Certificate attached locally', icon: 'none' });
-    };
-    if (wx.chooseMedia) {
-      wx.chooseMedia({
-        count: 1,
-        mediaType: ['image'],
-        sourceType: ['album', 'camera'],
-        sizeType: ['compressed'],
-        success: (res) => handlePath(res.tempFiles && res.tempFiles[0] && res.tempFiles[0].tempFilePath),
-        fail: (err) => {
-          if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
-          if (wx.chooseImage) {
-            wx.chooseImage({
-              count: 1,
-              sizeType: ['compressed'],
-              success: (r2) => handlePath(r2.tempFilePaths && r2.tempFilePaths[0])
-            });
-          }
-        }
-      });
-    } else if (wx.chooseImage) {
-      wx.chooseImage({
-        count: 1,
-        sizeType: ['compressed'],
-        success: (r2) => handlePath(r2.tempFilePaths && r2.tempFilePaths[0])
-      });
-    }
+    });
   },
 
   onRemoveCertPhoto() {

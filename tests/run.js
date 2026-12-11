@@ -1749,6 +1749,83 @@ function recordingCtx() {
       layRot.localW > layFlat.localW &&
       layRot.cellW > layFlat.cellW,
       `backBtnRemoved=${!studioWxml.includes('onToggleBack')}, rotKeepsDraft=${rotKeepsDraft}, blackDots=${blackDotsFlat}, flatCellW=${layFlat.cellW.toFixed(2)}, rotCellW=${layRot.cellW.toFixed(2)}`);
+
+    // 10u. RequestDialogs_03: Vertical Narrow-Belt Weaving & User-Selectable Weave Direction (auto / horizontal / vertical)
+    setDesign({ format: 'belt', palette: 'cobalt', figure: 'deer', figureSequence: ['deer', 'bird', 'frog', 'star', 'deer'], threadSize: 0.09, weaveDir: 'auto', fringeDir: 'auto', lattice: 'pinzi', technique: 'brocade' });
+    const pBeltVert = app.buildCurrentWoven().panel;
+    const beltCells = pBeltVert.figureCells || [];
+    let vertMonotonic = beltCells.length >= 3;
+    for (let i = 1; i < beltCells.length; i++) {
+      if (!(beltCells[i].r0 > beltCells[i - 1].r0)) vertMonotonic = false;
+    }
+    const beltVertFDir = app.resolveFringeDir('auto', 'belt', 'auto');
+
+    setDesign({ format: 'belt', palette: 'cobalt', figure: 'deer', figureSequence: ['deer', 'bird', 'frog', 'star', 'deer'], threadSize: 0.09, weaveDir: 'horizontal', fringeDir: 'auto', lattice: 'pinzi', technique: 'brocade' });
+    const pBeltHoriz = app.buildCurrentWoven().panel;
+    const beltHorizFDir = app.resolveFringeDir('auto', 'belt', 'horizontal');
+
+    setDesign({ format: 'panel', palette: 'cobalt', figure: 'deer', threadSize: 0.09, weaveDir: 'vertical', fringeDir: 'auto', lattice: 'pinzi', technique: 'brocade' });
+    const pPanelVert = app.buildCurrentWoven().panel;
+
+    check('Belt defaults to true bottom-to-top vertical weaving (upright stacked motifs) & weaveDir toggles horizontal/vertical cleanly',
+      pBeltVert.weaveDir === 'vertical' &&
+      pBeltVert.nc < pBeltVert.nr &&
+      beltVertFDir === 'vertical' &&
+      vertMonotonic &&
+      pBeltHoriz.weaveDir === 'horizontal' &&
+      pBeltHoriz.nc > pBeltHoriz.nr &&
+      beltHorizFDir === 'horizontal' &&
+      pPanelVert.weaveDir === 'vertical' &&
+      pPanelVert.nc < pPanelVert.nr &&
+      studioWxml.includes('onSelectWeaveDir') &&
+      /onSelectWeaveDir\s*\(/.test(studioJs),
+      `beltVert=${pBeltVert.nc}x${pBeltVert.nr}(cells=${beltCells.length}), beltHoriz=${pBeltHoriz.nc}x${pBeltHoriz.nr}, panelVert=${pPanelVert.nc}x${pPanelVert.nr}`);
+
+    // 10v. macOS / Desktop WeChat Adaptation & Top-Bar Capsule Safety
+    const prevDevInfo = global.wx.getDeviceInfo;
+    const prevWinInfo = global.wx.getWindowInfo;
+    const prevPreview = global.wx.previewImage;
+    const prevChooseMedia = global.wx.chooseMedia;
+    let previewCalled = false;
+    let pickedSources = null;
+    global.wx.getDeviceInfo = () => ({ platform: 'mac' });
+    global.wx.getWindowInfo = () => ({ windowWidth: 1080, windowHeight: 760, statusBarHeight: 0, pixelRatio: 2 });
+    global.wx.previewImage = (opts) => { previewCalled = true; if (opts && opts.success) opts.success(); };
+    global.wx.chooseMedia = (opts) => { pickedSources = opts && opts.sourceType; if (opts && opts.success) opts.success({ tempFiles: [{ tempFilePath: '/tmp/mac.png' }] }); };
+
+    const macNav = app.computeNavMetrics({ size: { windowWidth: 1080, windowHeight: 760 } });
+    let saveSmartOk = false;
+    app.saveImageSmart('/tmp/test.png', true, (ok) => { saveSmartOk = ok; });
+    let pickedPath = '';
+    app.pickImageSmart('camera', (p) => { pickedPath = p; });
+
+    global.wx.getDeviceInfo = prevDevInfo;
+    global.wx.getWindowInfo = prevWinInfo;
+    global.wx.previewImage = prevPreview;
+    global.wx.chooseMedia = prevChooseMedia;
+    app.computeNavMetrics({ size: { windowWidth: 390, windowHeight: 844 } });
+
+    const desktopPagesOk = ['studio', 'create', 'culture', 'learn', 'mine'].every((pg) => {
+      const wxml = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.wxml`), 'utf8');
+      const wxss = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.wxss`), 'utf8');
+      const js = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.js`), 'utf8');
+      return wxml.includes('is-desktop') && wxss.includes('.is-desktop') && /onResize\s*\(/.test(js);
+    });
+    const specWxss = fs.readFileSync(path.join(ROOT, 'packages/artisan/spec/index.wxss'), 'utf8');
+    const studioWxss = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxss'), 'utf8');
+
+    check('macOS / Desktop WeChat adaptation (platform detection, smart image save/pick, responsive .is-desktop across all pages & capsule-safe top bar)',
+      macNav.isDesktop === true &&
+      macNav.isMac === true &&
+      previewCalled === true &&
+      saveSmartOk === true &&
+      Array.isArray(pickedSources) && pickedSources.length === 1 && pickedSources[0] === 'album' &&
+      pickedPath === '/tmp/mac.png' &&
+      desktopPagesOk &&
+      specWxss.includes('.is-desktop') &&
+      studioWxss.includes('flex-shrink: 1') &&
+      studioWxss.includes('min-width: 0'),
+      `isMac=${macNav.isMac}, isDesktop=${macNav.isDesktop}, desktopSavePreview=${previewCalled}, macCameraToAlbum=${pickedSources && pickedSources[0]}, allPagesDesktopCSS=${desktopPagesOk}`);
   }
 
   setDesign({});

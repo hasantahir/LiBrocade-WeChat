@@ -185,3 +185,24 @@ button::after {
   font-size: 32rpx;
   padding: 26rpx 34rpx;
 }
+
+/* macOS / Desktop WeChat global typography & button scale (avoids rpx inflation on wide windows) */
+.is-desktop {
+  font-size: 14px;
+}
+.is-desktop .muted {
+  font-size: 12px;
+}
+.is-desktop .chip {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+.is-desktop .btn-primary,
+.is-desktop .btn-wechat {
+  font-size: 14px;
+  padding: 11px 18px;
+}
+.is-desktop .btn-secondary {
+  font-size: 13px;
+  padding: 10px 16px;
+}
