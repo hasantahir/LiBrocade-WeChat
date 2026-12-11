@@ -76,7 +76,10 @@ App({
     navRightPad: 100,
     isLandscape: false,
     isDesktop: false,
+    isWideDesktop: false,
     isMac: false,
+    windowWidth: 375,
+    windowHeight: 667,
     platform: '',
     design: makeDefaultDesign(),
     customMotif: null,
@@ -264,13 +267,18 @@ App({
       const platform = String((dev && dev.platform) || '').toLowerCase();
       const winW = (resizeInfo && resizeInfo.size && resizeInfo.size.windowWidth) || win.windowWidth || 375;
       const winH = (resizeInfo && resizeInfo.size && resizeInfo.size.windowHeight) || win.windowHeight || 667;
-      const isLandscape = winW > winH;
       const isMac = platform === 'mac';
-      const isDesktop = isMac || platform === 'windows' || winW >= 600;
+      const isDesktop = isMac || platform === 'windows' || (winW >= 600 && winH >= 520);
+      const isWideDesktop = isDesktop && winW >= 760;
+      // Only treat short rotated phones (<520px tall) as mobile landscape — laptops/MacBooks use desktop layout instead!
+      const isLandscape = (winW > winH) && !isDesktop && winH < 520;
       this.globalData.platform = platform;
       this.globalData.isMac = isMac;
       this.globalData.isDesktop = isDesktop;
+      this.globalData.isWideDesktop = isWideDesktop;
       this.globalData.isLandscape = isLandscape;
+      this.globalData.windowWidth = winW;
+      this.globalData.windowHeight = winH;
 
       const menu = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null;
       if (!isDesktop && menu && menu.height > 0 && menu.left > 0 && menu.left < winW) {
@@ -278,11 +286,12 @@ App({
         this.globalData.navHeight = menu.height;
         this.globalData.navRightPad = Math.max(96, (winW - menu.left) + 12);
       } else if (isDesktop) {
-        // WeChat Desktop (macOS / Windows): keep crisp header clear of desktop window titlebar & capsule
-        const safeRight = (menu && menu.left > 0 && menu.left < winW) ? Math.max(104, (winW - menu.left) + 14) : 112;
-        const safeTop = (menu && menu.top >= 6 && menu.top <= 40) ? menu.top : 12;
+        // WeChat Desktop (macOS / Windows laptops): adapt to native titlebar (capsule outside webview) or in-window capsule
+        const hasInWindowCapsule = !!(menu && menu.width > 0 && menu.left > 0 && menu.left < winW);
+        const safeRight = hasInWindowCapsule ? Math.max(104, (winW - menu.left) + 14) : 14;
+        const safeTop = (hasInWindowCapsule && menu.top >= 6 && menu.top <= 44) ? menu.top : 12;
         this.globalData.navTop = safeTop;
-        this.globalData.navHeight = 32;
+        this.globalData.navHeight = 34;
         this.globalData.navRightPad = safeRight;
       } else {
         this.globalData.navTop = isLandscape ? 10 : ((win.statusBarHeight || 24) + 6);
@@ -292,6 +301,7 @@ App({
     } catch (e) {
       this.globalData.isLandscape = false;
       this.globalData.isDesktop = false;
+      this.globalData.isWideDesktop = false;
       this.globalData.isMac = false;
       this.globalData.navTop = 44;
       this.globalData.navHeight = 32;
@@ -303,7 +313,10 @@ App({
       navRightPad: this.globalData.navRightPad,
       isLandscape: this.globalData.isLandscape,
       isDesktop: this.globalData.isDesktop,
-      isMac: this.globalData.isMac
+      isWideDesktop: this.globalData.isWideDesktop,
+      isMac: this.globalData.isMac,
+      windowWidth: this.globalData.windowWidth,
+      windowHeight: this.globalData.windowHeight
     };
   },
 
@@ -320,13 +333,14 @@ App({
   },
 
   /**
-   * Desktop-safe (macOS / Windows WeChat) image save:
-   * Mobile saves directly to Photos Album; macOS/Windows WeChat opens native preview with Save As / Forward.
+   * Desktop-safe (macOS / Windows laptop WeChat) image save:
+   * - macOS / Windows laptop: uses native wx.saveFileToDisk (Finder / Explorer Save dialog) first, falling back to wx.previewImage.
+   * - Mobile: saves directly to Photos Album with previewImage fallback.
    */
   saveImageSmart(filePath, zh, onDone) {
     const finish = (ok) => { if (typeof onDone === 'function') onDone(ok); };
     if (!filePath) { finish(false); return; }
-    if (this.globalData.isDesktop || !wx.saveImageToPhotosAlbum) {
+    const openPreviewFallback = () => {
       wx.previewImage({
         current: filePath,
         urls: [filePath],
@@ -342,6 +356,25 @@ App({
         },
         fail: () => finish(false)
       });
+    };
+    if (this.globalData.isDesktop || !wx.saveImageToPhotosAlbum) {
+      if (this.globalData.isDesktop && typeof wx.saveFileToDisk === 'function') {
+        wx.saveFileToDisk({
+          filePath,
+          success: () => {
+            if (wx.showToast) {
+              wx.showToast({ title: zh ? '已保存到本地电脑' : 'Saved to computer', icon: 'success' });
+            }
+            finish(true);
+          },
+          fail: (err) => {
+            if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) { finish(false); return; }
+            openPreviewFallback();
+          }
+        });
+        return;
+      }
+      openPreviewFallback();
       return;
     }
     wx.saveImageToPhotosAlbum({
@@ -353,6 +386,70 @@ App({
         finish(true);
       }
     });
+  },
+
+  /**
+   * Desktop-safe (macOS / Windows laptop WeChat) document/CAD file exporter:
+   * - macOS / Windows laptop: opens native Finder / Explorer Save dialog via wx.saveFileToDisk (or wx.openDocument for PDF).
+   * - Mobile: forwards via wx.shareFileMessage with text-clipboard fallback.
+   */
+  saveFileSmart(filePath, fileName, opts = {}) {
+    const zh = opts.zh !== false;
+    const isBinary = !!opts.isBinary;
+    const textContent = opts.textContent;
+    const fmt = String(opts.fmt || '').toLowerCase();
+    const copyOrToastFallback = () => {
+      if (!isBinary && typeof textContent === 'string' && wx.setClipboardData) {
+        wx.setClipboardData({
+          data: textContent.slice(0, 6000),
+          success: () => {
+            if (wx.showToast) wx.showToast({ title: zh ? `${(fmt || '文件').toUpperCase()} 已复制` : `${(fmt || 'File').toUpperCase()} copied`, icon: 'none' });
+          }
+        });
+      } else if (wx.showToast) {
+        wx.showToast({
+          title: zh ? `已生成 ${fileName}（请在真机转发或升级桌面微信）` : `Generated ${fileName}`,
+          icon: 'none'
+        });
+      }
+    };
+
+    if (this.globalData.isDesktop) {
+      if (typeof wx.saveFileToDisk === 'function') {
+        wx.saveFileToDisk({
+          filePath,
+          success: () => {
+            if (wx.showToast) wx.showToast({ title: zh ? `已保存 ${fileName} 到电脑` : `Saved ${fileName}`, icon: 'success' });
+          },
+          fail: (err) => {
+            if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+            if (fmt === 'pdf' && typeof wx.openDocument === 'function') {
+              wx.openDocument({ filePath, showMenu: true, fail: copyOrToastFallback });
+            } else {
+              copyOrToastFallback();
+            }
+          }
+        });
+        return;
+      }
+      if (fmt === 'pdf' && typeof wx.openDocument === 'function') {
+        wx.openDocument({ filePath, showMenu: true, fail: copyOrToastFallback });
+        return;
+      }
+    }
+
+    if (typeof wx.shareFileMessage === 'function') {
+      wx.shareFileMessage({
+        filePath,
+        fileName,
+        fail: (err) => {
+          if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+          copyOrToastFallback();
+        }
+      });
+    } else {
+      copyOrToastFallback();
+    }
   },
 
   /**

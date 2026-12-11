@@ -366,4 +366,15 @@
 .spec-page.is-desktop .act-btn {
   padding: 11px 14px;
   font-size: 14px;
+  cursor: pointer;
+}
+.spec-page.is-desktop .back-btn,
+.spec-page.is-desktop .pill {
+  cursor: pointer;
+}
+.spec-page.is-wide-desktop .spec-scroll {
+  max-width: 920px;
+}
+.spec-page.is-wide-desktop .action-bar {
+  max-width: 880px;
 }

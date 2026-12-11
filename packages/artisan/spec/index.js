@@ -11,6 +11,7 @@ Page({
     lang: 'zh',
     statusBarHeight: 24,
     isDesktop: false,
+    isWideDesktop: false,
     cardTitle: '',
     cardSubtitle: '',
     saving: false,
@@ -34,7 +35,7 @@ Page({
       const win = (wx.getWindowInfo && wx.getWindowInfo()) || wx.getSystemInfoSync();
       sb = nav.isDesktop ? 8 : (win.statusBarHeight || 24);
     } catch (e) {}
-    this.setData({ statusBarHeight: sb, isDesktop: !!nav.isDesktop });
+    this.setData({ statusBarHeight: sb, isDesktop: !!nav.isDesktop, isWideDesktop: !!nav.isWideDesktop });
     this.refreshSpec();
   },
 
@@ -42,7 +43,7 @@ Page({
     const app = getApp();
     if (!app || !app.computeNavMetrics) return;
     const nav = app.computeNavMetrics(res);
-    this.setData({ isDesktop: !!nav.isDesktop });
+    this.setData({ isDesktop: !!nav.isDesktop, isWideDesktop: !!nav.isWideDesktop });
   },
 
   onShow() {
@@ -106,21 +107,14 @@ Page({
     const fs = wx.getFileSystemManager && wx.getFileSystemManager();
     const userPath = wx.env && wx.env.USER_DATA_PATH;
 
-    if (fs && userPath && typeof wx.shareFileMessage === 'function') {
+    if (fs && userPath) {
       const filePath = `${userPath}/librocade-spec-${Date.now()}.wif`;
       try {
         fs.writeFileSync(filePath, wif, 'utf8');
-        wx.shareFileMessage({
-          filePath,
-          fileName: 'librocade-loom.wif',
-          fail: () => {
-            wx.setClipboardData({
-              data: wif,
-              success: () => wx.showToast({ title: zh ? '已复制 .wif 织机代码' : 'Copied .wif', icon: 'success' })
-            });
-          }
-        });
-        return;
+        if (app && app.saveFileSmart) {
+          app.saveFileSmart(filePath, 'librocade-loom.wif', { zh, isBinary: false, textContent: wif, fmt: 'wif' });
+          return;
+        }
       } catch (err) {
         // Fallback below
       }

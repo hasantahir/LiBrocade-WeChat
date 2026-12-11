@@ -20,6 +20,7 @@ Page({
     navTop: 48,
     navHeight: 32,
     isDesktop: false,
+    isWideDesktop: false,
     isMac: false,
     profile: null,
     roleOptions: ROLE_OPTIONS,
@@ -77,6 +78,7 @@ Page({
       navTop: nav.navTop,
       navHeight: nav.navHeight,
       isDesktop: nav.isDesktop,
+      isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac
     });
     this.refreshState();
@@ -88,6 +90,7 @@ Page({
       navTop: nav.navTop,
       navHeight: nav.navHeight,
       isDesktop: nav.isDesktop,
+      isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac
     });
   },

@@ -1013,10 +1013,57 @@
   height: 76px;
 }
 .create-root.is-desktop .doodle-canvas {
-  width: 460px;
+  width: 340px;
   max-width: 100%;
-  height: 460px;
+  height: 340px;
   margin: 0 auto;
+  cursor: crosshair;
+}
+.create-root.is-desktop .back-pill,
+.create-root.is-desktop .subtab,
+.create-root.is-desktop .upload-box-3,
+.create-root.is-desktop .pill,
+.create-root.is-desktop .brush-dot,
+.create-root.is-desktop .eraser-pill,
+.create-root.is-desktop .step-mini-btn,
+.create-root.is-desktop .stamp-chip,
+.create-root.is-desktop .sym-apply-btn,
+.create-root.is-desktop .tune-toggle,
+.create-root.is-desktop .guide-tip-btn {
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Wide Laptop / MacBook 2-Column Side-by-Side Workspace (>= 760px) */
+.create-root.is-wide-desktop .create-top {
+  max-width: 1120px;
+}
+.create-root.is-wide-desktop .page-wrap {
+  max-width: 1080px;
+}
+.create-root.is-wide-desktop .doodle-layout {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 18px;
+}
+.create-root.is-wide-desktop .doodle-pad-card {
+  flex: 1.25;
+  min-width: 0;
+}
+.create-root.is-wide-desktop .doodle-side-card {
+  flex: 0.9;
+  min-width: 300px;
+  position: sticky;
+  top: 16px;
+}
+.create-root.is-wide-desktop .doodle-canvas {
+  width: 480px;
+  height: 480px;
+  max-width: 100%;
+}
+.create-root.is-wide-desktop .preview-canvas {
+  height: 170px;
 }
 .create-root.is-desktop .brush-dot {
   width: 26px;

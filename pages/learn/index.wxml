@@ -1,4 +1,4 @@
-<view class="page-wrap {{isDesktop ? 'is-desktop' : ''}}" style="padding-top: {{navTop + navHeight + 12}}px;">
+<view class="page-wrap {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}}" style="padding-top: {{navTop + navHeight + 12}}px;">
   <view class="top-header" style="top: {{navTop}}px; height: {{navHeight}}px;">
     <view class="glass header-pill">
       <text class="header-title">{{zh ? '织锦学习' : 'Weaving Academy'}}</text>

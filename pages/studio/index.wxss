@@ -2248,7 +2248,40 @@
   margin-left: 10rpx;
 }
 
-/* ==================== macOS / DESKTOP WECHAT RESPONSIVE ADAPTATION ==================== */
+/* ==================== macOS / LAPTOP DESKTOP WECHAT ADAPTATION ==================== */
+.studio-root.is-desktop .full-canvas {
+  cursor: grab;
+}
+.studio-root.is-desktop .full-canvas:active {
+  cursor: grabbing;
+}
+.studio-root.is-desktop .nav-pill,
+.studio-root.is-desktop .icon-pill,
+.studio-root.is-desktop .export-pill,
+.studio-root.is-desktop .gauge-badge,
+.studio-root.is-desktop .dock-item,
+.studio-root.is-desktop .float-btn,
+.studio-root.is-desktop .float-zoom-btn,
+.studio-root.is-desktop .doodle-fab,
+.studio-root.is-desktop .left-mini-btn,
+.studio-root.is-desktop .left-share-btn,
+.studio-root.is-desktop .sheet-close,
+.studio-root.is-desktop .style-tile,
+.studio-root.is-desktop .motif-thumb-card,
+.studio-root.is-desktop .yarn-card,
+.studio-root.is-desktop .dialect-card,
+.studio-root.is-desktop .fiber-pill,
+.studio-root.is-desktop .gauge-pill,
+.studio-root.is-desktop .seg-item,
+.studio-root.is-desktop .file-chip,
+.studio-root.is-desktop .cat-pill,
+.studio-root.is-desktop .mode-pill,
+.studio-root.is-desktop .slot-pill,
+.studio-root.is-desktop .draft-opt,
+.studio-root.is-desktop .spec-entry-card {
+  cursor: pointer;
+  user-select: none;
+}
 .studio-root.is-desktop .dock-wrap {
   bottom: 16px;
 }
@@ -2256,6 +2289,21 @@
   max-width: 420px;
   padding: 6px 14px;
   border-radius: 999px;
+}
+.studio-root.is-desktop .dock-item {
+  border-radius: 999px;
+  padding: 4px 10px;
+  transition: background 0.16s ease;
+}
+.studio-root.is-desktop .dock-item:hover {
+  background: rgba(22, 28, 38, 0.06);
+}
+.studio-root.is-desktop .dock-item-active {
+  background: rgba(183, 71, 58, 0.12);
+}
+.studio-root.is-desktop .dock-item-active .dock-lbl {
+  color: #B7473A;
+  font-weight: 700;
 }
 .studio-root.is-desktop .dock-ico {
   font-size: 18px;
@@ -2272,14 +2320,52 @@
 .studio-root.is-desktop .sheet-title {
   font-size: 15px;
 }
-.studio-root.is-desktop .sub-label {
+.studio-root.is-desktop .sheet-close {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+.studio-root.is-desktop .sub-label,
+.studio-root.is-desktop .mini-label {
   font-size: 12px;
   margin-bottom: 8px;
 }
 .studio-root.is-desktop .gauge-pill,
-.studio-root.is-desktop .seg-item {
+.studio-root.is-desktop .seg-item,
+.studio-root.is-desktop .cat-pill,
+.studio-root.is-desktop .mode-pill,
+.studio-root.is-desktop .slot-pill {
   font-size: 12px;
-  padding: 7px 10px;
+  padding: 6px 10px;
+}
+.studio-root.is-desktop .style-name,
+.studio-root.is-desktop .file-chip-title,
+.studio-root.is-desktop .spec-entry-title,
+.studio-root.is-desktop .remix-import-title {
+  font-size: 13px;
+}
+.studio-root.is-desktop .style-sub,
+.studio-root.is-desktop .style-src,
+.studio-root.is-desktop .file-chip-sub,
+.studio-root.is-desktop .spec-entry-sub,
+.studio-root.is-desktop .remix-import-sub,
+.studio-root.is-desktop .culture-note,
+.studio-root.is-desktop .motif-thumb-name,
+.studio-root.is-desktop .yarn-name,
+.studio-root.is-desktop .dialect-name {
+  font-size: 11px;
+}
+.studio-root.is-desktop .motif-thumb-img {
+  width: 34px;
+  height: 34px;
+}
+.studio-root.is-desktop .dialect-card {
+  width: 78px;
+  padding: 6px 4px;
+}
+.studio-root.is-desktop .dialect-thumb {
+  width: 58px;
+  height: 58px;
 }
 .studio-root.is-desktop .doodle-fab {
   padding: 8px 16px;
@@ -2293,6 +2379,10 @@
 .studio-root.is-desktop .float-btn {
   padding: 6px 11px;
   font-size: 12px;
+}
+.studio-root.is-desktop .float-btn:hover,
+.studio-root.is-desktop .float-zoom-btn:hover {
+  background: rgba(22, 28, 38, 0.88);
 }
 .studio-root.is-desktop .float-zoom-btn {
   width: 30px;
@@ -2313,4 +2403,95 @@
 .studio-root.is-desktop .tutorial-modal {
   max-width: 520px;
   margin: 0 auto;
+}
+
+/* ==================== WIDE LAPTOP / MACBOOK SPLIT-PANE CAD WORKSPACE (>= 760px) ==================== */
+.studio-root.is-wide-desktop.has-sheet .full-canvas {
+  width: calc(100vw - 416px);
+  transition: width 0.22s ease;
+}
+.studio-root.is-wide-desktop.has-sheet .top-bar {
+  right: 428px !important;
+}
+.studio-root.is-wide-desktop.has-sheet .canvas-float-stack {
+  right: 430px;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.studio-root.is-wide-desktop.has-sheet .canvas-left-stack {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.studio-root.is-wide-desktop.has-sheet .dock-wrap {
+  left: 0;
+  right: 416px;
+}
+.studio-root.is-wide-desktop.has-sheet .draft-controls-wrap {
+  left: calc((100vw - 416px) / 2);
+}
+.studio-root.is-wide-desktop .sheet-wrap {
+  left: auto;
+  right: 12px;
+  top: 54px;
+  bottom: 14px;
+  width: 396px;
+  transform: translateX(112%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.studio-root.is-wide-desktop .sheet-wrap.sheet-open {
+  transform: translateX(0);
+}
+.studio-root.is-wide-desktop .sheet-card {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-radius: 20px;
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 12px 36px rgba(22, 28, 38, 0.14);
+}
+.studio-root.is-wide-desktop .sheet-handle-row {
+  display: none;
+}
+.studio-root.is-wide-desktop .sheet-body {
+  flex: 1;
+  height: 0;
+  max-height: none;
+}
+.studio-root.is-wide-desktop .sheet-body-flex {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.studio-root.is-wide-desktop .sheet-body-tabbed {
+  flex: 1;
+  height: 0;
+  max-height: none;
+}
+.studio-root.is-wide-desktop .motif-list-scroll {
+  max-height: calc(100vh - 340px);
+}
+.studio-root.is-wide-desktop .motif-thumb-card {
+  width: calc(25% - 6px);
+  padding: 6px 4px;
+  border-radius: 10px;
+}
+.studio-root.is-wide-desktop .export-thumb-card {
+  width: 112px;
+  height: 112px;
+}
+.studio-root.is-wide-desktop .glass-input {
+  height: 34px;
+  font-size: 13px;
+  padding: 0 10px;
+  border-radius: 10px;
+}
+.studio-root.is-wide-desktop .glass-input-sm {
+  height: 30px;
+  font-size: 12px;
 }

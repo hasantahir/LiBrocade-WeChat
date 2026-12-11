@@ -43,6 +43,7 @@ Page({
     navTop: 48,
     navHeight: 32,
     isDesktop: false,
+    isWideDesktop: false,
     isMac: false,
     chapters: VIDEO_CHAPTERS,
     activeChapterId: 'spin',
@@ -63,6 +64,7 @@ Page({
       navTop: nav.navTop,
       navHeight: nav.navHeight,
       isDesktop: nav.isDesktop,
+      isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac,
       ugcItems: ugc.loadUgcSubmissions('learn')
     });
@@ -74,6 +76,7 @@ Page({
       navTop: nav.navTop,
       navHeight: nav.navHeight,
       isDesktop: nav.isDesktop,
+      isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac
     });
   },

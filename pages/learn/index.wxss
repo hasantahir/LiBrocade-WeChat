@@ -376,3 +376,18 @@
   padding: 9px 12px;
   border-radius: 10px;
 }
+.page-wrap.is-desktop .chapter-card,
+.page-wrap.is-desktop .grid-box,
+.page-wrap.is-desktop .video-hero-card,
+.page-wrap.is-desktop .ugc-pill,
+.page-wrap.is-desktop .header-lang {
+  cursor: pointer;
+}
+.page-wrap.is-wide-desktop {
+  max-width: 960px;
+}
+.page-wrap.is-wide-desktop .chapter-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}

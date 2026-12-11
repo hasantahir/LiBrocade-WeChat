@@ -375,9 +375,23 @@
   font-size: 13px;
 }
 .page-wrap.is-desktop .dialect-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.page-wrap.is-wide-desktop {
+  max-width: 960px;
+}
+.page-wrap.is-wide-desktop .dialect-list {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
+  gap: 14px;
+}
+.page-wrap.is-desktop .dialect-card,
+.page-wrap.is-desktop .ugc-btn,
+.page-wrap.is-desktop .header-lang,
+.page-wrap.is-desktop .ugc-img-btn {
+  cursor: pointer;
 }
 .page-wrap.is-desktop .dialect-card {
   border-radius: 14px;

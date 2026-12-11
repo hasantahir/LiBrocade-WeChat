@@ -1,5 +1,5 @@
 <!-- packages/artisan/spec/index.wxml — Lazy-Loaded Artisan Technical Spec & Yarn Calculator -->
-<view class="spec-page {{isDesktop ? 'is-desktop' : ''}}">
+<view class="spec-page {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}}">
   <view class="top-bar" style="padding-top: {{statusBarHeight + 8}}px;">
     <view class="back-btn" bindtap="onBack">
       <text class="back-icon">‹</text>
@@ -128,10 +128,10 @@
   <!-- Fixed Action Footer -->
   <view class="action-bar">
     <view class="act-btn act-secondary" bindtap="onShareWif">
-      <text>{{lang === 'zh' ? '📤 发送 .wif 织机文件' : '📤 Share .wif'}}</text>
+      <text>{{isDesktop ? (lang === 'zh' ? '💾 保存 .wif 到电脑' : '💾 Save .wif to Disk') : (lang === 'zh' ? '📤 发送 .wif 织机文件' : '📤 Share .wif')}}</text>
     </view>
     <view class="act-btn act-primary" bindtap="onSaveSpecPng">
-      <text>{{saving ? (lang === 'zh' ? '生成中…' : 'Rendering…') : (lang === 'zh' ? '💾 保存 A4 工艺单 PNG' : '💾 Save A4 Spec PNG')}}</text>
+      <text>{{saving ? (lang === 'zh' ? '生成中…' : 'Rendering…') : (isDesktop ? (lang === 'zh' ? '💾 保存 A4 工艺单到电脑' : '💾 Save A4 Spec to Disk') : (lang === 'zh' ? '💾 保存 A4 工艺单 PNG' : '💾 Save A4 Spec PNG'))}}</text>
     </view>
   </view>
 

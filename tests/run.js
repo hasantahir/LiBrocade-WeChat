@@ -1781,51 +1781,81 @@ function recordingCtx() {
       /onSelectWeaveDir\s*\(/.test(studioJs),
       `beltVert=${pBeltVert.nc}x${pBeltVert.nr}(cells=${beltCells.length}), beltHoriz=${pBeltHoriz.nc}x${pBeltHoriz.nr}, panelVert=${pPanelVert.nc}x${pPanelVert.nr}`);
 
-    // 10v. macOS / Desktop WeChat Adaptation & Top-Bar Capsule Safety
+    // 10v. macOS / Laptop WeChat Adaptation (Compact 414px Mac, Wide 1280x800 MacBook Split-Pane, Native wx.saveFileToDisk & Top-Bar Safety)
     const prevDevInfo = global.wx.getDeviceInfo;
     const prevWinInfo = global.wx.getWindowInfo;
     const prevPreview = global.wx.previewImage;
     const prevChooseMedia = global.wx.chooseMedia;
+    const prevSaveDisk = global.wx.saveFileToDisk;
     let previewCalled = false;
+    let savedToDiskPaths = [];
     let pickedSources = null;
     global.wx.getDeviceInfo = () => ({ platform: 'mac' });
-    global.wx.getWindowInfo = () => ({ windowWidth: 1080, windowHeight: 760, statusBarHeight: 0, pixelRatio: 2 });
+    global.wx.getWindowInfo = () => ({ windowWidth: 414, windowHeight: 736, statusBarHeight: 0, pixelRatio: 2 });
     global.wx.previewImage = (opts) => { previewCalled = true; if (opts && opts.success) opts.success(); };
     global.wx.chooseMedia = (opts) => { pickedSources = opts && opts.sourceType; if (opts && opts.success) opts.success({ tempFiles: [{ tempFilePath: '/tmp/mac.png' }] }); };
+    global.wx.saveFileToDisk = (opts) => { savedToDiskPaths.push(opts.filePath); if (opts && opts.success) opts.success(); };
 
-    const macNav = app.computeNavMetrics({ size: { windowWidth: 1080, windowHeight: 760 } });
+    // Compact Mac window (414x736) vs Wide MacBook Pro window (1280x800) vs Mobile rotated phone (667x375)
+    const macCompactNav = app.computeNavMetrics({ size: { windowWidth: 414, windowHeight: 736 } });
+    const macWideNav = app.computeNavMetrics({ size: { windowWidth: 1280, windowHeight: 800 } });
+
     let saveSmartOk = false;
     app.saveImageSmart('/tmp/test.png', true, (ok) => { saveSmartOk = ok; });
+    app.saveFileSmart('/tmp/librocade-pinzi.pdf', 'librocade-pinzi.pdf', { zh: true, isBinary: true, fmt: 'pdf' });
     let pickedPath = '';
     app.pickImageSmart('camera', (p) => { pickedPath = p; });
+
+    // Also check previewImage fallback when wx.saveFileToDisk is absent
+    global.wx.saveFileToDisk = undefined;
+    app.saveImageSmart('/tmp/fallback.png', true, () => {});
+
+    global.wx.getDeviceInfo = () => ({ platform: 'ios' });
+    global.wx.getWindowInfo = () => ({ windowWidth: 667, windowHeight: 375, statusBarHeight: 0, pixelRatio: 2 });
+    const phoneLandNav = app.computeNavMetrics({ size: { windowWidth: 667, windowHeight: 375 } });
 
     global.wx.getDeviceInfo = prevDevInfo;
     global.wx.getWindowInfo = prevWinInfo;
     global.wx.previewImage = prevPreview;
     global.wx.chooseMedia = prevChooseMedia;
+    global.wx.saveFileToDisk = prevSaveDisk;
     app.computeNavMetrics({ size: { windowWidth: 390, windowHeight: 844 } });
 
     const desktopPagesOk = ['studio', 'create', 'culture', 'learn', 'mine'].every((pg) => {
       const wxml = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.wxml`), 'utf8');
       const wxss = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.wxss`), 'utf8');
       const js = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.js`), 'utf8');
-      return wxml.includes('is-desktop') && wxss.includes('.is-desktop') && /onResize\s*\(/.test(js);
+      return wxml.includes('is-desktop') && wxml.includes('is-wide-desktop') &&
+             wxss.includes('.is-desktop') && wxss.includes('.is-wide-desktop') &&
+             /onResize\s*\(/.test(js);
     });
     const specWxss = fs.readFileSync(path.join(ROOT, 'packages/artisan/spec/index.wxss'), 'utf8');
     const studioWxss = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxss'), 'utf8');
 
-    check('macOS / Desktop WeChat adaptation (platform detection, smart image save/pick, responsive .is-desktop across all pages & capsule-safe top bar)',
-      macNav.isDesktop === true &&
-      macNav.isMac === true &&
-      previewCalled === true &&
+    check('macOS / Laptop WeChat adaptation (compact 414px vs wide 1280px split-pane, zero mobile-landscape collision, native wx.saveFileToDisk Finder export & all pages responsive)',
+      macCompactNav.isMac === true &&
+      macCompactNav.isDesktop === true &&
+      macCompactNav.isWideDesktop === false &&
+      macCompactNav.isLandscape === false &&
+      macWideNav.isMac === true &&
+      macWideNav.isDesktop === true &&
+      macWideNav.isWideDesktop === true &&
+      macWideNav.isLandscape === false &&
+      phoneLandNav.isLandscape === true &&
+      phoneLandNav.isDesktop === false &&
       saveSmartOk === true &&
+      savedToDiskPaths.includes('/tmp/test.png') &&
+      savedToDiskPaths.includes('/tmp/librocade-pinzi.pdf') &&
+      previewCalled === true &&
       Array.isArray(pickedSources) && pickedSources.length === 1 && pickedSources[0] === 'album' &&
       pickedPath === '/tmp/mac.png' &&
       desktopPagesOk &&
-      specWxss.includes('.is-desktop') &&
+      specWxss.includes('.is-wide-desktop') &&
+      studioJs.includes('onResetView') &&
+      studioJs.includes('onWindowResize') &&
       studioWxss.includes('flex-shrink: 1') &&
-      studioWxss.includes('min-width: 0'),
-      `isMac=${macNav.isMac}, isDesktop=${macNav.isDesktop}, desktopSavePreview=${previewCalled}, macCameraToAlbum=${pickedSources && pickedSources[0]}, allPagesDesktopCSS=${desktopPagesOk}`);
+      studioWxss.includes('calc(100vw - 416px)'),
+      `mac414=(desk:${macCompactNav.isDesktop},wide:${macCompactNav.isWideDesktop}), mac1280=(wide:${macWideNav.isWideDesktop},land:${macWideNav.isLandscape}), saveToDisk=${savedToDiskPaths.length}, allPagesWideCSS=${desktopPagesOk}`);
   }
 
   setDesign({});

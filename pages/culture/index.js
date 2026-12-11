@@ -45,6 +45,7 @@ Page({
     navTop: 48,
     navHeight: 32,
     isDesktop: false,
+    isWideDesktop: false,
     isMac: false,
     dialects: DIALECT_CARDS,
     timeline: TIMELINE,
@@ -65,6 +66,7 @@ Page({
       navTop: nav.navTop,
       navHeight: nav.navHeight,
       isDesktop: nav.isDesktop,
+      isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac,
       ugcItems: ugc.loadUgcSubmissions('culture')
     });
@@ -76,6 +78,7 @@ Page({
       navTop: nav.navTop,
       navHeight: nav.navHeight,
       isDesktop: nav.isDesktop,
+      isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac
     });
   },

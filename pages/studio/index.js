@@ -123,6 +123,7 @@ Page({
     navRightPad: 100,
     isLandscape: false,
     isDesktop: false,
+    isWideDesktop: false,
     isMac: false,
     isRotated: false,
     canUndo: false,
@@ -327,6 +328,17 @@ Page({
       showSharedBanner: !!app.globalData.launchedFromShare,
       hasPreviousDraft: !!app.globalData.previousDraft
     });
+
+    if (typeof wx.onWindowResize === 'function') {
+      this._onWinResize = (res) => {
+        if (this._winResizeTimer) clearTimeout(this._winResizeTimer);
+        this._winResizeTimer = setTimeout(() => {
+          this._winResizeTimer = null;
+          this.onResize(res);
+        }, 90);
+      };
+      wx.onWindowResize(this._onWinResize);
+    }
   },
 
   onShow() {
@@ -352,6 +364,11 @@ Page({
 
   onUnload() {
     this.stopAnim();
+    if (this._onWinResize && typeof wx.offWindowResize === 'function') {
+      try { wx.offWindowResize(this._onWinResize); } catch (e) {}
+      this._onWinResize = null;
+    }
+    if (this._winResizeTimer) clearTimeout(this._winResizeTimer);
     if (this.shareRenderTimer) clearTimeout(this.shareRenderTimer);
     if (this.sliderRedrawTimer) clearTimeout(this.sliderRedrawTimer);
     if (this.exportThumbTimer) clearTimeout(this.exportThumbTimer);
@@ -451,6 +468,7 @@ Page({
   },
 
   resizeAndRedraw() {
+    this.gestureSnapshot = null;
     const q = wx.createSelectorQuery().in(this);
     q.select('#studioCanvas').fields({ node: true, size: true }).exec((res) => {
       if (!res || !res[0] || !res[0].node || res[0].width <= 0 || res[0].height <= 0) return;
@@ -709,7 +727,7 @@ Page({
           const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, wovenDraft.panel.nc * 0.072) : Math.max(5.5, wovenDraft.panel.nr * 0.068));
           const spanW = (wovenDraft.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (wovenDraft.warpAspect || 0.8);
           const spanH = wovenDraft.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
-          const autoRot = isLand && (spanH > spanW);
+          const autoRot = isLand && h < 500 && (wovenDraft.panel.weaveDir !== 'vertical') && (spanH > spanW);
           const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
 
           const totalRows = wovenDraft.panel.nr;
@@ -771,7 +789,7 @@ Page({
         const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, woven.panel.nc * 0.072) : Math.max(5.5, woven.panel.nr * 0.068));
         const spanW = (woven.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (woven.warpAspect || 0.8);
         const spanH = woven.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
-        const autoRot = isLand && (spanH > spanW);
+        const autoRot = isLand && h < 500 && (woven.panel.weaveDir !== 'vertical') && (spanH > spanW);
         const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
         const highlightSlot = (activeSheet === 'motif' && app.globalData.design.centreMode === 'figures') ? activeSlot : -1;
 
@@ -939,27 +957,36 @@ Page({
     app.haptic();
     if (this.shareRenderTimer) { clearTimeout(this.shareRenderTimer); this.shareRenderTimer = null; }
     const key = e.currentTarget.dataset.sheet;
+    const hadSheet = !!this.data.activeSheet;
     const patch = { activeSheet: key, sheetTitle: this.getSheetTitle(key) };
     if (key === 'style') {
       patch.recentDesigns = storage.loadRecentDesigns();
     }
     this.setData(patch, () => {
       if (key === 'motif' || key === 'yarn') this.syncState(key);
-      if (key === 'motif') this.redraw(1);
+      if (this.data.isWideDesktop && !hadSheet) {
+        setTimeout(() => this.resizeAndRedraw(), 90);
+      } else if (key === 'motif') {
+        this.redraw(1);
+      }
     });
   },
 
   onOpenExport() {
     app.haptic();
+    const hadSheet = !!this.data.activeSheet;
     this.setData({
       activeSheet: 'export',
       exportTab: 'visual',
       sheetTitle: this.getSheetTitle('export')
     }, () => {
+      if (this.data.isWideDesktop && !hadSheet) {
+        setTimeout(() => this.resizeAndRedraw(), 90);
+      }
       setTimeout(() => {
         this.drawExportThumb();
         this.prepareShareCardImage();
-      }, 50);
+      }, 60);
     });
   },
 
@@ -978,8 +1005,24 @@ Page({
 
   onCloseSheet() {
     const wasMotif = this.data.activeSheet === 'motif';
+    const wasOpen = !!this.data.activeSheet;
     this.setData({ activeSheet: '' }, () => {
-      if (wasMotif) this.redraw(1);
+      if (this.data.isWideDesktop && wasOpen) {
+        setTimeout(() => this.resizeAndRedraw(), 90);
+      } else if (wasMotif) {
+        this.redraw(1);
+      }
+    });
+  },
+
+  onResetView() {
+    app.haptic();
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.manualRotate = null;
+    this.setData({ isRotated: false, zoomLevel: 'full' }, () => {
+      this.redraw(1);
     });
   },
 
@@ -2582,22 +2625,11 @@ Page({
         fs.writeFileSync(filePath, content, 'utf8');
       }
 
-      wx.shareFileMessage({
-        filePath,
-        fileName,
-        fail: () => {
-          if (!isBinary && typeof content === 'string') {
-            wx.setClipboardData({
-              data: content.slice(0, 6000),
-              success: () => wx.showToast({ title: this.data.zh ? `${fmt.toUpperCase()} 已复制` : `${fmt.toUpperCase()} copied`, icon: 'none' })
-            });
-          } else {
-            wx.showToast({
-              title: this.data.zh ? `已生成 ${fileName}（请在真机转发）` : `Generated ${fileName}`,
-              icon: 'none'
-            });
-          }
-        }
+      app.saveFileSmart(filePath, fileName, {
+        zh: this.data.zh,
+        isBinary,
+        textContent: isBinary ? null : content,
+        fmt
       });
     } catch (err) {
       console.error('[librocade] export file error:', err);

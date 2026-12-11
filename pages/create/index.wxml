@@ -1,4 +1,4 @@
-<view class="create-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{careMode ? 'care-mode' : ''}}">
+<view class="create-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}} {{careMode ? 'care-mode' : ''}}">
 <view class="create-top" style="padding-top: {{navTop}}px; padding-right: {{navRightPad}}px;">
   <view class="glass back-pill" style="height: {{navHeight}}px;" catchtap="onGoBack" hover-class="box-press">
     <text style="margin-right:8rpx;">‹</text>
@@ -10,7 +10,7 @@
   <!-- Top 2-way Sub-tab Switcher -->
   <view class="subtab-bar">
     <view class="subtab {{activeTab === 'upload' ? 'subtab-active' : ''}}" data-tab="upload" catchtap="onSwitchTab">
-      {{zh ? '📷 拍照 / 传图识别' : '📷 Camera / Photo'}}
+      {{isDesktop ? (zh ? '🖼️ 电脑传图 / 织稿识别' : '🖼️ Local Image / Chart') : (zh ? '📷 拍照 / 传图识别' : '📷 Camera / Photo')}}
     </view>
     <view class="subtab {{activeTab === 'doodle' ? 'subtab-active' : ''}}" data-tab="doodle" catchtap="onSwitchTab">
       {{zh ? '✏️ 图纸绘制 (180格)' : '✏️ Chart Pad (180)'}}
@@ -32,10 +32,10 @@
 
       <!-- 3 Separate Clear Capture Actions -->
       <view class="upload-row-3">
-        <view class="upload-box-3 upload-box-cam" data-source="camera" catchtap="onRequestCapture" hover-class="box-press">
-          <view class="upload-icon">📸</view>
-          <view class="upload-label">{{zh ? '拍照识别' : 'Camera'}}</view>
-          <view class="upload-sub">{{zh ? '平铺直拍' : 'Shoot flat'}}</view>
+        <view class="upload-box-3 upload-box-cam" data-source="{{isDesktop ? 'album' : 'camera'}}" catchtap="onRequestCapture" hover-class="box-press">
+          <view class="upload-icon">{{isDesktop ? '💻' : '📸'}}</view>
+          <view class="upload-label">{{isDesktop ? (zh ? '电脑选图' : 'Open File') : (zh ? '拍照识别' : 'Camera')}}</view>
+          <view class="upload-sub">{{isDesktop ? (isMac ? (zh ? 'Mac 访达选图' : 'macOS Finder') : (zh ? '本地图片' : 'Local Disk')) : (zh ? '平铺直拍' : 'Shoot flat')}}</view>
         </view>
         <view class="upload-box-3" data-source="album" catchtap="onRequestCapture" hover-class="box-press">
           <view class="upload-icon">🖼️</view>
@@ -334,8 +334,8 @@
   </view>
 
   <!-- ==================== SUB-TAB B: ARTISAN 180-CELL CHART DESIGNER ==================== -->
-  <view wx:if="{{activeTab === 'doodle'}}">
-    <view class="card">
+  <view wx:if="{{activeTab === 'doodle'}}" class="doodle-layout">
+    <view class="card doodle-pad-card">
       <view class="row-between" style="margin-bottom:10rpx;">
         <text class="section-title" style="margin-bottom:0;">{{doodlePinzi ? (zh ? '品字图纸' : 'Pinzi Chart') : (zh ? '方格图纸' : 'Square Chart')}} ({{doodleSize}}×{{doodleSize}})</text>
         <view class="row" style="gap: 6rpx;">
@@ -483,7 +483,7 @@
       <view class="draft-auto-note">{{doodlePinzi ? (zh ? '✓ 品字格（单面织·纬线显花）：可随时自由更换花纬配色 · 支持最高 180×180 格与四向对称' : '✓ Pinzi Grid (Weft Brocade): freely swap weft colours · up to 180×180 cells') : (zh ? '✓ 田字格（经线提花·双层经线）：整经绕好上下双层彩经后按列锁色，正反呈阴阳双面' : '✓ Square Grid (Warp Pick-Up): pre-wound dual-layer warps lock colours by column')}}</view>
     </view>
 
-    <view class="card">
+    <view class="card doodle-side-card">
       <view class="row-between" style="margin-bottom: 12rpx;">
         <text class="section-title" style="margin-bottom:0;">{{doodlePinzi ? (zh ? '实时品字实织（自动裁白）' : 'Live Pinzi Preview') : (zh ? '实时方格实织（自动裁白）' : 'Live Square Preview')}}</text>
         <view class="row">
@@ -520,7 +520,7 @@
       </view>
       <view class="row" style="gap: 14rpx; margin-top:20rpx;">
         <view class="btn-secondary flex-1" catchtap="onDownloadDoodleChart" hover-class="btn-press">
-          {{savingChart ? (zh ? '生成中...' : 'Saving...') : (zh ? '📥 下载高清图纸' : '📥 Save Chart')}}
+          {{savingChart ? (zh ? '生成中...' : 'Saving...') : (isDesktop ? (zh ? '💾 保存图纸到电脑' : '💾 Save to Disk') : (zh ? '📥 下载高清图纸' : '📥 Save Chart'))}}
         </view>
         <view class="btn-primary flex-1" catchtap="onWeaveDoodleIntoCloth" hover-class="btn-press">
           {{zh ? '✨ 织入黎锦' : '✨ Weave Cloth'}}

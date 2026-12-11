@@ -36,6 +36,7 @@ Page({
     navRightPad: 100,
     isLandscape: false,
     isDesktop: false,
+    isWideDesktop: false,
     isMac: false,
     activeTab: 'upload',
     sourceKind: 'image',
@@ -148,6 +149,7 @@ Page({
       navRightPad: app.globalData.navRightPad,
       isLandscape: app.globalData.isLandscape,
       isDesktop: !!app.globalData.isDesktop,
+      isWideDesktop: !!app.globalData.isWideDesktop,
       isMac: !!app.globalData.isMac,
       activeTab: initialTab,
       doodleSize: initSize,
@@ -164,6 +166,17 @@ Page({
       this.initDoodleFromTemplate('coconut', initSize);
     }
     this.loadSample('swatch');
+
+    if (typeof wx.onWindowResize === 'function') {
+      this._onWinResize = (res) => {
+        if (this._winResizeTimer) clearTimeout(this._winResizeTimer);
+        this._winResizeTimer = setTimeout(() => {
+          this._winResizeTimer = null;
+          this.onResize(res);
+        }, 90);
+      };
+      wx.onWindowResize(this._onWinResize);
+    }
   },
 
   onShow() {
@@ -177,6 +190,7 @@ Page({
       navRightPad: nav.navRightPad,
       isLandscape: nav.isLandscape,
       isDesktop: nav.isDesktop,
+      isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac,
       brushColors: getPaletteBrushHexes(pal)
     }, () => {
@@ -190,6 +204,11 @@ Page({
   },
 
   onUnload() {
+    if (this._onWinResize && typeof wx.offWindowResize === 'function') {
+      try { wx.offWindowResize(this._onWinResize); } catch (e) {}
+      this._onWinResize = null;
+    }
+    if (this._winResizeTimer) clearTimeout(this._winResizeTimer);
     if (this.doodleSaveTimer) { clearTimeout(this.doodleSaveTimer); this.doodleSaveTimer = null; }
     if (this.doodlePreviewTimer) { clearTimeout(this.doodlePreviewTimer); this.doodlePreviewTimer = null; }
     if (this.cutoffTimer) { clearTimeout(this.cutoffTimer); this.cutoffTimer = null; }
@@ -227,6 +246,7 @@ Page({
       navRightPad: nav.navRightPad,
       isLandscape: nav.isLandscape,
       isDesktop: nav.isDesktop,
+      isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac
     }, () => {
       setTimeout(() => {

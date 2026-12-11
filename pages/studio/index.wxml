@@ -1,4 +1,4 @@
-<view class="studio-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{careMode ? 'care-mode' : ''}}">
+<view class="studio-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}} {{activeSheet ? 'has-sheet' : ''}} {{careMode ? 'care-mode' : ''}}">
   <!-- Full-Bleed Interactive Brocade Canvas -->
   <canvas
     type="2d"
@@ -73,7 +73,7 @@
     </view>
     <view class="row left-sub-row">
       <view class="glass left-mini-btn" catchtap="onGoPhoto" hover-class="pill-press">
-        <text>📷 {{zh ? '拍照识别' : 'Scan ID'}}</text>
+        <text>{{isDesktop ? (zh ? '🖼️ 本地传图' : '🖼️ Local Img') : (zh ? '📷 拍照识别' : '📷 Scan ID')}}</text>
       </view>
       <button class="glass left-share-btn" open-type="share" hover-class="pill-press">
         <view class="wechat-dot"></view>
@@ -87,6 +87,9 @@
     <view class="zoom-step-row">
       <view class="glass-dark float-zoom-btn" data-dir="in" catchtap="onStepZoom" hover-class="pill-press" aria-label="Zoom In">＋</view>
       <view class="glass-dark float-zoom-btn" data-dir="out" catchtap="onStepZoom" hover-class="pill-press" aria-label="Zoom Out">－</view>
+    </view>
+    <view wx:if="{{isDesktop}}" class="glass-dark float-btn" catchtap="onResetView" hover-class="pill-press">
+      <text>⟲ {{zh ? '复位' : 'Reset'}}</text>
     </view>
     <view class="glass-dark float-btn {{isRotated ? 'float-btn-active' : ''}}" catchtap="onToggleRotate" hover-class="pill-press">
       <text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
@@ -183,21 +186,21 @@
   </view>
 
   <!-- ==================== FLOATING BOTTOM DOCK (4 Flat Tabs) ==================== -->
-  <view class="dock-wrap {{activeSheet ? 'dock-hidden' : ''}}">
+  <view class="dock-wrap {{activeSheet && !isWideDesktop ? 'dock-hidden' : ''}}">
     <view class="glass dock-pill">
-      <view class="dock-item" data-sheet="style" catchtap="onOpenSheet" hover-class="pill-press">
+      <view class="dock-item {{activeSheet === 'style' ? 'dock-item-active' : ''}}" data-sheet="style" catchtap="onOpenSheet" hover-class="pill-press">
         <text class="dock-ico">✨</text>
         <text class="dock-lbl">{{zh ? '风格' : 'Style'}}</text>
       </view>
-      <view class="dock-item" data-sheet="motif" catchtap="onOpenSheet" hover-class="pill-press">
+      <view class="dock-item {{activeSheet === 'motif' ? 'dock-item-active' : ''}}" data-sheet="motif" catchtap="onOpenSheet" hover-class="pill-press">
         <text class="dock-ico">🌺</text>
         <text class="dock-lbl">{{zh ? '中心织面' : 'Centre'}}</text>
       </view>
-      <view class="dock-item" data-sheet="yarn" catchtap="onOpenSheet" hover-class="pill-press">
+      <view class="dock-item {{activeSheet === 'yarn' ? 'dock-item-active' : ''}}" data-sheet="yarn" catchtap="onOpenSheet" hover-class="pill-press">
         <view class="dock-yarn-dot" style="background: {{activeGroundHex}}; border-color: {{activeThreadHex}};"></view>
         <text class="dock-lbl">{{zh ? '配色' : 'Yarn'}}</text>
       </view>
-      <view class="dock-item" data-sheet="craft" catchtap="onOpenSheet" hover-class="pill-press">
+      <view class="dock-item {{activeSheet === 'craft' ? 'dock-item-active' : ''}}" data-sheet="craft" catchtap="onOpenSheet" hover-class="pill-press">
         <text class="dock-ico">⚙️</text>
         <text class="dock-lbl">{{zh ? '工艺' : 'Craft'}}</text>
       </view>
@@ -995,7 +998,7 @@
               </button>
               <button class="btn-secondary" style="flex: 1;" disabled="{{savingPng}}" catchtap="onSaveToAlbum" hover-class="btn-press">
                 <text wx:if="{{savingPng}}" class="inline-dot-loader"></text>
-                <text>{{savingPng ? (zh ? '保存中...' : 'Saving...') : (zh ? '💾 存入相册' : '💾 Save Album')}}</text>
+                <text>{{savingPng ? (zh ? '保存中...' : 'Saving...') : (isDesktop ? (zh ? '💾 保存到电脑' : '💾 Save to Disk') : (zh ? '💾 存入相册' : '💾 Save Album'))}}</text>
               </button>
             </view>
           </view>

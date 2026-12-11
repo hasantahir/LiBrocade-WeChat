@@ -684,3 +684,19 @@
 .page-wrap.is-desktop .vis-opt-name {
   font-size: 13px;
 }
+.page-wrap.is-desktop .auth-btn,
+.page-wrap.is-desktop .f-pill,
+.page-wrap.is-desktop .arch-act-btn,
+.page-wrap.is-desktop .arch-act-del,
+.page-wrap.is-desktop .section-act,
+.page-wrap.is-desktop .recent-item,
+.page-wrap.is-desktop .unit-chip,
+.page-wrap.is-desktop .header-lang {
+  cursor: pointer;
+}
+.page-wrap.is-wide-desktop {
+  max-width: 960px;
+}
+.page-wrap.is-wide-desktop .unit-chip {
+  width: calc(33.33% - 8px);
+}
