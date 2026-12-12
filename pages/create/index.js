@@ -1756,7 +1756,10 @@ Page({
       const ch = h / N;
       const effCell = cw * z;
       const showGrid = eyeMode === 'grid';
-      const gap = showGrid ? (effCell >= 8 ? 0.65 : (effCell >= 4 ? 0.25 : 0)) : 0;
+      // Fill cells flush edge-to-edge (exact 8bit-Painter behaviour: zero shrinking dots at 121x121 / 4x zoom!)
+      // Grid lines are stroked on top at a constant screen-space thickness (0.8 / z).
+      const padInset = 0;
+      const seamPad = showGrid ? 0 : (0.35 / z);
 
       // Exact viewport culling so 180x180 (32,400 cells) paints at 60 FPS!
       const vx0 = Math.max(0, (0 - w / 2 - px) / z + w / 2);
@@ -1784,7 +1787,7 @@ Page({
             for (let r = rLo; r <= rHi; r++) {
               if (this.doodleRows[r][c] > 0) {
                 const y = (N - 1 - r) * ch;
-                ctx.rect(c * cw + gap, y + gap, Math.max(0.5, cw - gap * 2), Math.max(0.5, ch - gap * 2));
+                ctx.rect(c * cw + padInset, y + padInset, cw + seamPad, ch + seamPad);
               }
             }
             ctx.fill();
@@ -1797,7 +1800,7 @@ Page({
             const row = this.doodleRows[r];
             for (let c = cLo; c <= cHi; c++) {
               if (row[c] > 0) {
-                ctx.rect(c * cw + gap, y + gap, Math.max(0.5, cw - gap * 2), Math.max(0.5, ch - gap * 2));
+                ctx.rect(c * cw + padInset, y + padInset, cw + seamPad, ch + seamPad);
               }
             }
           }
@@ -1815,7 +1818,7 @@ Page({
             const cEnd = Math.min(maxC - 1, cHi);
             for (let c = cLo; c <= cEnd; c++) {
               if (row[c] === s) {
-                ctx.rect((c + off) * cw + gap, y + gap, Math.max(0.5, cw - gap * 2), Math.max(0.5, ch - gap * 2));
+                ctx.rect((c + off) * cw + padInset, y + padInset, cw + seamPad, ch + seamPad);
               }
             }
           }
@@ -1824,10 +1827,10 @@ Page({
       }
 
       if (showGrid) {
-        // 1-cell fine dark graph-paper grid lines
+        // 1-cell fine grid lines (mid-tone graphite visible on BOTH cream paper & dark ink cells, constant screen width!)
         if (effCell >= 3.2) {
-          ctx.strokeStyle = effCell >= 8 ? 'rgba(90, 68, 50, 0.28)' : 'rgba(90, 68, 50, 0.16)';
-          ctx.lineWidth = (effCell >= 8 ? 0.8 : 0.45) / z;
+          ctx.strokeStyle = effCell >= 8 ? 'rgba(130, 118, 106, 0.44)' : 'rgba(130, 118, 106, 0.28)';
+          ctx.lineWidth = (effCell >= 8 ? 0.75 : 0.45) / z;
           ctx.beginPath();
           for (let r = rLo; r <= rHi + 1; r++) {
             const y = (N - r) * ch;
