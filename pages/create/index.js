@@ -22,6 +22,7 @@ const {
 } = require('../../engine/importer');
 const storage = require('../../engine/storage');
 const terms = require('../../engine/terms');
+const guide = require('../../engine/guide');
 const { recognizeTraditionalSymbol } = require('../../engine/symbol-recognizer');
 const {
   samplePixelColor,
@@ -55,6 +56,9 @@ Page({
     showTermsModal: false,
     termsAgreedCheck: false,
     termsData: terms.TERMS_ZH,
+    showTourModal: false,
+    tourStep: 'welcome', // 'welcome' | 'draw'
+    tourData: guide.getWelcomeGuide(true),
     editorTool: 'pen', // 'pen' | 'eraser' | 'eyedropper' | 'fill' | 'pan' | 'stamp'
     eyeMode: 'grid', // 'grid' | 'cloth' | 'clean'
     showMoreDrawer: false,
@@ -212,6 +216,9 @@ Page({
     const pal = PALETTES[app.globalData.design.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
     const nav = app.computeNavMetrics();
     const zh = app.globalData.lang !== 'en';
+    const needTerms = !terms.hasAcceptedTerms();
+    const needTour = !needTerms && (!guide.hasSeenGuide('welcome') || !guide.hasSeenGuide('draw'));
+    const initTourStep = !guide.hasSeenGuide('welcome') ? 'welcome' : 'draw';
     const patch = {
       zh,
       careMode: !!app.globalData.careMode,
@@ -223,8 +230,11 @@ Page({
       isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac,
       brushColors: getPaletteBrushHexes(pal),
-      showTermsModal: !terms.hasAcceptedTerms(),
-      termsData: terms.getTermsContent(zh)
+      showTermsModal: needTerms,
+      termsData: terms.getTermsContent(zh),
+      showTourModal: needTour,
+      tourStep: initTourStep,
+      tourData: initTourStep === 'welcome' ? guide.getWelcomeGuide(zh) : guide.getDrawGuide(zh)
     };
     if (app.globalData.pendingCreateTab === 'doodle' || app.globalData.pendingCreateTab === 'upload') {
       patch.activeTab = app.globalData.pendingCreateTab;
@@ -233,7 +243,7 @@ Page({
     }
     this.setData(patch, () => {
       if (this.data.activeTab === 'upload') this.recomputeUpload();
-      else this.drawDoodleAll();
+      else if (!this.data.showTermsModal && !this.data.showTourModal) this.drawDoodleAll();
     });
   },
 
@@ -241,7 +251,12 @@ Page({
     app.haptic();
     app.toggleLang();
     const zh = app.globalData.lang !== 'en';
-    this.setData({ zh, termsData: terms.getTermsContent(zh) });
+    const step = this.data.tourStep || 'welcome';
+    this.setData({
+      zh,
+      termsData: terms.getTermsContent(zh),
+      tourData: step === 'welcome' ? guide.getWelcomeGuide(zh) : guide.getDrawGuide(zh)
+    });
   },
 
   onToggleTermsCheck() {
@@ -257,7 +272,68 @@ Page({
     app.haptic('medium');
     terms.acceptTerms();
     this.canvasCache = {};
-    this.setData({ showTermsModal: false }, () => {
+    const zh = this.data.zh;
+    const needTour = !guide.hasSeenGuide('welcome') || !guide.hasSeenGuide('draw');
+    if (needTour) {
+      this.setData({
+        showTermsModal: false,
+        showTourModal: true,
+        tourStep: 'welcome',
+        tourData: guide.getWelcomeGuide(zh)
+      });
+    } else {
+      this.setData({ showTermsModal: false }, () => {
+        setTimeout(() => this.drawDoodleAll(), 60);
+      });
+    }
+  },
+
+  onOpenDrawTour() {
+    app.haptic();
+    const zh = this.data.zh;
+    this.setData({
+      showTourModal: true,
+      showMoreDrawer: false,
+      showSizePopover: false,
+      showColorTray: false,
+      tourStep: 'draw',
+      tourData: guide.getDrawGuide(zh)
+    });
+  },
+
+  onTourNextStep() {
+    app.haptic();
+    const zh = this.data.zh;
+    if (this.data.tourStep === 'welcome') {
+      guide.markGuideSeen('welcome');
+      this.setData({
+        tourStep: 'draw',
+        tourData: guide.getDrawGuide(zh)
+      });
+    } else {
+      guide.markGuideSeen('welcome');
+      guide.markGuideSeen('draw');
+      this.canvasCache = {};
+      this.setData({ showTourModal: false }, () => {
+        setTimeout(() => this.drawDoodleAll(), 60);
+      });
+    }
+  },
+
+  onTourBackToWelcome() {
+    app.haptic();
+    this.setData({
+      tourStep: 'welcome',
+      tourData: guide.getWelcomeGuide(this.data.zh)
+    });
+  },
+
+  onDismissTour() {
+    app.haptic();
+    guide.markGuideSeen('welcome');
+    guide.markGuideSeen('draw');
+    this.canvasCache = {};
+    this.setData({ showTourModal: false }, () => {
       setTimeout(() => this.drawDoodleAll(), 60);
     });
   },
@@ -1318,6 +1394,13 @@ Page({
     this.setData(patch, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
+      wx.showToast({
+        title: nextPinzi
+          ? (this.data.zh ? '品字格：颜色随便挑，画花纹最自由' : 'Pinzi: paint freely in 5 colours')
+          : (this.data.zh ? '田字格：蓝墨点格，点「实织」看彩经效果' : 'Warp: sketch in ink, tap Cloth for colours'),
+        icon: 'none',
+        duration: 1800
+      });
     });
   },
 

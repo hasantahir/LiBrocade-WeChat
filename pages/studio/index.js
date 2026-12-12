@@ -28,6 +28,8 @@ const { encodeRemixCode, decodeRemixCode } = require('../../engine/remix-qr');
 const { renderMotifThumb, renderColorwayThumb } = require('../../engine/thumb');
 const storage = require('../../engine/storage');
 const terms = require('../../engine/terms');
+const guide = require('../../engine/guide');
+const auth = require('../../engine/auth');
 
 const CORE_PALETTE_IDS = ['hainan_indigo', 'hainan_ochre', 'hainan_forest', 'hainan_festival', 'madder', 'porcelain'];
 const EXPORT_BG_LIST = [
@@ -135,6 +137,7 @@ Page({
     renderStyle: 'stitch', // 'stitch' (针迹) | 'dot' (点阵) | 'vector' (矢量)
     zoomLevel: 'full',
     showTutorialModal: false,
+    loomGuideData: guide.getLoomGuide(true),
     showTermsModal: false,
     termsAgreedCheck: false,
     termsData: terms.TERMS_ZH,
@@ -356,13 +359,18 @@ Page({
       this.panY = 0;
       this.userScale = 1.0;
     }
+    const isZh = app.globalData.lang !== 'en';
+    const needTerms = !terms.hasAcceptedTerms();
+    const needLoomGuide = !needTerms && !guide.hasSeenGuide('loom');
     this.setData({
       ...patch,
-      showTermsModal: !terms.hasAcceptedTerms(),
-      termsData: terms.getTermsContent(app.globalData.lang !== 'en')
+      showTermsModal: needTerms,
+      termsData: terms.getTermsContent(isZh),
+      showTutorialModal: needLoomGuide,
+      loomGuideData: guide.getLoomGuide(isZh)
     }, () => {
       this.syncState();
-      if (!this.data.showTermsModal) {
+      if (!this.data.showTermsModal && !this.data.showTutorialModal) {
         if (!this.canvasNode || (this.canvasW || 0) < 32 || (this.canvasH || 0) < 32) {
           this.resizeAndRedraw();
         } else {
@@ -384,16 +392,29 @@ Page({
     }
     app.haptic('medium');
     terms.acceptTerms();
-    this.setData({ showTermsModal: false }, () => {
-      setTimeout(() => this.resizeAndRedraw(), 60);
-    });
+    const needLoomGuide = !guide.hasSeenGuide('loom');
+    if (needLoomGuide) {
+      this.setData({
+        showTermsModal: false,
+        showTutorialModal: true,
+        loomGuideData: guide.getLoomGuide(this.data.zh)
+      });
+    } else {
+      this.setData({ showTermsModal: false }, () => {
+        setTimeout(() => this.resizeAndRedraw(), 60);
+      });
+    }
   },
 
   onSwitchTermsLang() {
     app.haptic();
     app.toggleLang();
     const zh = app.globalData.lang === 'zh';
-    this.setData({ zh, termsData: terms.getTermsContent(zh) });
+    this.setData({
+      zh,
+      termsData: terms.getTermsContent(zh),
+      loomGuideData: guide.getLoomGuide(zh)
+    });
     this.syncState();
   },
 
@@ -508,7 +529,7 @@ Page({
   },
 
   resizeAndRedraw(retry = 0) {
-    if (this.data.showTermsModal) return;
+    if (this.data.showTermsModal || this.data.showTutorialModal) return;
     this.gestureSnapshot = null;
     const q = wx.createSelectorQuery().in(this);
     q.select('#studioCanvas').fields({ node: true, size: true }).exec((res) => {
@@ -693,7 +714,7 @@ Page({
   },
 
   initAndDraw(revealRatio = 1) {
-    if (this.data.showTermsModal) return;
+    if (this.data.showTermsModal || this.data.showTutorialModal) return;
     if (this.canvasNode && this.canvasCtx && (this.canvasW || 0) >= 32 && (this.canvasH || 0) >= 32) {
       this.redraw(revealRatio);
       return;
@@ -1216,12 +1237,49 @@ Page({
 
   onOpenTutorial() {
     app.haptic();
-    this.setData({ showTutorialModal: true });
+    this.setData({
+      showTutorialModal: true,
+      loomGuideData: guide.getLoomGuide(this.data.zh)
+    });
   },
 
   onCloseTutorial() {
     app.haptic();
-    this.setData({ showTutorialModal: false });
+    guide.markGuideSeen('loom');
+    this.setData({ showTutorialModal: false }, () => {
+      setTimeout(() => this.resizeAndRedraw(), 50);
+    });
+  },
+
+  onSaveToMine() {
+    app.haptic('medium');
+    const zh = this.data.zh;
+    const doSave = () => {
+      const d = app.globalData.design;
+      const pal = PALETTES[d.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
+      const meta = app.getShareMeta();
+      const title = zh ? `${meta.formatZh} · ${meta.motifSummaryZh}` : `${meta.formatEn} · ${meta.motifSummaryEn}`;
+      let remixCode = '';
+      try { remixCode = encodeRemixCode(d); } catch (err) {}
+      const profile = auth.loadProfile();
+      storage.saveArchiveWork({
+        titleZh: title,
+        titleEn: title,
+        visibility: 'private',
+        priceCny: 0,
+        licenseNote: '',
+        creator: profile ? profile.nickname : '',
+        remixCode,
+        swatchBg: pal.ground,
+        swatchFg: (pal.threads && pal.threads[0]) || '#E8DFB8',
+        design: { ...d, figureSequence: (d.figureSequence || []).slice() }
+      });
+      app.persistState({ recordRecent: true });
+      app.globalData.justSavedWorkTitle = title;
+      this.setData({ activeSheet: '' });
+      wx.switchTab({ url: '/pages/mine/index' });
+    };
+    app.guideRegistrationIfNeeded(zh, zh ? '保存到我的作品' : 'saving your work', doSave);
   },
 
   onNoop() {},

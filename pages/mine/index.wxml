@@ -49,6 +49,15 @@
   </view>
 
   <view class="page-wrap {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}}">
+    <!-- Stop 3 Friendly Tour-Guide Banner (dismissible, shown on first visit) -->
+    <view wx:if="{{showMineGuide}}" class="mine-guide-banner">
+      <view class="row-between" style="margin-bottom: 6rpx;">
+        <text class="mine-guide-title">{{mineGuideData.title}}</text>
+        <text class="mine-guide-close" catchtap="onDismissMineGuide">{{mineGuideData.closeTxt}}</text>
+      </view>
+      <view class="mine-guide-body">{{mineGuideData.body}}</view>
+    </view>
+
     <!-- Quick Action Menu Card: Terms of Use & Open-Source Attribution -->
     <view class="glass menu-card">
       <view class="menu-row" catchtap="onOpenTerms" hover-class="btn-press">
@@ -124,7 +133,7 @@
             </view>
           </view>
           <view class="arch-actions">
-            <text class="arch-act-btn" data-id="{{item.id}}" catchtap="onOpenArchiveWork">{{zh ? '上机编辑' : 'Open in Loom'}}</text>
+            <text class="arch-act-btn" data-id="{{item.id}}" catchtap="onOpenArchiveWork">{{zh ? '打开接着改' : 'Keep Editing'}}</text>
             <text class="arch-act-btn" data-id="{{item.id}}" catchtap="onEditArchiveWork">{{zh ? '权限设置' : 'Access'}}</text>
             <text class="arch-act-del" data-id="{{item.id}}" catchtap="onDeleteArchiveWork">{{zh ? '删除' : 'Del'}}</text>
           </view>
@@ -134,7 +143,7 @@
 
     <!-- Saved Reusable Motif Units -->
     <view class="section-head">
-      <text class="section-title">{{zh ? '我的纹样单元库' : 'My Reusable Motif Units'}} ({{motifUnits.length}})</text>
+      <text class="section-title">{{zh ? '我画过的小图案' : 'My Saved Sketches'}} ({{motifUnits.length}})</text>
     </view>
     <view class="glass list-card">
       <view wx:if="{{motifUnits.length === 0}}" class="empty-tip">

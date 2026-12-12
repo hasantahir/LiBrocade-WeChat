@@ -3,7 +3,7 @@
   <canvas
     type="2d"
     id="studioCanvas"
-    class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{(showTermsModal || (isDevtools && (activeSheet || showTutorialModal))) ? 'full-canvas-devtools-hidden' : ''}}"
+    class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{(showTermsModal || showTutorialModal || (isDevtools && activeSheet)) ? 'full-canvas-devtools-hidden' : ''}}"
     bindtap="onTapCanvas"
     bindlongpress="onLongPressCanvas"
     bindtouchstart="onCanvasTouchStart"
@@ -37,9 +37,6 @@
       <view wx:if="{{canUndo}}" class="glass icon-pill" catchtap="onUndo" hover-class="pill-press" aria-label="Undo">↩</view>
       <view class="glass icon-pill" catchtap="onOpenTutorial" hover-class="pill-press" aria-label="Tutorial">?</view>
       <view class="glass icon-pill" catchtap="onSurprise" hover-class="pill-press" aria-label="Surprise">🎲</view>
-      <view class="glass export-pill" catchtap="onOpenExport" hover-class="pill-press">
-        <text>{{zh ? '导出' : 'Export'}}</text>
-      </view>
     </view>
   </view>
 
@@ -66,19 +63,29 @@
     <text>{{(design.technique === 'warp_jacquard' ? (zh ? '经线提花(田字格)' : 'Warp Pick-Up') : formatLabel) + ' · ' + centreLabel + ' · ' + threadSizeText}}</text>
   </view>
 
-  <!-- Bottom-Left Quick Create (1-Tap Pinzi Doodle & Photo) + 1-Tap WeChat Share -->
+  <!-- Bottom-Left Quick Return to Draw Page & Share -->
   <view wx:if="{{viewMode !== 'draft'}}" class="canvas-left-stack {{activeSheet ? 'stack-hidden' : ''}}">
-    <view class="glass doodle-fab" catchtap="onGoDoodle" hover-class="pill-press">
-      <text>✏️ {{zh ? '品字手绘' : 'Pinzi Draw'}}</text>
+    <view class="glass back-sketch-fab" catchtap="onGoDoodle" hover-class="pill-press">
+      <text>‹ {{zh ? '回去改草稿' : 'Edit Sketch'}}</text>
     </view>
     <view class="row left-sub-row">
       <view class="glass left-mini-btn" catchtap="onGoPhoto" hover-class="pill-press">
-        <text>{{isDesktop ? (zh ? '🖼️ 本地传图' : '🖼️ Local Img') : (zh ? '📷 拍照识别' : '📷 Scan ID')}}</text>
+        <text>{{isDesktop ? (zh ? '🖼️ 电脑传图' : '🖼️ Local Img') : (zh ? '📷 拍图换纹' : '📷 Scan')}}</text>
       </view>
       <button class="glass left-share-btn" open-type="share" hover-class="pill-press">
         <view class="wechat-dot"></view>
         <text>{{zh ? '转发' : 'Share'}}</text>
       </button>
+    </view>
+  </view>
+
+  <!-- Bottom-Right Mobile Thumb-Zone Primary CTAs: Save to Mine + Export -->
+  <view wx:if="{{viewMode !== 'draft'}}" class="canvas-right-cta {{activeSheet ? 'stack-hidden' : ''}}">
+    <view class="studio-save-pill" catchtap="onSaveToMine" hover-class="pill-press">
+      <text>✓ {{zh ? '存我的' : 'Save'}}</text>
+    </view>
+    <view class="studio-export-fab" catchtap="onOpenExport" hover-class="pill-press">
+      <text>📥 {{zh ? '导出' : 'Export'}}</text>
     </view>
   </view>
 
@@ -1118,22 +1125,29 @@
     </view>
   </view>
 
-  <!-- Built-in Tool Usage Tutorial Modal (工具使用教学) -->
-  <view wx:if="{{showTutorialModal}}" style="position: fixed; inset: 0; z-index: 90; background: rgba(22,28,38,0.48); display: flex; align-items: center; justify-content: center; padding: 32rpx;" catchtap="onCloseTutorial">
-    <view class="glass" style="width: 100%; max-width: 660rpx; border-radius: 32rpx; padding: 32rpx 28rpx; background: #FFFDF9;" catchtap="onNoop">
-      <view class="row-between" style="margin-bottom: 16rpx;">
-        <text style="font-size: 32rpx; font-weight: 700; color: #3B2314;">📖 {{zh ? '海岛天书 · 工具使用指南' : 'HAIDAOTIANSHU · Tool Guide'}}</text>
-        <view class="sheet-close" catchtap="onCloseTutorial">✕</view>
-      </view>
-      <view style="font-size: 24rpx; color: #374151; line-height: 1.7;">
-        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #7C462A;">{{zh ? '1. 沉浸式绘稿（Tab 1）：' : '1. Pixel Chart Editor (Tab 1): '}}</text>{{zh ? '对标专业像素绘图体验，支持品字格（单面织）/ 田字格（经线提花·列锁色）、画笔、吸管、油漆桶填充、撤销/重做、连续缩放，并支持拍照直接导入像素画布逐格精修。' : 'Immersive pixel grid editor with Pinzi & Warp Pick-Up modes, pen, eyedropper, flood fill, undo/redo, smooth zoom, and photo-to-editable-grid import.'}}</view>
-        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #7C462A;">{{zh ? '2. 织布机排布（Tab 2）：' : '2. Weaving Studio (Tab 2): '}}</text>{{zh ? '一键将绘稿送上织布机，支持整幅织片/竖织窄带、边带组合、传统符号库与针迹/点阵/矢量三视图及挑花织稿核对。' : 'Send your chart to the loom for panels or vertical belts, border bands, Stitch/Dot/Vector previews, and counted loom drafts.'}}</view>
-        <view style="margin-bottom: 14rpx;"><text style="font-weight: 700; color: #7C462A;">{{zh ? '3. 专业导出（20种格式）：' : '3. Pro Exports (20 Formats): '}}</text>{{zh ? '右上角「导出」支持高清 PNG/JPG、矢量 PDF、纯色 CAD SVG、提花 1bit TIFF / BMP / WIF / EP / WEA / S01 / DAT 及绣花 DST / PES / EXP / JEF / VP3。' : 'Export HD PNG/JPG, native vector PDF, flat CAD SVG, Jacquard TIFF/BMP/WIF/EP/WEA/S01/DAT, and Embroidery DST/PES/EXP/JEF/VP3.'}}</view>
-        <view style="padding: 12rpx 16rpx; border-radius: 14rpx; background: rgba(124,70,42,0.08); color: #5B321C; font-size: 22rpx;">
-          💡 {{zh ? '本工具为免费开源纹样设计工具（绘稿 · 织布机 · 我的三大核心板块），所有图纸本地生成。' : 'Free open-source pattern design tool (Draw · Loom · Mine). All charts are generated locally on-device.'}}
+  <!-- Conversational Loom Tour-Guide Modal (第 2 站 · 织布机大白话小导游) -->
+  <view wx:if="{{showTutorialModal}}" class="guide-mask" catchtap="onCloseTutorial">
+    <view class="guide-card" catchtap="onNoop">
+      <view class="guide-head">
+        <view class="guide-badge-row">
+          <text class="guide-badge">{{loomGuideData.badge}}</text>
+          <text class="guide-close-x" catchtap="onCloseTutorial">✕</text>
         </view>
+        <view class="guide-title">{{loomGuideData.title}}</view>
+        <view class="guide-sub">{{loomGuideData.subtitle}}</view>
       </view>
-      <view class="btn-primary" style="margin-top: 22rpx;" catchtap="onCloseTutorial" hover-class="btn-press">{{zh ? '我知道了，开始创作' : 'Got it, start weaving'}}</view>
+      <scroll-view scroll-y class="guide-body">
+        <view class="guide-step-item" wx:for="{{loomGuideData.steps}}" wx:key="index">
+          <text class="guide-step-ico">{{item.icon}}</text>
+          <view class="guide-step-content">
+            <view class="guide-step-head">{{item.head}}</view>
+            <view class="guide-step-body">{{item.body}}</view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="guide-footer">
+        <view class="guide-primary-btn" catchtap="onCloseTutorial" hover-class="btn-press">{{loomGuideData.primaryBtn}}</view>
+      </view>
     </view>
   </view>
 

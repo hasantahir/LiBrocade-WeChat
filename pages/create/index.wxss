@@ -1874,3 +1874,46 @@
 .create-root.is-desktop .tb-back-chip {
   cursor: pointer;
 }
+
+
+/* Bottom-Right Thumb-Friendly Next Step Bar on Draw Page */
+.next-step-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6rpx 22rpx 10rpx;
+  background: #242427;
+  flex-shrink: 0;
+  gap: 12rpx;
+}
+
+.next-step-hint {
+  font-size: 20rpx;
+  color: #ACA39A;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.next-step-btn {
+  padding: 12rpx 30rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #C47A4B 0%, #8A4A26 100%);
+  color: #FFFDF9;
+  font-size: 24rpx;
+  font-weight: 800;
+  letter-spacing: 1rpx;
+  box-shadow: 0 6rpx 18rpx rgba(138, 74, 38, 0.42);
+  flex-shrink: 0;
+}
+
+.create-root.is-desktop .next-step-btn {
+  font-size: 13px;
+  padding: 6px 18px;
+  cursor: pointer;
+}
+.create-root.is-desktop .next-step-hint {
+  font-size: 12px;
+}

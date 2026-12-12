@@ -1934,6 +1934,34 @@ function recordingCtx() {
       createWxmlCheck.includes('onToggleColorTray') &&
       createWxmlCheck.includes('onSetLatticeMode'),
       `sqFilled=${sqFilled}, pzFilled=${pzFilled}, eyedropper=${pickedColor}, redoOk=${rSnap.rows[0][0] === 5}, convSym=${sqSymOk}`);
+
+    // 10y. Conversational Tour-Guide Onboarding, Bottom-Right Next/Export CTAs & Zero Technical Jargon in Guides
+    const guideMod = require('../engine/guide');
+    guideMod.resetAllGuides();
+    const wGuideZh = guideMod.getWelcomeGuide(true);
+    const dGuideZh = guideMod.getDrawGuide(true);
+    const lGuideZh = guideMod.getLoomGuide(true);
+    const mGuideZh = guideMod.getMineGuide(true);
+    const allGuideText = JSON.stringify([wGuideZh, dGuideZh, lGuideZh, mGuideZh]);
+    const jargonFree = !allGuideText.includes('Tab 1') && !allGuideText.includes('1bit TIFF') && !allGuideText.includes('WIF') && !allGuideText.includes('VP3');
+    guideMod.markGuideSeen('welcome');
+    const seenAfter = guideMod.hasSeenGuide('welcome') && !guideMod.hasSeenGuide('loom');
+    guideMod.resetAllGuides();
+    const studioWxmlLatest = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxml'), 'utf8');
+    check('3-step tour-guide onboarding is jargon-free; Draw has bottom-right Next & Loom moves Export/Save to bottom-right without 品字手绘',
+      wGuideZh.steps.length === 3 &&
+      dGuideZh.steps.length >= 4 &&
+      lGuideZh.steps.length >= 4 &&
+      jargonFree &&
+      seenAfter &&
+      createWxmlCheck.includes('next-step-btn') &&
+      createWxmlCheck.includes('下一步') &&
+      !studioWxmlLatest.includes('品字手绘') &&
+      studioWxmlLatest.includes('回去改草稿') &&
+      !studioWxmlLatest.includes('export-pill') &&
+      studioWxmlLatest.includes('canvas-right-cta') &&
+      studioWxmlLatest.includes('onSaveToMine'),
+      `jargonFree=${jargonFree}, seenTracking=${seenAfter}`);
   }
 
   setDesign({});

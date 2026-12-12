@@ -342,3 +342,135 @@ button::after {
   background: #D5CCC4;
   color: #8A7F78;
 }
+
+
+/* Shared Conversational Tour-Guide Onboarding Modal (导游讲解卡) */
+.guide-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  background: rgba(24, 14, 8, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+}
+
+.guide-card {
+  width: 100%;
+  max-width: 660rpx;
+  border-radius: 30rpx;
+  overflow: hidden;
+  background: #FFFDF9;
+  box-shadow: 0 24rpx 60rpx rgba(0, 0, 0, 0.36);
+  padding-bottom: 24rpx;
+}
+
+.guide-head {
+  background:
+    repeating-linear-gradient(135deg, rgba(212, 165, 116, 0.08) 0px, rgba(212, 165, 116, 0.08) 2px, transparent 2px, transparent 14px),
+    linear-gradient(135deg, #4B2C1B 0%, #331D11 100%);
+  padding: 24rpx 28rpx 22rpx;
+  color: #FFFDF9;
+}
+
+.guide-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8rpx;
+}
+
+.guide-badge {
+  display: inline-block;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 224, 190, 0.20);
+  color: #FFE4C4;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.guide-close-x {
+  font-size: 28rpx;
+  color: rgba(255, 240, 224, 0.78);
+  padding: 4rpx 10rpx;
+}
+
+.guide-title {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #FFFDF9;
+  line-height: 1.3;
+}
+
+.guide-sub {
+  font-size: 22rpx;
+  color: rgba(255, 240, 224, 0.80);
+  margin-top: 6rpx;
+}
+
+.guide-body {
+  max-height: 54vh;
+  padding: 22rpx 26rpx 8rpx;
+}
+
+.guide-step-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 18rpx;
+  background: #F8F3EC;
+  margin-bottom: 14rpx;
+}
+
+.guide-step-ico {
+  font-size: 34rpx;
+  line-height: 1.2;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+}
+
+.guide-step-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-step-head {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #3B2314;
+  margin-bottom: 4rpx;
+}
+
+.guide-step-body {
+  font-size: 22rpx;
+  color: #52463E;
+  line-height: 1.62;
+}
+
+.guide-footer {
+  padding: 10rpx 26rpx 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.guide-primary-btn {
+  padding: 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #9C5A37 0%, #6D3B22 100%);
+  color: #FFFDF9;
+  font-size: 27rpx;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8rpx 20rpx rgba(109, 59, 34, 0.25);
+}
+
+.guide-sec-link {
+  text-align: center;
+  font-size: 22rpx;
+  color: #7A736E;
+  padding: 6rpx;
+}

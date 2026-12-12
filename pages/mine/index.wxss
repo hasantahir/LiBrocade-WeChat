@@ -890,3 +890,34 @@
 .page-wrap.is-wide-desktop .unit-chip {
   width: calc(33.33% - 8px);
 }
+
+
+/* Stop 3 Friendly Tour-Guide Banner */
+.mine-guide-banner {
+  background: linear-gradient(135deg, #FFF7EC 0%, #F7EBDC 100%);
+  border: 1.5rpx solid rgba(124, 70, 42, 0.22);
+  border-radius: 22rpx;
+  padding: 18rpx 22rpx;
+  margin-bottom: 18rpx;
+}
+
+.mine-guide-title {
+  font-size: 25rpx;
+  font-weight: 800;
+  color: #3B2314;
+}
+
+.mine-guide-close {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: #7C462A;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(124, 70, 42, 0.10);
+}
+
+.mine-guide-body {
+  font-size: 22rpx;
+  color: #52463E;
+  line-height: 1.6;
+}

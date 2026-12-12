@@ -10,6 +10,7 @@
       <view wx:if="{{activeTab === 'doodle'}}" class="topbar-actions">
         <view class="tb-icon-btn {{canUndoDoodle ? '' : 'tb-icon-dim'}}" catchtap="onUndoDoodle" hover-class="box-press" aria-label="Undo">↶</view>
         <view class="tb-icon-btn {{canRedoDoodle ? '' : 'tb-icon-dim'}}" catchtap="onRedoDoodle" hover-class="box-press" aria-label="Redo">↷</view>
+        <view class="tb-icon-btn" catchtap="onOpenDrawTour" hover-class="box-press" aria-label="Guide">?</view>
         <view class="tb-icon-btn tb-icon-more" catchtap="onToggleMoreDrawer" hover-class="box-press" aria-label="Menu">⋮</view>
       </view>
       <view wx:else class="topbar-actions">
@@ -20,7 +21,7 @@
 
   <!-- ==================== SUB-TAB B (DEFAULT): CLEAN GRAPH-PAPER 8BIT-PAINTER EDITOR ==================== -->
   <view wx:if="{{activeTab === 'doodle'}}" class="immersive-shell">
-    <!-- Single Fixed-Height Craft Control Bar (NEVER jumps or shifts the canvas!) -->
+    <!-- Single Fixed-Height Craft Control Bar (Next Step moved to ergonomic bottom-right!) -->
     <view class="craft-strip">
       <view class="craft-strip-left">
         <view class="lattice-seg">
@@ -30,11 +31,9 @@
         <view class="dark-chip {{showSizePopover ? 'dark-chip-on' : ''}}" catchtap="onToggleSizePopover" hover-class="box-press">
           {{doodleSize}}{{zh ? '格' : ''}} ▾
         </view>
-        <view class="dark-chip {{doodleMirror ? 'dark-chip-gold' : ''}}" catchtap="onToggleDoodleMirror" hover-class="box-press">↔</view>
+        <view class="dark-chip {{doodleMirror ? 'dark-chip-gold' : ''}}" catchtap="onToggleDoodleMirror" hover-class="box-press">{{zh ? '↔ 对称' : '↔ Sym'}}</view>
       </view>
-      <view class="weave-go-btn" catchtap="onWeaveDoodleIntoCloth" hover-class="box-press">
-        {{zh ? '上机 ›' : 'Loom ›'}}
-      </view>
+      <view class="dark-chip" catchtap="onImportPhotoFromDrawer" hover-class="box-press">📷 {{zh ? '拍图' : 'Scan'}}</view>
     </view>
 
     <!-- Quick Grid Size Popover (15..181 cells, preserves artwork) -->
@@ -84,7 +83,7 @@
         <canvas
           type="2d"
           id="doodlePadCanvas"
-          class="immersive-canvas paper-canvas {{(showTermsModal || showMoreDrawer || showGuideModal) ? 'canvas-under-modal' : ''}} {{editorTool === 'eraser' ? 'cur-erase doodle-canvas-erasing' : (editorTool === 'pan' ? 'cur-pan' : (editorTool === 'eyedropper' ? 'cur-dropper' : ''))}}"
+          class="immersive-canvas paper-canvas {{(showTermsModal || showTourModal || showMoreDrawer || showGuideModal) ? 'canvas-under-modal' : ''}} {{editorTool === 'eraser' ? 'cur-erase doodle-canvas-erasing' : (editorTool === 'pan' ? 'cur-pan' : (editorTool === 'eyedropper' ? 'cur-dropper' : ''))}}"
           disable-scroll="true"
           bindtouchstart="onDoodleTouchStart"
           bindtouchmove="onDoodleTouch"
@@ -110,6 +109,14 @@
           <view class="dark-btn-sec" catchtap="onDownloadDoodleChart" hover-class="box-press">💾 {{savingChart ? '...' : (zh ? '导出高清编号图纸' : 'Export HD Chart')}}</view>
           <view class="dark-btn-primary" catchtap="onWeaveDoodleIntoCloth" hover-class="box-press">🧵 {{zh ? '送入织布机排版导出' : 'Send to Loom Studio'}}</view>
         </view>
+      </view>
+    </view>
+
+    <!-- Ergonomic Bottom-Right Next Step Bar (Thumb-Friendly Zone Right Above Dock!) -->
+    <view class="next-step-strip">
+      <text class="next-step-hint">{{zh ? '第 1 步 · 画完草稿点右侧看成品' : 'Step 1 · Tap Next to weave your sketch'}}</text>
+      <view class="next-step-btn" catchtap="onWeaveDoodleIntoCloth" hover-class="box-press">
+        {{zh ? '下一步 ›' : 'Next ›'}}
       </view>
     </view>
 
@@ -496,6 +503,34 @@
       </view>
       <view class="terms-confirm-btn {{termsAgreedCheck ? '' : 'terms-confirm-disabled'}}" catchtap="onConfirmTerms" hover-class="btn-press">
         {{termsData.confirmBtn}}
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== 2-PAGE TOUR-GUIDE ONBOARDING MODAL (3-Step Overview -> Draw Guide) ==================== -->
+  <view wx:if="{{showTourModal}}" class="guide-mask" catchtap="onDismissTour">
+    <view class="guide-card" catchtap="onNoop">
+      <view class="guide-head">
+        <view class="guide-badge-row">
+          <text class="guide-badge">{{tourData.badge}}</text>
+          <text class="guide-close-x" catchtap="onDismissTour">✕</text>
+        </view>
+        <view class="guide-title">{{tourData.title}}</view>
+        <view class="guide-sub">{{tourData.subtitle}}</view>
+      </view>
+      <scroll-view scroll-y class="guide-body">
+        <view class="guide-step-item" wx:for="{{tourData.steps}}" wx:key="index">
+          <text class="guide-step-ico">{{item.icon}}</text>
+          <view class="guide-step-content">
+            <view class="guide-step-head">{{item.head}}</view>
+            <view class="guide-step-body">{{item.body}}</view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="guide-footer">
+        <view class="guide-primary-btn" catchtap="onTourNextStep" hover-class="btn-press">{{tourData.primaryBtn}}</view>
+        <view wx:if="{{tourStep === 'welcome'}}" class="guide-sec-link" catchtap="onDismissTour">{{tourData.skipBtn}}</view>
+        <view wx:else class="guide-sec-link" catchtap="onTourBackToWelcome">{{tourData.backBtn}}</view>
       </view>
     </view>
   </view>

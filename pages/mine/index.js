@@ -4,6 +4,7 @@ const app = getApp();
 const auth = require('../../engine/auth');
 const storage = require('../../engine/storage');
 const terms = require('../../engine/terms');
+const guide = require('../../engine/guide');
 const { PALETTES } = require('../../engine/palettes');
 const { encodeRemixCode } = require('../../engine/remix-qr');
 
@@ -55,6 +56,8 @@ Page({
     showTermsModal: false,
     termsData: terms.TERMS_ZH,
     termsAccepted: false,
+    showMineGuide: false,
+    mineGuideData: guide.getMineGuide(true),
 
     // Login / Registration compliance modal
     showAuthModal: false,
@@ -95,6 +98,21 @@ Page({
       app.globalData.pendingOpenAuth = false;
       this.onOpenAuth();
     }
+    if (app.globalData.justSavedWorkTitle) {
+      const savedTitle = app.globalData.justSavedWorkTitle;
+      app.globalData.justSavedWorkTitle = '';
+      wx.showToast({
+        title: this.data.zh ? `已收进作品小仓库：${savedTitle.slice(0, 10)}` : 'Saved to your gallery!',
+        icon: 'success',
+        duration: 2000
+      });
+    }
+  },
+
+  onDismissMineGuide() {
+    app.haptic();
+    guide.markGuideSeen('mine');
+    this.setData({ showMineGuide: false });
   },
 
   onResize(res) {
@@ -130,6 +148,8 @@ Page({
       tierInfo,
       termsData: terms.getTermsContent(zh),
       termsAccepted: terms.hasAcceptedTerms(),
+      showMineGuide: !guide.hasSeenGuide('mine'),
+      mineGuideData: guide.getMineGuide(zh),
       recentDesigns: storage.loadRecentDesigns(),
       motifUnits: storage.loadMotifUnits(),
       licenseRequests: auth.loadLicenseRequests(),

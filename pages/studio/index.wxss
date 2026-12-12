@@ -2511,3 +2511,73 @@
 .nav-pill-brand .nav-action {
   color: #FFD9B8 !important;
 }
+
+
+/* V3.12 Mobile Thumb-Zone Bottom-Right Export + Save & Bottom-Left Return to Sketch */
+.back-sketch-fab {
+  padding: 13rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 253, 249, 0.94);
+  color: #3B2314;
+  border: 1.5rpx solid rgba(59, 35, 20, 0.18);
+  font-size: 23rpx;
+  font-weight: 700;
+  box-shadow: 0 8rpx 20rpx rgba(59, 35, 20, 0.14);
+  white-space: nowrap;
+}
+
+.canvas-right-cta {
+  position: fixed;
+  right: 24rpx;
+  bottom: calc(176rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10rpx;
+  z-index: 22;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.studio-save-pill {
+  padding: 13rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(59, 35, 20, 0.88);
+  color: #FFFDF9;
+  border: 1.5rpx solid rgba(255, 224, 190, 0.28);
+  font-size: 22rpx;
+  font-weight: 700;
+  box-shadow: 0 8rpx 20rpx rgba(40, 22, 12, 0.28);
+  white-space: nowrap;
+}
+
+.studio-export-fab {
+  padding: 14rpx 24rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #C47A4B 0%, #8A4A26 100%);
+  color: #FFFDF9;
+  border: 1.5rpx solid rgba(255, 236, 214, 0.36);
+  font-size: 24rpx;
+  font-weight: 800;
+  box-shadow: 0 10rpx 24rpx rgba(138, 74, 38, 0.36);
+  white-space: nowrap;
+}
+
+/* Shift right-side canvas view tools comfortably above bottom-right Save/Export pills */
+.canvas-float-stack {
+  bottom: calc(268rpx + env(safe-area-inset-bottom));
+}
+
+.studio-root.is-desktop .back-sketch-fab,
+.studio-root.is-desktop .studio-save-pill,
+.studio-root.is-desktop .studio-export-fab {
+  cursor: pointer;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+.studio-root.is-wide-desktop.has-sheet .canvas-right-cta {
+  right: 430px;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
