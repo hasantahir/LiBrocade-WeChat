@@ -120,15 +120,83 @@
       </view>
     </view>
 
-    <!-- ==================== 8BIT-PAINTER BOTTOM DOCK (Full-Width Zoom + 5 Clean Big Tools) ==================== -->
+    <!-- ==================== 8BIT-PAINTER BOTTOM DOCK (Classic Pen/Eraser Trays + Full-Width Zoom + 5 Big Tools) ==================== -->
     <view class="painter-dock">
-      <!-- Expandable Colour / Warp / Fill Tray (zero permanent height bloat!) -->
-      <view wx:if="{{showColorTray}}" class="color-tray">
+      <!-- 1. Classic Pen Settings Tray: Brush Size (1/2/3/5) + Pickable Colours -->
+      <view wx:if="{{activeTray === 'pen'}}" class="color-tray">
+        <view class="tray-header-row">
+          <text class="tray-sec-title">✏️ {{zh ? '画笔粗细' : 'Brush Size'}}</text>
+          <view class="size-dot-row">
+            <view
+              class="size-dot-pill {{brushSize === item ? 'size-dot-pill-on' : ''}}"
+              wx:for="{{toolSizeOptions}}"
+              wx:key="*this"
+              data-size="{{item}}"
+              catchtap="onSetBrushSize"
+            >
+              <view class="size-preview-dot size-dot-{{item}}"></view>
+              <text>{{item}}{{zh ? '格' : 'px'}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="tray-header-row" style="margin-top: 12rpx;">
+          <text class="tray-sec-title">🎨 {{doodlePinzi ? (zh ? '画笔颜色' : 'Colour') : (zh ? '落笔墨色' : 'Ink Colour')}}</text>
+        </view>
+        <view wx:if="{{doodlePinzi}}" class="classic-color-grid">
+          <view
+            class="classic-swatch {{paperColors[doodleBrush] === item.hex ? 'classic-swatch-on' : ''}}"
+            wx:for="{{classicPenColors}}"
+            wx:key="hex"
+            data-hex="{{item.hex}}"
+            catchtap="onPickClassicColor"
+          >
+            <view class="classic-swatch-dot" style="background: {{item.hex}};"></view>
+            <text class="classic-swatch-lbl">{{zh ? item.nameZh : item.nameEn}}</text>
+          </view>
+        </view>
+        <view wx:else class="classic-color-grid classic-color-grid-5">
+          <view
+            class="classic-swatch {{warpInkHex === item.hex ? 'classic-swatch-on' : ''}}"
+            wx:for="{{warpInkOptions}}"
+            wx:key="hex"
+            data-hex="{{item.hex}}"
+            catchtap="onPickClassicColor"
+          >
+            <view class="classic-swatch-dot" style="background: {{item.hex}};"></view>
+            <text class="classic-swatch-lbl">{{zh ? item.nameZh : item.nameEn}}</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- 2. Classic Eraser Settings Tray: Eraser Size (1/2/3/5) + Safe Clear All -->
+      <view wx:if="{{activeTray === 'eraser'}}" class="color-tray">
+        <view class="tray-header-row">
+          <text class="tray-sec-title">🧽 {{zh ? '橡皮大小' : 'Eraser Size'}}</text>
+          <view class="size-dot-row">
+            <view
+              class="size-dot-pill {{eraserSize === item ? 'size-dot-pill-on' : ''}}"
+              wx:for="{{toolSizeOptions}}"
+              wx:key="*this"
+              data-size="{{item}}"
+              catchtap="onSetEraserSize"
+            >
+              <view class="size-preview-dot size-dot-{{item}}"></view>
+              <text>{{item}}{{zh ? '格' : 'px'}}</text>
+            </view>
+          </view>
+        </view>
+        <view class="tray-extras" style="margin-top: 12rpx;">
+          <view class="tray-act tray-act-danger" catchtap="onConfirmClearCanvas">🗑️ {{zh ? '清空整张画布' : 'Clear All'}}</view>
+        </view>
+      </view>
+
+      <!-- 3. Colour / Warp / Fill / Eyedropper Tray -->
+      <view wx:if="{{activeTray === 'color' || showColorTray}}" class="color-tray">
         <block wx:if="{{doodlePinzi}}">
           <view class="tray-swatches">
             <view class="tray-swatch-item" wx:for="{{[1,2,3,4,5]}}" wx:key="*this" data-brush="{{item}}" catchtap="onPickBrush">
               <view class="tray-dot {{doodleBrush === item && editorTool !== 'eraser' ? 'tray-dot-on' : ''}}" style="background:{{paperColors[item]}};"></view>
-              <text class="tray-dot-lbl">{{zh ? paperColorNamesZh[item] : paperColorNamesEn[item]}}</text>
+              <text class="tray-dot-lbl">{{zh ? '色' + item : 'C' + item}}</text>
             </view>
           </view>
           <view class="tray-extras">
@@ -176,20 +244,20 @@
         <view class="zoom-readout" catchtap="onResetDoodleView">{{doodleZoomText}}</view>
       </view>
 
-      <!-- Row 2: 5 Big Unmistakable First-Class Tools -->
+      <!-- Row 2: 5 Big Unmistakable First-Class Tools (Tap active Pen/Eraser again for simple Size & Colour!) -->
       <view class="dock-tools-5">
-        <view class="tool-btn {{(editorTool === 'pen' || editorTool === 'fill') && !showColorTray ? 'tool-btn-active' : ''}}" data-tool="pen" catchtap="onSelectEditorTool" hover-class="box-press">
+        <view class="tool-btn {{(editorTool === 'pen' || editorTool === 'fill') && activeTray !== 'color' ? 'tool-btn-active' : ''}}" catchtap="onTapPenTool" hover-class="box-press">
           <view class="tool-ico-wrap">
             <text class="tool-ico">{{editorTool === 'fill' ? '🪣' : '✏️'}}</text>
-            <view class="tool-ink-badge" style="background: {{doodlePinzi ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : '#223C60'}}"></view>
+            <view class="tool-ink-badge" style="background: {{doodlePinzi ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : warpInkHex}}"></view>
           </view>
-          <text class="tool-lbl">{{editorTool === 'fill' ? (zh ? '填充' : 'Fill') : (zh ? '画笔' : 'Pen')}}</text>
+          <text class="tool-lbl">{{editorTool === 'fill' ? (zh ? '填充' : 'Fill') : (zh ? '画笔' + brushSize + '格▾' : 'Pen ' + brushSize + '▾')}}</text>
         </view>
         <view class="tool-btn {{editorTool === 'eraser' ? 'tool-btn-active' : ''}}" catchtap="onToggleEraser" hover-class="box-press">
           <text class="tool-ico">🧽</text>
-          <text class="tool-lbl">{{editorTool === 'eraser' ? (eraserSize === 3 ? (zh ? '橡皮3×3' : 'Er 3×3') : (zh ? '橡皮1×1' : 'Er 1×1')) : (zh ? '橡皮' : 'Erase')}}</text>
+          <text class="tool-lbl">{{zh ? '橡皮' + eraserSize + '格▾' : 'Erase ' + eraserSize + '▾'}}</text>
         </view>
-        <view class="tool-btn {{showColorTray || editorTool === 'eyedropper' ? 'tool-btn-active' : ''}}" catchtap="onToggleColorTray" hover-class="box-press">
+        <view class="tool-btn {{activeTray === 'color' || editorTool === 'eyedropper' ? 'tool-btn-active' : ''}}" catchtap="onToggleColorTray" hover-class="box-press">
           <view class="tool-swatch-ring" style="background: {{doodlePinzi ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : '#C47A4B'}}"></view>
           <text class="tool-lbl">{{doodlePinzi ? (zh ? '配色' : 'Color') : (zh ? '经色' : 'Warp')}}</text>
         </view>

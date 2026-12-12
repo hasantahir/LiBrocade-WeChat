@@ -30,7 +30,8 @@ const {
   createHistoryStack,
   importMotifToGrid,
   convertGridLattice,
-  createCleanDiamondStarter
+  createCleanDiamondStarter,
+  getStampOffsets
 } = require('../../engine/pixel-ops');
 
 const MAX_DOODLE_UNDO = 24;
@@ -40,6 +41,26 @@ const MAX_DOODLE_SIZE = 181;
 const PAPER_INK_COLORS = ['#FAF6EE', '#1E3F66', '#C23E32', '#D49226', '#2B7A57', '#6E4B9E'];
 const PAPER_INK_NAMES_ZH = ['底纸', '靛蓝', '朱砂', '姜黄', '翠绿', '绛紫'];
 const PAPER_INK_NAMES_EN = ['Paper', 'Indigo', 'Crimson', 'Ochre', 'Jade', 'Plum'];
+const CLASSIC_PEN_COLORS = [
+  { hex: '#1E3F66', nameZh: '靛蓝', nameEn: 'Indigo' },
+  { hex: '#232326', nameZh: '墨黑', nameEn: 'Ink' },
+  { hex: '#C23E32', nameZh: '朱砂', nameEn: 'Crimson' },
+  { hex: '#D94B78', nameZh: '玫红', nameEn: 'Rose' },
+  { hex: '#E07A28', nameZh: '橘橙', nameEn: 'Orange' },
+  { hex: '#D49226', nameZh: '姜黄', nameEn: 'Ochre' },
+  { hex: '#2B7A57', nameZh: '翠绿', nameEn: 'Jade' },
+  { hex: '#5E9B3C', nameZh: '草绿', nameEn: 'Leaf' },
+  { hex: '#2E77B8', nameZh: '海蓝', nameEn: 'Azure' },
+  { hex: '#6E4B9E', nameZh: '绛紫', nameEn: 'Plum' }
+];
+const WARP_INK_OPTIONS = [
+  { hex: '#1E3F66', nameZh: '靛蓝', nameEn: 'Indigo' },
+  { hex: '#232326', nameZh: '墨黑', nameEn: 'Black' },
+  { hex: '#C23E32', nameZh: '朱砂', nameEn: 'Red' },
+  { hex: '#7C462A', nameZh: '赭棕', nameEn: 'Brown' },
+  { hex: '#2B7A57', nameZh: '翠绿', nameEn: 'Green' }
+];
+const TOOL_SIZE_OPTIONS = [1, 2, 3, 5];
 
 Page({
   data: {
@@ -63,11 +84,18 @@ Page({
     eyeMode: 'grid', // 'grid' | 'cloth' | 'clean'
     showMoreDrawer: false,
     showSizePopover: false,
+    activeTray: '', // '' | 'pen' | 'eraser' | 'color'
     showColorTray: false,
     warpColorizePaper: false,
-    paperColors: PAPER_INK_COLORS,
+    paperColors: PAPER_INK_COLORS.slice(),
     paperColorNamesZh: PAPER_INK_NAMES_ZH,
     paperColorNamesEn: PAPER_INK_NAMES_EN,
+    classicPenColors: CLASSIC_PEN_COLORS,
+    warpInkOptions: WARP_INK_OPTIONS,
+    warpInkHex: '#1E3F66',
+    toolSizeOptions: TOOL_SIZE_OPTIONS,
+    brushSize: 1, // 1 | 2 | 3 | 5
+    customColorsEdited: false,
     zoomSliderVal: 10, // 10..120 -> 1.0x..12.0x
     doodleZoomText: '1.0×',
     canRedoDoodle: false,
@@ -1108,7 +1136,7 @@ Page({
 
   onToggleMoreDrawer() {
     app.haptic();
-    this.setData({ showMoreDrawer: !this.data.showMoreDrawer, showSizePopover: false, showColorTray: false });
+    this.setData({ showMoreDrawer: !this.data.showMoreDrawer, showSizePopover: false, activeTray: '', showColorTray: false });
   },
 
   onCloseMoreDrawer() {
@@ -1119,15 +1147,106 @@ Page({
 
   onToggleSizePopover() {
     app.haptic();
-    this.setData({ showSizePopover: !this.data.showSizePopover, showMoreDrawer: false, showColorTray: false });
+    this.setData({ showSizePopover: !this.data.showSizePopover, showMoreDrawer: false, activeTray: '', showColorTray: false });
   },
 
   onToggleColorTray() {
     app.haptic();
+    const next = this.data.activeTray === 'color' ? '' : 'color';
     this.setData({
-      showColorTray: !this.data.showColorTray,
+      activeTray: next,
+      showColorTray: next === 'color',
       showSizePopover: false,
       showMoreDrawer: false
+    });
+  },
+
+  onTapPenTool() {
+    app.haptic();
+    const alreadyPen = this.data.editorTool === 'pen';
+    const restore = this.data.lastPaintBrush > 0 ? this.data.lastPaintBrush : 1;
+    const nextTray = alreadyPen ? (this.data.activeTray === 'pen' ? '' : 'pen') : '';
+    const patch = {
+      editorTool: 'pen',
+      doodlePanMode: false,
+      doodleStampMode: false,
+      activeTray: nextTray,
+      showColorTray: false,
+      showSizePopover: false
+    };
+    if (this.data.doodleBrush === 0) patch.doodleBrush = restore;
+    if (this.data.eyeMode === 'cloth') patch.eyeMode = 'grid';
+    this.setData(patch, () => {
+      if (patch.eyeMode) this.drawDoodlePadOnly();
+    });
+  },
+
+  onSetBrushSize(e) {
+    app.haptic();
+    const s = Number(e.currentTarget.dataset.size) || 1;
+    this.setData({ brushSize: s, editorTool: 'pen', doodlePanMode: false, doodleStampMode: false });
+  },
+
+  onSetEraserSize(e) {
+    app.haptic();
+    const s = Number(e.currentTarget.dataset.size) || 1;
+    this.setData({ eraserSize: s, editorTool: 'eraser', doodleBrush: 0, doodlePanMode: false, doodleStampMode: false });
+  },
+
+  onPickClassicColor(e) {
+    app.haptic();
+    const hex = String(e.currentTarget.dataset.hex || '').toUpperCase();
+    if (!hex) return;
+    if (!this.data.doodlePinzi) {
+      // Square Warp Pick-Up paper ink color selector
+      this.setData({
+        warpInkHex: hex,
+        editorTool: 'pen',
+        doodleBrush: 1,
+        lastPaintBrush: 1,
+        doodlePanMode: false,
+        doodleStampMode: false
+      }, () => this.drawDoodlePadOnly());
+      return;
+    }
+    const cols = (this.data.paperColors || PAPER_INK_COLORS).slice();
+    let slotIdx = -1;
+    for (let i = 1; i <= 5; i++) {
+      if (String(cols[i] || '').toUpperCase() === hex) { slotIdx = i; break; }
+    }
+    if (slotIdx < 0) {
+      slotIdx = this.data.doodleBrush > 0 ? this.data.doodleBrush : (this.data.lastPaintBrush || 1);
+      cols[slotIdx] = hex;
+    }
+    const nextTool = this.data.editorTool === 'fill' ? 'fill' : 'pen';
+    this.setData({
+      paperColors: cols,
+      doodleBrush: slotIdx,
+      lastPaintBrush: slotIdx,
+      editorTool: nextTool,
+      doodlePanMode: false,
+      doodleStampMode: false,
+      customColorsEdited: true
+    }, () => {
+      this.drawDoodlePadOnly();
+      this.scheduleDoodleSave();
+    });
+  },
+
+  onConfirmClearCanvas() {
+    app.haptic();
+    const zh = this.data.zh;
+    wx.showModal({
+      title: zh ? '清空整张画布？' : 'Clear Entire Grid?',
+      content: zh ? '清空后如果后悔，仍可点上方撤销箭头找回。' : 'You can still undo after clearing.',
+      confirmText: zh ? '清空' : 'Clear',
+      cancelText: zh ? '取消' : 'Cancel',
+      success: (res) => {
+        if (res && res.confirm) {
+          this.setData({ activeTray: '', showColorTray: false });
+          this.onClearDoodle();
+        }
+      }
     });
   },
 
@@ -1160,46 +1279,22 @@ Page({
     app.haptic();
     const tool = e.currentTarget.dataset.tool || 'pen';
     if (tool === 'pen') {
-      const restore = this.data.lastPaintBrush > 0 ? this.data.lastPaintBrush : 1;
-      const patch = {
-        editorTool: 'pen',
-        doodlePanMode: false,
-        doodleStampMode: false,
-        showColorTray: false
-      };
-      if (this.data.doodleBrush === 0) patch.doodleBrush = restore;
-      if (this.data.eyeMode === 'cloth') patch.eyeMode = 'grid';
-      this.setData(patch, () => {
-        if (patch.eyeMode) this.drawDoodlePadOnly();
-      });
+      this.onTapPenTool();
     } else if (tool === 'eraser') {
-      if (this.data.editorTool === 'eraser') {
-        const nextSize = this.data.eraserSize === 3 ? 1 : 3;
-        this.setData({ eraserSize: nextSize, showColorTray: false });
-      } else {
-        this.setData({
-          lastPaintBrush: this.data.doodleBrush > 0 ? this.data.doodleBrush : (this.data.lastPaintBrush || 1),
-          doodleBrush: 0,
-          editorTool: 'eraser',
-          doodlePanMode: false,
-          doodleStampMode: false,
-          showColorTray: false,
-          eyeMode: this.data.eyeMode === 'cloth' ? 'grid' : this.data.eyeMode
-        }, () => this.drawDoodlePadOnly());
-      }
+      this.onToggleEraser();
     } else if (tool === 'eyedropper') {
-      this.setData({ editorTool: 'eyedropper', doodlePanMode: false, doodleStampMode: false, showColorTray: false });
+      this.setData({ editorTool: 'eyedropper', doodlePanMode: false, doodleStampMode: false, activeTray: '', showColorTray: false });
     } else if (tool === 'fill') {
-      const patch = { editorTool: 'fill', doodlePanMode: false, doodleStampMode: false, showColorTray: false };
+      const patch = { editorTool: 'fill', doodlePanMode: false, doodleStampMode: false, activeTray: '', showColorTray: false };
       if (this.data.doodleBrush === 0) patch.doodleBrush = this.data.lastPaintBrush || 1;
       if (this.data.eyeMode === 'cloth') patch.eyeMode = 'grid';
       this.setData(patch, () => {
         if (patch.eyeMode) this.drawDoodlePadOnly();
       });
     } else if (tool === 'pan') {
-      this.setData({ editorTool: 'pan', doodlePanMode: true, doodleStampMode: false, showColorTray: false });
+      this.setData({ editorTool: 'pan', doodlePanMode: true, doodleStampMode: false, activeTray: '', showColorTray: false });
     } else if (tool === 'stamp') {
-      const patch = { editorTool: 'stamp', doodleStampMode: true, doodlePanMode: false, showMoreDrawer: false, showColorTray: false };
+      const patch = { editorTool: 'stamp', doodleStampMode: true, doodlePanMode: false, showMoreDrawer: false, activeTray: '', showColorTray: false };
       if (this.data.doodleBrush === 0) patch.doodleBrush = this.data.lastPaintBrush || 1;
       this.setData(patch);
     }
@@ -1211,7 +1306,7 @@ Page({
     const order = ['grid', 'cloth', 'clean'];
     const cur = this.data.eyeMode || 'grid';
     const next = order[(order.indexOf(cur) + 1) % order.length];
-    this.setData({ eyeMode: next, showColorTray: false }, () => {
+    this.setData({ eyeMode: next, activeTray: '', showColorTray: false }, () => {
       this.drawDoodlePadOnly();
     });
   },
@@ -1381,7 +1476,7 @@ Page({
       this.pushDoodleUndo();
       this.doodleRows = convertGridLattice(this.doodleRows, this.data.doodleSize, curPinzi, nextPinzi);
     }
-    const patch = { doodlePinzi: nextPinzi, showColorTray: false };
+    const patch = { doodlePinzi: nextPinzi, activeTray: '', showColorTray: false };
     if (!nextPinzi) {
       if (this.data.doodleBrush === 0) {
         patch.doodleBrush = 1;
@@ -1407,7 +1502,7 @@ Page({
   onPickDoodleWarpPreset(e) {
     app.haptic();
     const preset = e.currentTarget.dataset.preset || 'festival_dual';
-    this.setData({ doodleWarpPreset: preset, showColorTray: false }, () => {
+    this.setData({ doodleWarpPreset: preset, activeTray: '', showColorTray: false }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
@@ -1454,8 +1549,8 @@ Page({
   onToggleEraser() {
     app.haptic();
     if (this.data.doodleBrush === 0 && !this.data.doodleStampMode && this.data.editorTool === 'eraser') {
-      const nextSize = this.data.eraserSize === 3 ? 1 : 3;
-      this.setData({ eraserSize: nextSize, showColorTray: false });
+      const nextTray = this.data.activeTray === 'eraser' ? '' : 'eraser';
+      this.setData({ activeTray: nextTray, showColorTray: false, showSizePopover: false });
     } else {
       this.setData({
         lastPaintBrush: this.data.doodleBrush > 0 ? this.data.doodleBrush : 1,
@@ -1463,7 +1558,9 @@ Page({
         editorTool: 'eraser',
         doodlePanMode: false,
         doodleStampMode: false,
+        activeTray: '',
         showColorTray: false,
+        showSizePopover: false,
         eyeMode: this.data.eyeMode === 'cloth' ? 'grid' : this.data.eyeMode
       }, () => {
         this.drawDoodlePadOnly();
@@ -1534,6 +1631,9 @@ Page({
 
   onDoodleTouchStart(e) {
     if (!e.touches || !e.touches[0]) return;
+    if (this.data.activeTray || this.data.showColorTray || this.data.showSizePopover) {
+      this.setData({ activeTray: '', showColorTray: false, showSizePopover: false });
+    }
     // 2-finger pinch-to-zoom & pan right on the 180-cell chart canvas!
     if (e.touches.length === 2) {
       const dx = e.touches[0].x - e.touches[1].x;
@@ -1722,7 +1822,8 @@ Page({
     if (c < 0 || c >= maxC) return;
 
     const brush = this.data.doodleBrush;
-    const radius = (brush === 0 && this.data.eraserSize === 3) ? 1 : 0;
+    const toolSize = brush === 0 ? (this.data.eraserSize || 1) : (this.data.brushSize || 1);
+    const offsets = getStampOffsets(toolSize);
     const stampCell = (cr, cc) => {
       if (cr < 0 || cr >= N) return;
       const cMax = (pinzi && (cr & 1) === 1) ? (N - 1) : N;
@@ -1746,10 +1847,8 @@ Page({
     };
 
     const targets = [];
-    for (let dr = -radius; dr <= radius; dr++) {
-      for (let dc = -radius; dc <= radius; dc++) {
-        stampCell(r + dr, c + dc);
-      }
+    for (let oi = 0; oi < offsets.length; oi++) {
+      stampCell(r + offsets[oi][0], c + offsets[oi][1]);
     }
 
     let changed = false;
@@ -1876,7 +1975,7 @@ Page({
             ctx.fill();
           }
         } else {
-          ctx.fillStyle = '#223C60';
+          ctx.fillStyle = this.data.warpInkHex || '#1E3F66';
           ctx.beginPath();
           for (let r = rLo; r <= rHi; r++) {
             const y = (N - 1 - r) * ch;
@@ -2160,6 +2259,16 @@ Page({
     // Preserve exact grid type & weaving technique chosen by the artisan (Pinzi Weft Brocade or Square Warp Jacquard)!
     d.lattice = nativePinzi ? 'pinzi' : 'square';
     d.technique = nativePinzi ? 'brocade' : 'warp_jacquard';
+    if (nativePinzi && this.data.customColorsEdited && this.data.paperColors) {
+      setPhotoPalette({
+        ground: '#1B3452',
+        paneGround: '#162C46',
+        threads: this.data.paperColors.slice(1, 6),
+        nameZh: '自选画笔配色',
+        nameEn: 'Custom Sketch Colours'
+      });
+      d.palette = 'photo';
+    }
     if (!nativePinzi) {
       d.warpJacquardPreset = this.data.doodleWarpPreset || 'festival_dual';
     }

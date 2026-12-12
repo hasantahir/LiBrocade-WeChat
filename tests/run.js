@@ -1922,18 +1922,26 @@ function recordingCtx() {
       }
     }
     const createWxmlCheck = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
-    check('8bit-Painter pixel engine: Pinzi/Square flood fill, eyedropper, undo/redo, symmetric lattice conversion & paper UI verified',
+    const stampSizesOk = pixelOps.getStampOffsets(1).length === 1 &&
+      pixelOps.getStampOffsets(2).length === 4 &&
+      pixelOps.getStampOffsets(3).length === 9 &&
+      pixelOps.getStampOffsets(5).length === 25;
+    check('8bit-Painter pixel engine: Pinzi/Square flood fill, eyedropper, undo/redo, symmetric lattice conversion & classic Pen/Eraser size+colour trays verified',
       sqFilled === 25 && sqInsideLocked &&
       pzFilled > 15 && pickedColor === 4 &&
       uSnap.rows[0][0] === 0 && rSnap.rows[0][0] === 5 &&
       imp.size === 21 && imp.rows[8][8] === 1 &&
-      sqSymOk &&
+      sqSymOk && stampSizesOk &&
       createWxmlCheck.includes('onRedoDoodle') &&
       createWxmlCheck.includes('onZoomSliderChanging') &&
       createWxmlCheck.includes('onCycleEyeMode') &&
       createWxmlCheck.includes('onToggleColorTray') &&
+      createWxmlCheck.includes('onTapPenTool') &&
+      createWxmlCheck.includes('onSetBrushSize') &&
+      createWxmlCheck.includes('onSetEraserSize') &&
+      createWxmlCheck.includes('onPickClassicColor') &&
       createWxmlCheck.includes('onSetLatticeMode'),
-      `sqFilled=${sqFilled}, pzFilled=${pzFilled}, eyedropper=${pickedColor}, redoOk=${rSnap.rows[0][0] === 5}, convSym=${sqSymOk}`);
+      `sqFilled=${sqFilled}, pzFilled=${pzFilled}, eyedropper=${pickedColor}, redoOk=${rSnap.rows[0][0] === 5}, convSym=${sqSymOk}, sizesOk=${stampSizesOk}`);
 
     // 10y. Conversational Tour-Guide Onboarding, Bottom-Right Next/Export CTAs & Zero Technical Jargon in Guides
     const guideMod = require('../engine/guide');

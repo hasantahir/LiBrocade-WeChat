@@ -270,6 +270,23 @@ function createCleanDiamondStarter(N, pinzi) {
   return rows;
 }
 
+/**
+ * Compute cell coordinate offsets for classic pixel brush & eraser sizes (1, 2, 3, 5).
+ */
+function getStampOffsets(size) {
+  const s = Number(size) || 1;
+  if (s <= 1) return [[0, 0]];
+  if (s === 2) return [[0, 0], [0, 1], [-1, 0], [-1, 1]];
+  const rad = s >= 5 ? 2 : 1;
+  const out = [];
+  for (let dr = -rad; dr <= rad; dr++) {
+    for (let dc = -rad; dc <= rad; dc++) {
+      out.push([dr, dc]);
+    }
+  }
+  return out;
+}
+
 module.exports = {
   rowWidth,
   samplePixelColor,
@@ -277,5 +294,6 @@ module.exports = {
   createHistoryStack,
   importMotifToGrid,
   convertGridLattice,
-  createCleanDiamondStarter
+  createCleanDiamondStarter,
+  getStampOffsets
 };
