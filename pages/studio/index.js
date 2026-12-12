@@ -360,9 +360,16 @@ Page({
       ...patch,
       showTermsModal: !terms.hasAcceptedTerms(),
       termsData: terms.getTermsContent(app.globalData.lang !== 'en')
+    }, () => {
+      this.syncState();
+      if (!this.data.showTermsModal) {
+        if (!this.canvasNode || (this.canvasW || 0) < 32 || (this.canvasH || 0) < 32) {
+          this.resizeAndRedraw();
+        } else {
+          this.initAndDraw();
+        }
+      }
     });
-    this.syncState();
-    this.initAndDraw();
   },
 
   onToggleTermsCheck() {
@@ -377,7 +384,9 @@ Page({
     }
     app.haptic('medium');
     terms.acceptTerms();
-    this.setData({ showTermsModal: false });
+    this.setData({ showTermsModal: false }, () => {
+      setTimeout(() => this.resizeAndRedraw(), 60);
+    });
   },
 
   onSwitchTermsLang() {
@@ -498,11 +507,18 @@ Page({
     });
   },
 
-  resizeAndRedraw() {
+  resizeAndRedraw(retry = 0) {
+    if (this.data.showTermsModal) return;
     this.gestureSnapshot = null;
     const q = wx.createSelectorQuery().in(this);
     q.select('#studioCanvas').fields({ node: true, size: true }).exec((res) => {
-      if (!res || !res[0] || !res[0].node || res[0].width <= 0 || res[0].height <= 0) return;
+      if (!res || !res[0] || !res[0].node) return;
+      if (!res[0].width || !res[0].height || res[0].width < 32 || res[0].height < 32) {
+        if (retry < 6 && !this.data.showTermsModal) {
+          setTimeout(() => this.resizeAndRedraw(retry + 1), 90);
+        }
+        return;
+      }
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
       const rawDpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
@@ -677,13 +693,22 @@ Page({
   },
 
   initAndDraw(revealRatio = 1) {
-    if (this.canvasNode && this.canvasCtx) {
+    if (this.data.showTermsModal) return;
+    if (this.canvasNode && this.canvasCtx && (this.canvasW || 0) >= 32 && (this.canvasH || 0) >= 32) {
       this.redraw(revealRatio);
       return;
     }
+    this.canvasNode = null;
+    this.canvasCtx = null;
     const q = wx.createSelectorQuery().in(this);
     q.select('#studioCanvas').fields({ node: true, size: true }).exec((res) => {
       if (!res || !res[0] || !res[0].node) return;
+      if (!res[0].width || !res[0].height || res[0].width < 32 || res[0].height < 32) {
+        if (!this.data.showTermsModal) {
+          setTimeout(() => this.initAndDraw(revealRatio), 80);
+        }
+        return;
+      }
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
       const rawDpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;

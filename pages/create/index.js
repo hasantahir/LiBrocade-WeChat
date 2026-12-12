@@ -240,8 +240,9 @@ Page({
     }
     app.haptic('medium');
     terms.acceptTerms();
+    this.canvasCache = {};
     this.setData({ showTermsModal: false }, () => {
-      setTimeout(() => this.drawDoodleAll(), 40);
+      setTimeout(() => this.drawDoodleAll(), 60);
     });
   },
 
@@ -1987,14 +1988,14 @@ Page({
       else paint();
     };
 
-    if (cached && cached.canvas && cached.ctx) {
+    if (cached && cached.canvas && cached.ctx && cached.w >= 32 && cached.h >= 32) {
       run(cached);
       return;
     }
 
     const q = wx.createSelectorQuery().in(this);
     q.select(selector).fields({ node: true, size: true }).exec((res) => {
-      if (!res || !res[0] || !res[0].node || res[0].width <= 0) return;
+      if (!res || !res[0] || !res[0].node || res[0].width < 32 || res[0].height < 32) return;
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
       const dpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;

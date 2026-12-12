@@ -40,7 +40,7 @@
   top: 0;
   bottom: 0;
   z-index: 12;
-  background: #DCD1BE;
+  background: #EFE9DF;
   display: flex;
   align-items: center;
   justify-content: center;

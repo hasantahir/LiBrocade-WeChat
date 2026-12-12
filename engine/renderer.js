@@ -329,33 +329,19 @@ function drawCustomSealStamp(ctx, cx, cy, size, sealText) {
 }
 
 /**
- * Draw a woven Hainan bamboo mat (竹席) twill backdrop.
+ * Draw a clean, gallery-grade warm rice-paper studio backdrop (zero slanted or distracting grid lines).
  */
 function drawBambooMatBackdrop(ctx, width, height) {
-  ctx.fillStyle = '#DCD1BE';
+  ctx.fillStyle = '#F2ECE2';
   ctx.fillRect(0, 0, width, height);
 
-  const step = Math.max(10, Math.round(Math.min(width, height) / 34));
   ctx.save();
-  ctx.strokeStyle = 'rgba(130, 108, 76, 0.14)';
-  ctx.lineWidth = Math.max(1, step * 0.08);
-  ctx.beginPath();
-  for (let x = -height; x < width + height; x += step) {
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x + height * 0.45, height);
-  }
-  for (let y = 0; y < height + width; y += step) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y - width * 0.45);
-  }
-  ctx.stroke();
-
   const rad = ctx.createRadialGradient(
-    width * 0.5, height * 0.48, Math.min(width, height) * 0.15,
+    width * 0.5, height * 0.46, Math.min(width, height) * 0.14,
     width * 0.5, height * 0.5, Math.max(width, height) * 0.72
   );
-  rad.addColorStop(0, 'rgba(255, 250, 240, 0.24)');
-  rad.addColorStop(1, 'rgba(72, 56, 36, 0.18)');
+  rad.addColorStop(0, 'rgba(255, 253, 249, 0.55)');
+  rad.addColorStop(1, 'rgba(92, 66, 44, 0.14)');
   ctx.fillStyle = rad;
   ctx.fillRect(0, 0, width, height);
   ctx.restore();
