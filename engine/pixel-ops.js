@@ -189,10 +189,93 @@ function importMotifToGrid(motif, targetSize, pinzi) {
   return { size: N, rows };
 }
 
+/**
+ * Convert an existing grid cleanly between Pinzi (staggered) and Square lattices
+ * while preserving exact horizontal center alignment so symmetric motifs never lean.
+ */
+function convertGridLattice(rows, N, fromPinzi, toPinzi) {
+  if (!rows || !N || fromPinzi === toPinzi) {
+    return rows ? rows.map((r) => new Uint8Array(r)) : Array.from({ length: N }, () => new Uint8Array(N));
+  }
+  const out = Array.from({ length: N }, () => new Uint8Array(N));
+  for (let r = 0; r < N; r++) {
+    const isOdd = (r & 1) === 1;
+    if (!isOdd) {
+      // Even rows align 1:1 between Pinzi and Square
+      for (let c = 0; c < N; c++) {
+        const v = rows[r][c] || 0;
+        out[r][c] = toPinzi ? v : (v > 0 ? 1 : 0);
+      }
+    } else if (fromPinzi && !toPinzi) {
+      // Pinzi odd row brick k spans [k+0.5, k+1.5) -> Square cell c overlaps Pinzi bricks c-1 and c
+      for (let c = 0; c < N; c++) {
+        const a = (c - 1 >= 0 && c - 1 < N - 1) ? (rows[r][c - 1] || 0) : 0;
+        const b = (c >= 0 && c < N - 1) ? (rows[r][c] || 0) : 0;
+        // Center-preserving rule: cell c is active if BOTH flanking Pinzi bricks are active,
+        // or if either is active on a thin 1-brick stem (when the brick's other neighbor is empty)
+        const v = (a > 0 && b > 0) ? 1 : ((a > 0 && (c - 2 < 0 || !rows[r][c - 2])) || (b > 0 && (c + 1 >= N - 1 || !rows[r][c + 1])) ? 1 : 0);
+        out[r][c] = v;
+      }
+    } else {
+      // Square odd row cell c -> Pinzi brick k spanning [k+0.5, k+1.5) overlaps Square cells k and k+1
+      for (let k = 0; k < N - 1; k++) {
+        const v0 = rows[r][k] || 0;
+        const v1 = rows[r][k + 1] || 0;
+        out[r][k] = (v0 > 0 && v1 > 0) ? Math.min(v0, v1) : (v0 || v1);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Create a clean, crisp, 100% axially symmetric traditional Li diamond starter motif
+ * centered on an N x N grid (works identically on Pinzi and Square lattices).
+ */
+function createCleanDiamondStarter(N, pinzi) {
+  const size = Math.max(11, Math.min(181, N | 1));
+  const rows = Array.from({ length: size }, () => new Uint8Array(size));
+  const mid = Math.floor(size / 2);
+  const rad = Math.min(6, Math.max(4, Math.floor(size * 0.28)));
+  for (let r = mid - rad; r <= mid + rad; r++) {
+    const dy = Math.abs(r - mid);
+    const halfSpan = rad - dy;
+    const isOddPinzi = pinzi && (r & 1) === 1;
+    if (isOddPinzi) {
+      // Pinzi odd row has (size - 1) bricks (0..size-2); mirror pair sums to (size - 2) = 2*mid - 1
+      const cLo = mid - halfSpan;
+      const cHi = mid + halfSpan - 1;
+      if (cLo >= 0 && cLo < size - 1) rows[r][cLo] = 2;
+      if (cHi >= 0 && cHi < size - 1) rows[r][cHi] = 2;
+      if (halfSpan >= 2) {
+        const iLo = mid - (halfSpan - 2);
+        const iHi = mid + (halfSpan - 2) - 1;
+        if (iLo >= 0 && iLo < size - 1) rows[r][iLo] = 1;
+        if (iHi >= 0 && iHi < size - 1) rows[r][iHi] = 1;
+      }
+    } else {
+      const cLo = mid - halfSpan;
+      const cHi = mid + halfSpan;
+      if (cLo >= 0 && cLo < size) rows[r][cLo] = pinzi ? 2 : 1;
+      if (cHi >= 0 && cHi < size) rows[r][cHi] = pinzi ? 2 : 1;
+      if (halfSpan >= 2) {
+        const iLo = mid - (halfSpan - 2);
+        const iHi = mid + (halfSpan - 2);
+        if (iLo >= 0 && iLo < size) rows[r][iLo] = 1;
+        if (iHi >= 0 && iHi < size) rows[r][iHi] = 1;
+      }
+      if (dy === 0) rows[r][mid] = pinzi ? 3 : 1;
+    }
+  }
+  return rows;
+}
+
 module.exports = {
   rowWidth,
   samplePixelColor,
   floodFillGrid,
   createHistoryStack,
-  importMotifToGrid
+  importMotifToGrid,
+  convertGridLattice,
+  createCleanDiamondStarter
 };

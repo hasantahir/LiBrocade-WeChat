@@ -1694,3 +1694,183 @@
   text-align: center;
   cursor: pointer;
 }
+
+
+/* ==================== V3.11 CLEAN GRAPH-PAPER & FULL-WIDTH ZOOM DOCK OVERRIDES ==================== */
+.tb-back-chip {
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFDF9;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.lattice-seg {
+  display: inline-flex;
+  background: #2C2A28;
+  border-radius: 12rpx;
+  padding: 4rpx;
+  border: 1rpx solid rgba(255, 255, 255, 0.08);
+}
+
+.lat-btn {
+  padding: 6rpx 16rpx;
+  border-radius: 9rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #B8B0A8;
+}
+
+.lat-btn-on {
+  background: #7C462A;
+  color: #FFFDF9;
+}
+
+.paper-canvas {
+  background: #FAF6EE;
+  box-shadow: 0 14rpx 40rpx rgba(0, 0, 0, 0.38);
+  border: 2rpx solid rgba(250, 246, 238, 0.65);
+}
+
+.paper-canvas.doodle-canvas-erasing {
+  border: 4rpx solid #E58C5A !important;
+  box-shadow: 0 0 0 4rpx rgba(229, 140, 90, 0.28), 0 14rpx 36rpx rgba(0, 0, 0, 0.35);
+}
+
+.active-tool-toast {
+  position: absolute;
+  bottom: 10rpx;
+  z-index: 10;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(45, 25, 14, 0.90);
+  color: #FFE4C4;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+/* Full-width comfortable 8bit-Painter Zoom Slider Row */
+.dock-zoom-full {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 10rpx;
+  padding: 2rpx 4rpx;
+}
+
+/* Expandable Colour / Warp / Fill Tray right above Zoom Slider */
+.color-tray {
+  background: #252321;
+  border-radius: 18rpx;
+  padding: 16rpx 16rpx 14rpx;
+  margin-bottom: 12rpx;
+  border: 1rpx solid rgba(255, 236, 214, 0.14);
+}
+
+.tray-swatches {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  margin-bottom: 14rpx;
+}
+
+.tray-swatch-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.tray-dot {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  border: 4rpx solid rgba(255, 255, 255, 0.25);
+  transition: transform 0.14s ease;
+}
+
+.tray-dot-on {
+  transform: scale(1.14);
+  border-color: #FFFDF9;
+  box-shadow: 0 0 0 4rpx #C47A4B;
+}
+
+.tray-dot-lbl {
+  font-size: 19rpx;
+  color: #D8CFC6;
+  font-weight: 600;
+}
+
+.tray-extras,
+.tray-warp-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  flex-wrap: wrap;
+}
+
+.tray-warp-hint {
+  font-size: 19rpx;
+  color: #CFC6BC;
+  margin-bottom: 10rpx;
+  line-height: 1.45;
+}
+
+.tray-warp-row {
+  margin-bottom: 10rpx;
+}
+
+.tray-act {
+  flex: 1;
+  min-width: 150rpx;
+  padding: 10rpx 12rpx;
+  border-radius: 12rpx;
+  background: #33302D;
+  color: #EFE7DE;
+  font-size: 21rpx;
+  font-weight: 600;
+  text-align: center;
+}
+
+.tray-act-on {
+  background: #7C462A;
+  color: #FFFDF9;
+}
+
+.tool-ico-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tool-ink-badge {
+  position: absolute;
+  right: -6rpx;
+  bottom: 0;
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  border: 2rpx solid #FFFFFF;
+}
+
+.tool-swatch-ring {
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  border: 3rpx solid #FFFDF9;
+  margin-bottom: 2rpx;
+}
+
+.tool-btn-active {
+  background: #7C462A !important;
+  color: #FFFDF9 !important;
+}
+
+.create-root.is-desktop .lat-btn,
+.create-root.is-desktop .tray-swatch-item,
+.create-root.is-desktop .tray-act,
+.create-root.is-desktop .tb-back-chip {
+  cursor: pointer;
+}

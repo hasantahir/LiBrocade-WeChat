@@ -1,14 +1,11 @@
 <view class="create-root {{activeTab === 'doodle' ? 'mode-immersive' : 'mode-upload'}} {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}} {{careMode ? 'care-mode' : ''}}">
 
-  <!-- ==================== TOP BAR (UI.pdf Espresso Bar / Strictly Left of WeChat Capsule) ==================== -->
+  <!-- ==================== TOP BAR (Slim Espresso Bar — Zero Clutter, Left of WeChat Capsule) ==================== -->
   <view class="editor-topbar" style="padding-top: {{navTop}}px; padding-right: {{navRightPad}}px;">
     <view class="topbar-inner" style="height: {{navHeight}}px;">
       <view class="topbar-left">
-        <text class="topbar-brand">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</text>
-        <view class="topbar-seg">
-          <view class="seg-item {{activeTab === 'doodle' ? 'seg-active' : ''}}" data-tab="doodle" catchtap="onSwitchTab">{{zh ? '绘稿' : 'Pad'}}</view>
-          <view class="seg-item {{activeTab === 'upload' ? 'seg-active' : ''}}" data-tab="upload" catchtap="onSwitchTab">{{zh ? '传图' : 'Scan'}}</view>
-        </view>
+        <view wx:if="{{activeTab === 'upload'}}" class="tb-back-chip" data-tab="doodle" catchtap="onSwitchTab" hover-class="box-press">‹ {{zh ? '返回绘稿' : 'Pad'}}</view>
+        <text wx:else class="topbar-brand">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</text>
       </view>
       <view wx:if="{{activeTab === 'doodle'}}" class="topbar-actions">
         <view class="tb-icon-btn {{canUndoDoodle ? '' : 'tb-icon-dim'}}" catchtap="onUndoDoodle" hover-class="box-press" aria-label="Undo">↶</view>
@@ -21,22 +18,22 @@
     </view>
   </view>
 
-  <!-- ==================== SUB-TAB B (DEFAULT): 8BIT-PAINTER GRADE IMMERSIVE CHART EDITOR ==================== -->
+  <!-- ==================== SUB-TAB B (DEFAULT): CLEAN GRAPH-PAPER 8BIT-PAINTER EDITOR ==================== -->
   <view wx:if="{{activeTab === 'doodle'}}" class="immersive-shell">
-    <!-- Sleek Single-Row Craft & Grid Strip -->
+    <!-- Single Fixed-Height Craft Control Bar (NEVER jumps or shifts the canvas!) -->
     <view class="craft-strip">
       <view class="craft-strip-left">
-        <view class="dark-chip {{showSizePopover ? 'dark-chip-on' : ''}}" catchtap="onToggleSizePopover" hover-class="box-press">
-          {{doodleSize}}×{{doodleSize}} ▾
+        <view class="lattice-seg">
+          <view class="lat-btn {{doodlePinzi ? 'lat-btn-on' : ''}}" data-mode="pinzi" catchtap="onSetLatticeMode">{{zh ? '品字格' : 'Pinzi'}}</view>
+          <view class="lat-btn {{!doodlePinzi ? 'lat-btn-on' : ''}}" data-mode="square" catchtap="onSetLatticeMode">{{zh ? '田字格' : 'Warp'}}</view>
         </view>
-        <view class="dark-chip {{doodlePinzi ? 'dark-chip-pinzi' : 'dark-chip-warp'}}" catchtap="onToggleDoodlePinzi" hover-class="box-press">
-          {{doodlePinzi ? (zh ? '品字·纬显花' : 'Pinzi') : (zh ? '田字·经提花' : 'Warp')}}
+        <view class="dark-chip {{showSizePopover ? 'dark-chip-on' : ''}}" catchtap="onToggleSizePopover" hover-class="box-press">
+          {{doodleSize}}{{zh ? '格' : ''}} ▾
         </view>
         <view class="dark-chip {{doodleMirror ? 'dark-chip-gold' : ''}}" catchtap="onToggleDoodleMirror" hover-class="box-press">↔</view>
-        <view class="dark-chip {{doodleMirrorTB ? 'dark-chip-gold' : ''}}" catchtap="onToggleDoodleMirrorTB" hover-class="box-press">↕</view>
       </view>
       <view class="weave-go-btn" catchtap="onWeaveDoodleIntoCloth" hover-class="box-press">
-        {{zh ? '上机织造 ›' : 'Weave ›'}}
+        {{zh ? '上机 ›' : 'Loom ›'}}
       </view>
     </view>
 
@@ -58,22 +55,6 @@
       </scroll-view>
     </view>
 
-    <!-- Warp-Jacquard Dual-Layer Column Lock Strip (only in Square Warp Pick-Up mode) -->
-    <view wx:if="{{!doodlePinzi}}" class="dark-warp-strip">
-      <text class="dark-warp-lbl">🔒 {{zh ? '双层经锁色' : 'Warp Lock'}}:</text>
-      <scroll-view scroll-x class="size-pop-scroll">
-        <view class="cat-row-inline">
-          <view
-            class="dark-chip {{doodleWarpPreset === item.id ? 'dark-chip-on' : ''}}"
-            wx:for="{{warpJacquardPresets}}"
-            wx:key="id"
-            data-preset="{{item.id}}"
-            catchtap="onPickDoodleWarpPreset"
-          >{{zh ? item.nameZh : item.nameEn}}</view>
-        </view>
-      </scroll-view>
-    </view>
-
     <!-- Inline Stamp Bar (only when Stamp tool active) -->
     <view wx:if="{{doodleStampMode}}" class="dark-stamp-strip">
       <scroll-view scroll-x class="size-pop-scroll">
@@ -91,16 +72,19 @@
       <view class="dark-chip dark-chip-gold" catchtap="onTileStampRow">{{zh ? '铺行' : 'Tile'}}</view>
     </view>
 
-    <!-- Main Workspace (Full-bleed dark slate canvas on phone; Split-pane on wide Mac/Laptop) -->
+    <!-- Main Workspace (Clean Cream Graph Paper on Calm Charcoal Desk; Split-Pane on Wide MacBook) -->
     <view class="immersive-workspace">
       <view class="canvas-stage">
         <view wx:if="{{eyeMode !== 'grid'}}" class="eye-mode-pill" catchtap="onCycleEyeMode">
-          {{eyeMode === 'cloth' ? (zh ? '🧵 实织预览中（点画布返回绘稿）' : '🧵 Woven Preview (tap to edit)') : (zh ? '👁 无网格纯图预览' : '👁 Clean Pixel View')}}
+          {{eyeMode === 'cloth' ? (zh ? '🧵 实织效果预览（点画布回到格纸）' : '🧵 Woven Preview (tap to edit)') : (zh ? '👁 无网格纯图预览' : '👁 Clean View')}}
+        </view>
+        <view wx:if="{{editorTool === 'fill' || editorTool === 'eyedropper'}}" class="active-tool-toast">
+          {{editorTool === 'fill' ? (zh ? '🪣 点击任意封闭区域即可填色' : '🪣 Tap any area to flood fill') : (zh ? '💉 点击画布格子吸取颜色' : '💉 Tap any cell to pick colour')}}
         </view>
         <canvas
           type="2d"
           id="doodlePadCanvas"
-          class="immersive-canvas {{(showTermsModal || showMoreDrawer || showGuideModal) ? 'canvas-under-modal' : ''}} {{editorTool === 'eraser' ? 'cur-erase doodle-canvas-erasing' : (editorTool === 'pan' ? 'cur-pan' : (editorTool === 'eyedropper' ? 'cur-dropper' : ''))}}"
+          class="immersive-canvas paper-canvas {{(showTermsModal || showMoreDrawer || showGuideModal) ? 'canvas-under-modal' : ''}} {{editorTool === 'eraser' ? 'cur-erase doodle-canvas-erasing' : (editorTool === 'pan' ? 'cur-pan' : (editorTool === 'eyedropper' ? 'cur-dropper' : ''))}}"
           disable-scroll="true"
           bindtouchstart="onDoodleTouchStart"
           bindtouchmove="onDoodleTouch"
@@ -129,64 +113,78 @@
       </view>
     </view>
 
-    <!-- ==================== 8BIT-PAINTER BOTTOM DUAL-ROW DOCK ==================== -->
+    <!-- ==================== 8BIT-PAINTER BOTTOM DOCK (Full-Width Zoom + 5 Clean Big Tools) ==================== -->
     <view class="painter-dock">
-      <!-- Row 1: Continuous Zoom Slider (- ---o--- +) + Yarn Colour Swatches -->
-      <view class="dock-row-top">
-        <view class="zoom-bar">
-          <view class="zoom-step-icon" data-delta="-0.5" catchtap="onStepDoodleZoom">−</view>
-          <slider
-            class="zoom-slider"
-            min="10"
-            max="120"
-            step="5"
-            value="{{zoomSliderVal}}"
-            activeColor="#C47A4B"
-            backgroundColor="#47474D"
-            block-size="18"
-            block-color="#F5DFC6"
-            bindchanging="onZoomSliderChanging"
-            bindchange="onZoomSliderChange"
-          />
-          <view class="zoom-step-icon" data-delta="0.5" catchtap="onStepDoodleZoom">＋</view>
-          <view class="zoom-readout" catchtap="onResetDoodleView">{{doodleZoomText}}</view>
-        </view>
-
-        <view class="yarn-strip">
-          <block wx:if="{{doodlePinzi}}">
-            <view class="yarn-dot {{doodleBrush === 1 && editorTool !== 'eraser' ? 'yarn-dot-on' : ''}}" style="background:{{brushColors[1]}};" data-brush="1" catchtap="onPickBrush"></view>
-            <view class="yarn-dot {{doodleBrush === 2 && editorTool !== 'eraser' ? 'yarn-dot-on' : ''}}" style="background:{{brushColors[2]}};" data-brush="2" catchtap="onPickBrush"></view>
-            <view class="yarn-dot {{doodleBrush === 3 && editorTool !== 'eraser' ? 'yarn-dot-on' : ''}}" style="background:{{brushColors[3]}};" data-brush="3" catchtap="onPickBrush"></view>
-            <view class="yarn-dot {{doodleBrush === 4 && editorTool !== 'eraser' ? 'yarn-dot-on' : ''}}" style="background:{{brushColors[4]}};" data-brush="4" catchtap="onPickBrush"></view>
-            <view class="yarn-dot {{doodleBrush === 5 && editorTool !== 'eraser' ? 'yarn-dot-on' : ''}}" style="background:{{brushColors[5]}};" data-brush="5" catchtap="onPickBrush"></view>
-          </block>
-          <block wx:else>
-            <view class="warp-mode-btn {{doodleBrush > 0 && editorTool !== 'eraser' ? 'warp-mode-on' : ''}}" catchtap="onPickWarpPickup">
-              🧵 {{zh ? '提上层经' : 'Lift Warp'}}
+      <!-- Expandable Colour / Warp / Fill Tray (zero permanent height bloat!) -->
+      <view wx:if="{{showColorTray}}" class="color-tray">
+        <block wx:if="{{doodlePinzi}}">
+          <view class="tray-swatches">
+            <view class="tray-swatch-item" wx:for="{{[1,2,3,4,5]}}" wx:key="*this" data-brush="{{item}}" catchtap="onPickBrush">
+              <view class="tray-dot {{doodleBrush === item && editorTool !== 'eraser' ? 'tray-dot-on' : ''}}" style="background:{{paperColors[item]}};"></view>
+              <text class="tray-dot-lbl">{{zh ? paperColorNamesZh[item] : paperColorNamesEn[item]}}</text>
             </view>
-          </block>
-          <view class="eraser-mini {{editorTool === 'eraser' ? 'eraser-mini-on' : ''}}" catchtap="onToggleEraser">
-            🧽 {{editorTool === 'eraser' ? (eraserSize === 3 ? '3×3' : '1×1') : (zh ? '擦' : 'Er')}}
           </view>
-          <view wx:if="{{editorTool === 'eraser'}}" class="eraser-size-btn" catchtap="onCycleEraserSize">
-            {{eraserSize === 3 ? '1×1' : '3×3'}}
+          <view class="tray-extras">
+            <view class="tray-act {{editorTool === 'fill' ? 'tray-act-on' : ''}}" data-tool="fill" catchtap="onSelectEditorTool">🪣 {{zh ? '油漆桶填充' : 'Fill'}}</view>
+            <view class="tray-act {{editorTool === 'eyedropper' ? 'tray-act-on' : ''}}" data-tool="eyedropper" catchtap="onSelectEditorTool">💉 {{zh ? '吸管取色' : 'Pick'}}</view>
+            <view class="tray-act {{doodleMirrorTB ? 'tray-act-on' : ''}}" catchtap="onToggleDoodleMirrorTB">↕ {{zh ? '上下对称' : 'T/B'}}</view>
           </view>
-        </view>
+        </block>
+        <block wx:else>
+          <view class="tray-warp-hint">{{zh ? '田字格（经线提花）：顶部细彩条标示每列预绕经线色，纸面默认纯墨绘制更清晰' : 'Warp Pick-Up: top bar shows column warp colours; draw cleanly in ink'}}</view>
+          <view class="tray-warp-row">
+            <view
+              class="tray-act {{doodleWarpPreset === item.id ? 'tray-act-on' : ''}}"
+              wx:for="{{warpJacquardPresets}}"
+              wx:key="id"
+              data-preset="{{item.id}}"
+              catchtap="onPickDoodleWarpPreset"
+            >{{zh ? item.nameZh : item.nameEn}}</view>
+          </view>
+          <view class="tray-extras">
+            <view class="tray-act {{editorTool === 'fill' ? 'tray-act-on' : ''}}" data-tool="fill" catchtap="onSelectEditorTool">🪣 {{zh ? '油漆桶填充' : 'Fill'}}</view>
+            <view class="tray-act {{warpColorizePaper ? 'tray-act-on' : ''}}" catchtap="onToggleWarpColorize">🎨 {{zh ? '纸面显彩经' : 'Colorize'}}</view>
+            <view class="tray-act {{doodleMirrorTB ? 'tray-act-on' : ''}}" catchtap="onToggleDoodleMirrorTB">↕ {{zh ? '上下对称' : 'T/B'}}</view>
+          </view>
+        </block>
       </view>
 
-      <!-- Row 2: 5 Big Unmistakable 8bit-Painter Core Tool Icons -->
+      <!-- Row 1: 100% Full-Width Continuous Zoom Slider (Exact 8bit Painter ergonomics!) -->
+      <view class="dock-zoom-full">
+        <view class="zoom-step-icon" data-delta="-0.5" catchtap="onStepDoodleZoom">−</view>
+        <slider
+          class="zoom-slider"
+          min="10"
+          max="120"
+          step="5"
+          value="{{zoomSliderVal}}"
+          activeColor="#C47A4B"
+          backgroundColor="#43413F"
+          block-size="20"
+          block-color="#F7E5D0"
+          bindchanging="onZoomSliderChanging"
+          bindchange="onZoomSliderChange"
+        />
+        <view class="zoom-step-icon" data-delta="0.5" catchtap="onStepDoodleZoom">＋</view>
+        <view class="zoom-readout" catchtap="onResetDoodleView">{{doodleZoomText}}</view>
+      </view>
+
+      <!-- Row 2: 5 Big Unmistakable First-Class Tools -->
       <view class="dock-tools-5">
-        <view class="tool-btn {{editorTool === 'pen' ? 'tool-btn-active' : ''}}" data-tool="pen" catchtap="onSelectEditorTool" hover-class="box-press">
-          <text class="tool-ico">✏️</text>
-          <text class="tool-lbl">{{zh ? '画笔' : 'Pen'}}</text>
+        <view class="tool-btn {{(editorTool === 'pen' || editorTool === 'fill') && !showColorTray ? 'tool-btn-active' : ''}}" data-tool="pen" catchtap="onSelectEditorTool" hover-class="box-press">
+          <view class="tool-ico-wrap">
+            <text class="tool-ico">{{editorTool === 'fill' ? '🪣' : '✏️'}}</text>
+            <view class="tool-ink-badge" style="background: {{doodlePinzi ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : '#223C60'}}"></view>
+          </view>
+          <text class="tool-lbl">{{editorTool === 'fill' ? (zh ? '填充' : 'Fill') : (zh ? '画笔' : 'Pen')}}</text>
         </view>
-        <view class="tool-btn {{editorTool === 'eyedropper' ? 'tool-btn-active' : ''}}" data-tool="eyedropper" catchtap="onSelectEditorTool" hover-class="box-press">
-          <text class="tool-ico">💉</text>
-          <text class="tool-lbl">{{zh ? '吸管' : 'Pick'}}</text>
+        <view class="tool-btn {{editorTool === 'eraser' ? 'tool-btn-active' : ''}}" catchtap="onToggleEraser" hover-class="box-press">
+          <text class="tool-ico">🧽</text>
+          <text class="tool-lbl">{{editorTool === 'eraser' ? (eraserSize === 3 ? (zh ? '橡皮3×3' : 'Er 3×3') : (zh ? '橡皮1×1' : 'Er 1×1')) : (zh ? '橡皮' : 'Erase')}}</text>
         </view>
-        <view class="tool-btn {{editorTool === 'fill' ? 'tool-btn-active' : ''}}" data-tool="fill" catchtap="onSelectEditorTool" hover-class="box-press">
-          <text class="tool-ico">🪣</text>
-          <text class="tool-lbl">{{zh ? '填充' : 'Fill'}}</text>
+        <view class="tool-btn {{showColorTray || editorTool === 'eyedropper' ? 'tool-btn-active' : ''}}" catchtap="onToggleColorTray" hover-class="box-press">
+          <view class="tool-swatch-ring" style="background: {{doodlePinzi ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : '#C47A4B'}}"></view>
+          <text class="tool-lbl">{{doodlePinzi ? (zh ? '配色' : 'Color') : (zh ? '经色' : 'Warp')}}</text>
         </view>
         <view class="tool-btn {{editorTool === 'pan' ? 'tool-btn-active' : ''}}" data-tool="pan" catchtap="onSelectEditorTool" hover-class="box-press">
           <text class="tool-ico">🖐</text>
@@ -194,7 +192,7 @@
         </view>
         <view class="tool-btn {{eyeMode !== 'grid' ? 'tool-btn-active' : ''}}" catchtap="onCycleEyeMode" hover-class="box-press">
           <text class="tool-ico">👁</text>
-          <text class="tool-lbl">{{eyeMode === 'grid' ? (zh ? '网格' : 'Grid') : (eyeMode === 'clean' ? (zh ? '纯图' : 'Clean') : (zh ? '实织' : 'Cloth'))}}</text>
+          <text class="tool-lbl">{{eyeMode === 'cloth' ? (zh ? '回格纸' : 'Grid') : (zh ? '实织' : 'Cloth')}}</text>
         </view>
       </view>
     </view>
@@ -388,22 +386,26 @@
       <scroll-view scroll-y class="drawer-scroll">
         <!-- Quick Actions Row -->
         <view class="drawer-grid-2">
+          <view class="drawer-act-card" catchtap="onNewBlankCanvas" hover-class="box-press">
+            <text class="drawer-act-ico">📄</text>
+            <view class="drawer-act-txt">{{zh ? '空白方格新起稿' : 'Blank Paper'}}</view>
+          </view>
           <view class="drawer-act-card" catchtap="onImportPhotoFromDrawer" hover-class="box-press">
             <text class="drawer-act-ico">📷</text>
-            <view class="drawer-act-txt">{{zh ? '拍照/传图转像素' : 'Photo to Grid'}}</view>
+            <view class="drawer-act-txt">{{zh ? '拍照/传图转格纸' : 'Photo to Grid'}}</view>
           </view>
           <view class="drawer-act-card" data-tool="stamp" catchtap="onSelectEditorTool" hover-class="box-press">
             <text class="drawer-act-ico">🔖</text>
             <view class="drawer-act-txt">{{zh ? '传统纹样印章' : 'Motif Stamps'}}</view>
           </view>
-          <view class="drawer-act-card" catchtap="onRecognizeDoodleSymbol" hover-class="box-press">
-            <text class="drawer-act-ico">🔍</text>
-            <view class="drawer-act-txt">{{zh ? '识别相似传统符号' : 'Match Symbol'}}</view>
-          </view>
           <view class="drawer-act-card" catchtap="onDownloadDoodleChart" hover-class="box-press">
             <text class="drawer-act-ico">📥</text>
             <view class="drawer-act-txt">{{savingChart ? (zh ? '生成中...' : 'Saving...') : (zh ? '下载高清编号图纸' : 'Save HD Chart')}}</view>
           </view>
+        </view>
+        <view class="row" style="gap: 10rpx; margin-top: 12rpx;">
+          <view class="btn-secondary flex-1" style="padding: 14rpx; font-size: 22rpx;" catchtap="onRecognizeDoodleSymbol">🔍 {{zh ? '识别相似传统符号' : 'Match Symbol'}}</view>
+          <view class="btn-secondary flex-1" style="padding: 14rpx; font-size: 22rpx;" catchtap="onCycleEraserSize">🧽 {{zh ? '橡皮大小：' + (eraserSize === 3 ? '3×3' : '1×1') : 'Eraser ' + eraserSize + '×' + eraserSize}}</view>
         </view>
 
         <!-- Recognized Symbols Result inside Drawer -->

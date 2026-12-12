@@ -1913,17 +1913,27 @@ function recordingCtx() {
     const uSnap = hist.undo(Npz, pzRows);
     const rSnap = hist.redo(uSnap.size, uSnap.rows);
     const imp = pixelOps.importMotifToGrid({ w: 5, h: 5, rows: Array.from({ length: 5 }, () => Uint8Array.from([1, 2, 1, 2, 1])) }, 21, true);
+    const starterPz = pixelOps.createCleanDiamondStarter(21, true);
+    const convSq = pixelOps.convertGridLattice(starterPz, 21, true, false);
+    let sqSymOk = true;
+    for (let r = 0; r < 21; r++) {
+      for (let c = 0; c < 21; c++) {
+        if (convSq[r][c] !== convSq[r][20 - c]) { sqSymOk = false; break; }
+      }
+    }
     const createWxmlCheck = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
-    check('8bit-Painter pixel engine: Pinzi/Square flood fill, eyedropper, undo/redo history, motif-to-grid & immersive UI verified',
+    check('8bit-Painter pixel engine: Pinzi/Square flood fill, eyedropper, undo/redo, symmetric lattice conversion & paper UI verified',
       sqFilled === 25 && sqInsideLocked &&
       pzFilled > 15 && pickedColor === 4 &&
       uSnap.rows[0][0] === 0 && rSnap.rows[0][0] === 5 &&
       imp.size === 21 && imp.rows[8][8] === 1 &&
+      sqSymOk &&
       createWxmlCheck.includes('onRedoDoodle') &&
       createWxmlCheck.includes('onZoomSliderChanging') &&
       createWxmlCheck.includes('onCycleEyeMode') &&
-      createWxmlCheck.includes('onSelectEditorTool'),
-      `sqFilled=${sqFilled}, pzFilled=${pzFilled}, eyedropper=${pickedColor}, redoOk=${rSnap.rows[0][0] === 5}`);
+      createWxmlCheck.includes('onToggleColorTray') &&
+      createWxmlCheck.includes('onSetLatticeMode'),
+      `sqFilled=${sqFilled}, pzFilled=${pzFilled}, eyedropper=${pickedColor}, redoOk=${rSnap.rows[0][0] === 5}, convSym=${sqSymOk}`);
   }
 
   setDesign({});
