@@ -1,7 +1,7 @@
-/* app.wxss — 2026 Liquid Glass Design System (iOS 26 & Android cross-platform) */
+/* app.wxss — HAIDAOTIANSHU (海岛天书) Warm Espresso & Liquid Glass Design System */
 page {
-  background-color: #ECE7DF;
-  color: #161C26;
+  background-color: #FAF7F2;
+  color: #2E241E;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Noto Sans SC", "Roboto", sans-serif;
   font-size: 28rpx;
   line-height: 1.45;
@@ -86,21 +86,21 @@ button::after {
 }
 
 .chip-active {
-  background: #B7473A;
+  background: #7C462A;
   color: #FFFDF9;
   font-weight: 600;
-  box-shadow: 0 6rpx 16rpx rgba(183, 71, 58, 0.28);
+  box-shadow: 0 6rpx 16rpx rgba(124, 70, 42, 0.28);
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #C74F40 0%, #9E3429 100%);
+  background: linear-gradient(135deg, #915232 0%, #6D3B22 100%);
   color: #FFFDF9;
   font-size: 28rpx;
   font-weight: 600;
   border-radius: 999rpx;
   padding: 22rpx 32rpx;
   text-align: center;
-  box-shadow: 0 10rpx 24rpx rgba(183, 71, 58, 0.28);
+  box-shadow: 0 10rpx 24rpx rgba(109, 59, 34, 0.28);
 }
 
 .btn-wechat {
@@ -223,4 +223,122 @@ button::after {
 .is-desktop .btn-wechat:hover,
 .is-desktop .btn-secondary:hover {
   filter: brightness(1.04);
+}
+
+
+/* Shared First-Launch Verbatim Bilingual Terms of Use Modal (UI.pdf Espresso Card) */
+.terms-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(24, 14, 8, 0.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+}
+
+.terms-card {
+  width: 100%;
+  max-width: 660rpx;
+  border-radius: 28rpx;
+  overflow: hidden;
+  background: #FFFDF9;
+  box-shadow: 0 24rpx 60rpx rgba(0, 0, 0, 0.42);
+  padding-bottom: 24rpx;
+}
+
+.terms-header {
+  background:
+    repeating-linear-gradient(135deg, rgba(212, 165, 116, 0.08) 0px, rgba(212, 165, 116, 0.08) 2px, transparent 2px, transparent 14px),
+    linear-gradient(135deg, #4B2C1B 0%, #331D11 100%);
+  padding: 24rpx 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.terms-brand {
+  font-size: 32rpx;
+  font-weight: 800;
+  letter-spacing: 2rpx;
+  color: #FFFDF9;
+}
+
+.terms-sub {
+  font-size: 20rpx;
+  color: rgba(255, 240, 224, 0.78);
+  margin-top: 2rpx;
+}
+
+.terms-lang-pill {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1.5rpx solid rgba(255, 255, 255, 0.30);
+  color: #FFFDF9;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.terms-body {
+  max-height: 48vh;
+  padding: 22rpx 28rpx 8rpx;
+}
+
+.terms-item {
+  font-size: 24rpx;
+  color: #2E241E;
+  line-height: 1.7;
+  margin-bottom: 14rpx;
+}
+
+.terms-agree-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 14rpx 28rpx 18rpx;
+}
+
+.terms-checkbox {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 8rpx;
+  border: 2.5rpx solid #9A8F88;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #FFF;
+  flex-shrink: 0;
+}
+
+.terms-checkbox-on {
+  background: #7C462A;
+  border-color: #7C462A;
+}
+
+.terms-agree-txt {
+  flex: 1;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #3B2314;
+  line-height: 1.45;
+}
+
+.terms-confirm-btn {
+  margin: 0 28rpx;
+  padding: 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #915232 0%, #6D3B22 100%);
+  color: #FFFDF9;
+  font-size: 27rpx;
+  font-weight: 700;
+  text-align: center;
+}
+
+.terms-confirm-disabled {
+  background: #D5CCC4;
+  color: #8A7F78;
 }

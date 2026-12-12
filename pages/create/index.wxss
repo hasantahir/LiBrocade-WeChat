@@ -1103,3 +1103,594 @@
 .create-root.is-desktop .guide-step-line {
   font-size: 12px;
 }
+
+
+/* ==================== 8BIT-PAINTER GRADE IMMERSIVE CHART EDITOR (HAIDAOTIANSHU) ==================== */
+.create-root.mode-immersive {
+  height: 100vh;
+  background: #242427;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #F6EFE6;
+}
+
+.create-root.mode-upload {
+  min-height: 100vh;
+  background: #FAF7F2;
+}
+
+.editor-topbar {
+  background:
+    repeating-linear-gradient(135deg, rgba(212, 165, 116, 0.06) 0px, rgba(212, 165, 116, 0.06) 2px, transparent 2px, transparent 14px),
+    linear-gradient(135deg, #432717 0%, #2D190E 100%);
+  padding-left: 22rpx;
+  padding-bottom: 12rpx;
+  flex-shrink: 0;
+  border-bottom: 1.5rpx solid rgba(255, 224, 190, 0.12);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+
+.topbar-brand {
+  font-size: 27rpx;
+  font-weight: 800;
+  letter-spacing: 1.5rpx;
+  color: #FFFDF9;
+  white-space: nowrap;
+}
+
+.topbar-seg {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999rpx;
+  padding: 4rpx;
+}
+
+.seg-item {
+  padding: 5rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: rgba(255, 244, 232, 0.78);
+}
+
+.seg-active {
+  background: #C47A4B;
+  color: #FFFDF9;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+
+.tb-icon-btn {
+  width: 56rpx;
+  height: 52rpx;
+  border-radius: 14rpx;
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFDF9;
+  font-size: 30rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tb-icon-dim {
+  opacity: 0.34;
+}
+
+.tb-icon-more {
+  font-size: 32rpx;
+}
+
+.tb-lang-btn {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFDF9;
+  font-size: 21rpx;
+  font-weight: 700;
+}
+
+.immersive-shell {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.craft-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10rpx 20rpx;
+  background: #1C1C1F;
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+  gap: 10rpx;
+}
+
+.craft-strip-left {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.dark-chip {
+  padding: 8rpx 14rpx;
+  border-radius: 12rpx;
+  background: #303036;
+  color: #E5DFD9;
+  font-size: 21rpx;
+  font-weight: 600;
+  white-space: nowrap;
+  margin-right: 6rpx;
+}
+
+.dark-chip-on {
+  background: #7C462A;
+  color: #FFFDF9;
+}
+
+.dark-chip-pinzi {
+  background: rgba(196, 122, 75, 0.24);
+  color: #FFD9B8;
+  border: 1rpx solid rgba(196, 122, 75, 0.45);
+}
+
+.dark-chip-warp {
+  background: rgba(46, 165, 168, 0.24);
+  color: #B6F4F5;
+  border: 1rpx solid rgba(46, 165, 168, 0.48);
+}
+
+.dark-chip-gold {
+  background: rgba(232, 180, 74, 0.24);
+  color: #FFE5A3;
+  border: 1rpx solid rgba(232, 180, 74, 0.45);
+}
+
+.weave-go-btn {
+  padding: 9rpx 18rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #C47A4B 0%, #8E4F2C 100%);
+  color: #FFFDF9;
+  font-size: 22rpx;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.size-popover,
+.dark-warp-strip,
+.dark-stamp-strip {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 10rpx 20rpx;
+  background: #202024;
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.size-pop-scroll {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.dark-warp-lbl {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #B6F4F5;
+  white-space: nowrap;
+}
+
+/* Center Full-Screen Dark-Slate Drawing Stage */
+.immersive-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 14rpx 18rpx;
+  position: relative;
+}
+
+.canvas-stage {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-width: 0;
+}
+
+.eye-mode-pill {
+  position: absolute;
+  top: 8rpx;
+  z-index: 10;
+  padding: 6rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(28, 28, 31, 0.88);
+  border: 1.5rpx solid rgba(255, 217, 184, 0.35);
+  color: #FFE4C4;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.immersive-canvas {
+  width: 686rpx;
+  height: 686rpx;
+  max-width: 94vw;
+  max-height: 100%;
+  border-radius: 10rpx;
+  box-shadow: 0 12rpx 36rpx rgba(0, 0, 0, 0.45);
+  border: 2rpx solid rgba(255, 255, 255, 0.14);
+}
+
+.immersive-canvas.canvas-under-modal {
+  position: fixed !important;
+  left: -9999px !important;
+  top: -9999px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.desktop-side-inspector {
+  display: none;
+}
+
+/* ==================== 8BIT-PAINTER BOTTOM DUAL-ROW DOCK ==================== */
+.painter-dock {
+  background: #17171A;
+  border-top: 1.5rpx solid rgba(255, 255, 255, 0.08);
+  padding: 10rpx 18rpx 12rpx;
+  flex-shrink: 0;
+}
+
+.dock-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-bottom: 10rpx;
+}
+
+.zoom-bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.zoom-step-icon {
+  width: 42rpx;
+  height: 42rpx;
+  border-radius: 50%;
+  background: #2C2C32;
+  color: #EAE4DE;
+  font-size: 26rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.zoom-slider {
+  flex: 1;
+  margin: 0 4rpx;
+}
+
+.zoom-readout {
+  padding: 4rpx 10rpx;
+  border-radius: 8rpx;
+  background: #2C2C32;
+  color: #FFD9B8;
+  font-size: 19rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.yarn-strip {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+
+.yarn-dot {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 50%;
+  border: 3rpx solid rgba(255, 255, 255, 0.25);
+  transition: transform 0.12s ease;
+}
+
+.yarn-dot-on {
+  transform: scale(1.16);
+  border-color: #FFFDF9;
+  box-shadow: 0 0 0 3rpx #C47A4B;
+}
+
+.warp-mode-btn {
+  padding: 7rpx 14rpx;
+  border-radius: 999rpx;
+  background: #2C2C32;
+  color: #EAE4DE;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.warp-mode-on {
+  background: #1B9E9F;
+  color: #FFFFFF;
+}
+
+.eraser-mini {
+  padding: 6rpx 12rpx;
+  border-radius: 10rpx;
+  background: #2C2C32;
+  color: #D8D2CC;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.eraser-mini-on {
+  background: #C47A4B;
+  color: #FFFDF9;
+}
+
+.eraser-size-btn {
+  padding: 6rpx 10rpx;
+  border-radius: 10rpx;
+  background: #3B3B42;
+  color: #FFE4C4;
+  font-size: 19rpx;
+  font-weight: 700;
+}
+
+.dock-tools-5 {
+  display: flex;
+  align-items: stretch;
+  background: #222226;
+  border-radius: 16rpx;
+  overflow: hidden;
+  border: 1rpx solid rgba(255, 255, 255, 0.08);
+}
+
+.tool-btn {
+  flex: 1;
+  padding: 12rpx 4rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3rpx;
+  color: #CFC8C2;
+  transition: background 0.14s ease;
+}
+
+.tool-btn-active {
+  background: #1A9E9F;
+  color: #FFFFFF;
+}
+
+.tool-ico {
+  font-size: 30rpx;
+  line-height: 1.1;
+}
+
+.tool-lbl {
+  font-size: 19rpx;
+  font-weight: 600;
+}
+
+/* More Drawer Sheet */
+.drawer-sheet {
+  width: 100%;
+  max-height: 82vh;
+  background: #FFFDF9;
+  color: #2E241E;
+  border-radius: 36rpx 36rpx 0 0;
+  padding: 26rpx 26rpx calc(32rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-title {
+  font-size: 30rpx;
+  font-weight: 800;
+  color: #3B2314;
+}
+
+.drawer-close {
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  background: rgba(59, 35, 20, 0.08);
+  color: #5E524B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+}
+
+.drawer-scroll {
+  max-height: 66vh;
+}
+
+.drawer-grid-2 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.drawer-act-card {
+  width: calc(50% - 6rpx);
+  padding: 18rpx 16rpx;
+  border-radius: 18rpx;
+  background: #F6EFE6;
+  border: 1.5rpx solid rgba(124, 70, 42, 0.16);
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.drawer-act-ico {
+  font-size: 32rpx;
+}
+
+.drawer-act-txt {
+  font-size: 23rpx;
+  font-weight: 700;
+  color: #3B2314;
+}
+
+.drawer-sec-lbl {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #5E524B;
+  margin: 20rpx 0 10rpx;
+}
+
+.drawer-input {
+  background: #F4EFE8;
+  border-radius: 14rpx;
+  padding: 14rpx 18rpx;
+  font-size: 24rpx;
+  color: #2E241E;
+}
+
+.fine-toggle-row {
+  margin-top: 14rpx;
+  text-align: center;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #7C462A;
+  padding: 8rpx 0;
+}
+
+.fine-panel {
+  margin-top: 10rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 18rpx;
+  background: rgba(59, 35, 20, 0.04);
+}
+
+/* ==================== DESKTOP & WIDE MACBOOK ADAPTATION FOR IMMERSIVE EDITOR ==================== */
+.create-root.is-desktop .topbar-brand { font-size: 16px; }
+.create-root.is-desktop .seg-item { font-size: 12px; padding: 3px 10px; cursor: pointer; }
+.create-root.is-desktop .tb-icon-btn { width: 32px; height: 28px; font-size: 16px; cursor: pointer; }
+.create-root.is-desktop .dark-chip { font-size: 12px; padding: 4px 10px; cursor: pointer; }
+.create-root.is-desktop .weave-go-btn { font-size: 12px; padding: 5px 12px; cursor: pointer; }
+.create-root.is-desktop .tool-btn { padding: 7px 4px; cursor: pointer; }
+.create-root.is-desktop .tool-ico { font-size: 16px; }
+.create-root.is-desktop .tool-lbl { font-size: 11px; }
+.create-root.is-desktop .yarn-dot { width: 22px; height: 22px; cursor: pointer; }
+.create-root.is-desktop .immersive-canvas {
+  width: 360px;
+  height: 360px;
+  cursor: crosshair;
+}
+.create-root.is-desktop .immersive-canvas.cur-pan { cursor: grab; }
+.create-root.is-desktop .drawer-sheet {
+  width: 520px;
+  max-width: 92vw;
+  border-radius: 20px;
+  padding: 20px;
+}
+
+.create-root.is-wide-desktop .immersive-workspace {
+  padding: 16px 24px;
+  gap: 20px;
+}
+
+.create-root.is-wide-desktop .immersive-canvas {
+  width: 500px;
+  height: 500px;
+  max-width: 100%;
+  max-height: calc(100vh - 210px);
+}
+
+.create-root.is-wide-desktop .desktop-side-inspector {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  flex-shrink: 0;
+  background: #1B1B1F;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 16px;
+  padding: 16px;
+  gap: 12px;
+}
+
+.inspector-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #FFE4C4;
+}
+
+.dark-preview-canvas {
+  height: 126px !important;
+  border-radius: 10px;
+  background: #2A2A2F;
+}
+
+.dark-cap {
+  color: #CFC8C2;
+  font-size: 11px;
+}
+
+.inspector-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.dark-btn-sec {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #2C2C32;
+  color: #F6EFE6;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dark-btn-primary {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #C47A4B 0%, #8E4F2C 100%);
+  color: #FFFDF9;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}

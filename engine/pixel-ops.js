@@ -1,0 +1,198 @@
+// Copyright (C) 2026 Hasan T Abbas, Tang Shaoyan and Guiying (Sarah) Fu
+// SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
+// engine/pixel-ops.js — 8bit-Painter-grade pixel grid operations for Pinzi (staggered)
+// and Square (Warp-Jacquard) weaving charts: flood fill, eyedropper, undo/redo history,
+// and motif-to-editable-grid placement.
+
+function rowWidth(N, r, pinzi) {
+  return (pinzi && (r & 1) === 1) ? Math.max(1, N - 1) : N;
+}
+
+/**
+ * Sample yarn colour index (0..5) at grid coordinate (r, c).
+ * Returns -1 if out of bounds.
+ */
+function samplePixelColor(rows, N, r, c, pinzi) {
+  if (!rows || r < 0 || r >= N) return -1;
+  const maxC = rowWidth(N, r, pinzi);
+  if (c < 0 || c >= maxC) return -1;
+  return rows[r][c] || 0;
+}
+
+/**
+ * Compute single connected-region flood fill on Pinzi (6-connected brick lattice)
+ * or Square (4-connected orthogonal lattice), with optional L/R and T/B mirror seeds.
+ * In Warp-Jacquard (Square) mode, pass fillVal = 1 (lift upper warp) or 0 (ground lower warp).
+ * Returns number of modified cells.
+ */
+function floodFillGrid(rows, N, startR, startC, fillVal, opts = {}) {
+  if (!rows || !N || startR < 0 || startR >= N) return 0;
+  const pinzi = !!opts.pinzi;
+  const mirrorLR = !!opts.mirrorLR;
+  const mirrorTB = !!opts.mirrorTB;
+  const effectiveFill = pinzi ? Math.max(0, Math.min(5, fillVal | 0)) : (fillVal > 0 ? 1 : 0);
+
+  const startMaxC = rowWidth(N, startR, pinzi);
+  if (startC < 0 || startC >= startMaxC) return 0;
+
+  const seeds = [[startR, startC]];
+  if (mirrorLR) {
+    seeds.push([startR, startMaxC - 1 - startC]);
+  }
+  if (mirrorTB) {
+    const mirrorMaxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
+    const mr = mirrorMaxR - startR;
+    if (mr >= 0 && mr < N) {
+      const mMaxC = rowWidth(N, mr, pinzi);
+      if (startC >= 0 && startC < mMaxC) seeds.push([mr, startC]);
+      if (mirrorLR && (mMaxC - 1 - startC) >= 0 && (mMaxC - 1 - startC) < mMaxC) {
+        seeds.push([mr, mMaxC - 1 - startC]);
+      }
+    }
+  }
+
+  let totalChanged = 0;
+
+  for (let s = 0; s < seeds.length; s++) {
+    const [sr, sc] = seeds[s];
+    const sMaxC = rowWidth(N, sr, pinzi);
+    if (sr < 0 || sr >= N || sc < 0 || sc >= sMaxC) continue;
+    const rawTarget = rows[sr][sc] || 0;
+    const targetVal = pinzi ? rawTarget : (rawTarget > 0 ? 1 : 0);
+    if (targetVal === effectiveFill) continue;
+
+    const visited = new Uint8Array(N * N);
+    const queueR = [sr];
+    const queueC = [sc];
+    visited[sr * N + sc] = 1;
+    let head = 0;
+
+    while (head < queueR.length) {
+      const r = queueR[head];
+      const c = queueC[head];
+      head++;
+
+      rows[r][c] = effectiveFill;
+      totalChanged++;
+
+      const curMaxC = rowWidth(N, r, pinzi);
+      const neighbors = [];
+      if (c > 0) neighbors.push([r, c - 1]);
+      if (c + 1 < curMaxC) neighbors.push([r, c + 1]);
+
+      if (pinzi) {
+        const isOdd = (r & 1) === 1;
+        // Brick (r, c) spans [c + (isOdd ? 0.5 : 0), c + (isOdd ? 1.5 : 1)]
+        // Adjacent rows touch bricks at c-1..c (from even) or c..c+1 (from odd)
+        const dcs = isOdd ? [0, 1] : [-1, 0];
+        if (r > 0) {
+          const nMax = rowWidth(N, r - 1, true);
+          for (let i = 0; i < dcs.length; i++) {
+            const nc = c + dcs[i];
+            if (nc >= 0 && nc < nMax) neighbors.push([r - 1, nc]);
+          }
+        }
+        if (r + 1 < N) {
+          const nMax = rowWidth(N, r + 1, true);
+          for (let i = 0; i < dcs.length; i++) {
+            const nc = c + dcs[i];
+            if (nc >= 0 && nc < nMax) neighbors.push([r + 1, nc]);
+          }
+        }
+      } else {
+        if (r > 0) neighbors.push([r - 1, c]);
+        if (r + 1 < N) neighbors.push([r + 1, c]);
+      }
+
+      for (let i = 0; i < neighbors.length; i++) {
+        const nr = neighbors[i][0];
+        const nc = neighbors[i][1];
+        const idx = nr * N + nc;
+        if (visited[idx]) continue;
+        const nvRaw = rows[nr][nc] || 0;
+        const nv = pinzi ? nvRaw : (nvRaw > 0 ? 1 : 0);
+        if (nv !== targetVal) continue;
+        visited[idx] = 1;
+        queueR.push(nr);
+        queueC.push(nc);
+      }
+    }
+  }
+
+  return totalChanged;
+}
+
+/**
+ * Snapshot-based Undo / Redo history manager for pixel grid editing.
+ */
+function createHistoryStack(maxLen = 24) {
+  const undoStack = [];
+  const redoStack = [];
+
+  function cloneSnap(size, rows) {
+    return {
+      size,
+      rows: rows.map((r) => new Uint8Array(r))
+    };
+  }
+
+  return {
+    push(size, rows) {
+      if (!rows) return;
+      undoStack.push(cloneSnap(size, rows));
+      const cap = size > 100 ? Math.min(maxLen, 12) : maxLen;
+      while (undoStack.length > cap) undoStack.shift();
+      redoStack.length = 0;
+    },
+    undo(curSize, curRows) {
+      if (!undoStack.length) return null;
+      if (curRows) redoStack.push(cloneSnap(curSize, curRows));
+      return undoStack.pop();
+    },
+    redo(curSize, curRows) {
+      if (!redoStack.length) return null;
+      if (curRows) undoStack.push(cloneSnap(curSize, curRows));
+      return redoStack.pop();
+    },
+    canUndo() { return undoStack.length > 0; },
+    canRedo() { return redoStack.length > 0; },
+    clear() { undoStack.length = 0; redoStack.length = 0; }
+  };
+}
+
+/**
+ * Center a motif ({ w, h, rows }) onto an odd-dimension editable pixel grid (N x N),
+ * preserving Pinzi even-row parity.
+ */
+function importMotifToGrid(motif, targetSize, pinzi) {
+  if (!motif || !motif.rows || !motif.h || !motif.w) {
+    const N = Math.max(11, Math.min(181, (targetSize || 21) | 1));
+    return { size: N, rows: Array.from({ length: N }, () => new Uint8Array(N)) };
+  }
+  const maxDim = Math.max(motif.w, motif.h);
+  let N = targetSize ? Math.max(11, Math.min(181, Math.round(targetSize))) : Math.max(15, Math.min(181, maxDim));
+  if (N < maxDim) N = Math.min(181, maxDim);
+  if ((N & 1) === 0) N = Math.min(181, N + 1);
+
+  const rows = Array.from({ length: N }, () => new Uint8Array(N));
+  const rOff = Math.max(0, Math.floor((N - motif.h) / 2)) & ~1;
+  const cOff = Math.max(0, Math.floor((N - motif.w) / 2));
+
+  for (let r = 0; r < motif.h && rOff + r < N; r++) {
+    const dr = rOff + r;
+    const maxC = rowWidth(N, dr, pinzi);
+    for (let c = 0; c < motif.w && cOff + c < maxC; c++) {
+      const v = motif.rows[r][c] || 0;
+      rows[dr][cOff + c] = pinzi ? v : (v > 0 ? 1 : 0);
+    }
+  }
+  return { size: N, rows };
+}
+
+module.exports = {
+  rowWidth,
+  samplePixelColor,
+  floodFillGrid,
+  createHistoryStack,
+  importMotifToGrid
+};

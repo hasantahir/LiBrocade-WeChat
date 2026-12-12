@@ -1,17 +1,23 @@
-// Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
+// Copyright (C) 2026 Hasan T Abbas, Tang Shaoyan and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 const app = getApp();
 const auth = require('../../engine/auth');
 const storage = require('../../engine/storage');
-const ugc = require('../../engine/ugc');
+const terms = require('../../engine/terms');
 const { PALETTES } = require('../../engine/palettes');
 const { encodeRemixCode } = require('../../engine/remix-qr');
 
 const ROLE_OPTIONS = [
   { id: 'artisan', nameZh: '非遗手工艺人', nameEn: 'Artisan Weaver' },
   { id: 'designer', nameZh: '纹样设计师', nameEn: 'Pattern Designer' },
-  { id: 'enthusiast', nameZh: '文化爱好者', nameEn: 'Enthusiast' },
+  { id: 'enthusiast', nameZh: '纹样爱好者', nameEn: 'Enthusiast' },
   { id: 'enterprise', nameZh: '企业 / 机构', nameEn: 'Enterprise' }
+];
+
+// Mode 3 visibility options (aligned with Terms of Use Clause 3: private storage or public sharing, zero payments)
+const MODE3_VISIBILITY_OPTIONS = [
+  { id: 'private', nameZh: '私密保存', nameEn: 'Private Storage', descZh: '仅保存在本机，仅自己可见与编辑', descEn: 'Stored locally on-device, visible only to you' },
+  { id: 'public_free', nameZh: '公开分享', nameEn: 'Public Sharing', descZh: '生成可溯源分享记录，免费开放交流（发布者自担合规责任）', descEn: 'Shareable open-source work with attribution (publisher bears compliance responsibility)' }
 ];
 
 Page({
@@ -19,6 +25,7 @@ Page({
     zh: true,
     navTop: 48,
     navHeight: 32,
+    navRightPad: 100,
     isDesktop: false,
     isWideDesktop: false,
     isMac: false,
@@ -33,20 +40,21 @@ Page({
     motifUnits: [],
     licenseRequests: [],
 
-    // 3-tier Work Archive (Private / Public Free / Public Paid)
-    visibilityOptions: storage.VISIBILITY_OPTIONS,
-    archiveFilter: 'all', // 'all' | 'private' | 'public_free' | 'public_paid'
+    // Mode 3 Work Archive (Private / Public Sharing)
+    visibilityOptions: MODE3_VISIBILITY_OPTIONS,
+    archiveFilter: 'all', // 'all' | 'private' | 'public_free'
     archiveWorks: [],
     archiveTotalCount: 0,
     showArchiveModal: false,
     archEditId: '',
     archTitle: '',
     archVisibility: 'private',
-    archPrice: '',
     archLicenseNote: '',
 
-    // Member UGC Submissions queue (Culture & Learn)
-    ugcSubmissions: [],
+    // Terms of Use viewer modal & verbatim bilingual content
+    showTermsModal: false,
+    termsData: terms.TERMS_ZH,
+    termsAccepted: false,
 
     // Login / Registration compliance modal
     showAuthModal: false,
@@ -77,11 +85,16 @@ Page({
       zh: app.globalData.lang === 'zh',
       navTop: nav.navTop,
       navHeight: nav.navHeight,
+      navRightPad: nav.navRightPad,
       isDesktop: nav.isDesktop,
       isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac
     });
     this.refreshState();
+    if (app.globalData.pendingOpenAuth) {
+      app.globalData.pendingOpenAuth = false;
+      this.onOpenAuth();
+    }
   },
 
   onResize(res) {
@@ -89,6 +102,7 @@ Page({
     this.setData({
       navTop: nav.navTop,
       navHeight: nav.navHeight,
+      navRightPad: nav.navRightPad,
       isDesktop: nav.isDesktop,
       isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac
@@ -101,6 +115,12 @@ Page({
     const roleObj = profile ? (ROLE_OPTIONS.find((r) => r.id === profile.role) || ROLE_OPTIONS[0]) : null;
     const certObj = profile ? (auth.CERT_OPTIONS.find((c) => c.id === profile.certType) || auth.CERT_OPTIONS[0]) : null;
     const tierInfo = profile ? auth.evaluateLicenseTier(profile) : null;
+    const allWorks = storage.loadArchiveWorks('all').map((w) => ({
+      ...w,
+      visibility: w.visibility === 'public_paid' ? 'public_free' : (w.visibility || 'private')
+    }));
+    const filter = this.data.archiveFilter || 'all';
+    const filteredWorks = filter === 'all' ? allWorks : allWorks.filter((w) => w.visibility === filter);
     this.setData({
       zh,
       profile,
@@ -108,12 +128,13 @@ Page({
       certLabel: (certObj && certObj.id !== 'none') ? (zh ? certObj.nameZh : certObj.nameEn) : '',
       maskedPhone: (profile && profile.phone) ? auth.maskPhone(profile.phone) : '',
       tierInfo,
+      termsData: terms.getTermsContent(zh),
+      termsAccepted: terms.hasAcceptedTerms(),
       recentDesigns: storage.loadRecentDesigns(),
       motifUnits: storage.loadMotifUnits(),
       licenseRequests: auth.loadLicenseRequests(),
-      archiveTotalCount: storage.loadArchiveWorks('all').length,
-      archiveWorks: storage.loadArchiveWorks(this.data.archiveFilter || 'all'),
-      ugcSubmissions: ugc.loadUgcSubmissions('all')
+      archiveTotalCount: allWorks.length,
+      archiveWorks: filteredWorks
     });
   },
 
@@ -121,6 +142,26 @@ Page({
     app.haptic();
     app.toggleLang();
     this.refreshState();
+  },
+
+  // --- Verbatim Bilingual Terms of Use Viewer ---
+  onOpenTerms() {
+    app.haptic();
+    this.setData({
+      showTermsModal: true,
+      termsData: terms.getTermsContent(this.data.zh)
+    });
+  },
+
+  onCloseTerms() {
+    this.setData({ showTermsModal: false });
+  },
+
+  onAcceptTermsFromViewer() {
+    app.haptic('medium');
+    terms.acceptTerms();
+    this.setData({ showTermsModal: false, termsAccepted: true });
+    wx.showToast({ title: this.data.zh ? '已确认《使用须知》' : 'Terms of Use confirmed', icon: 'success' });
   },
 
   // --- Compliance Login / Registration ---
@@ -207,7 +248,7 @@ Page({
     app.haptic();
     const zh = this.data.zh;
     if (!this.data.authAgreed) {
-      wx.showToast({ title: zh ? '请先阅读并同意隐私指引与协议' : 'Please agree to Privacy Policy first', icon: 'none' });
+      wx.showToast({ title: zh ? '请先勾选同意《使用须知》' : 'Please agree to the Terms of Use first', icon: 'none' });
       return;
     }
     const name = String(this.data.authNickname || '').trim();
@@ -217,7 +258,7 @@ Page({
     }
     const phone = auth.normalizePhone(this.data.authPhone);
     if (!auth.isValidPhone(phone)) {
-      wx.showToast({ title: zh ? '请填写有效手机号（用于身份核验）' : 'Please enter a valid phone number', icon: 'none' });
+      wx.showToast({ title: zh ? '请填写有效手机号（用于合规登记）' : 'Please enter a valid phone number', icon: 'none' });
       return;
     }
     const saved = auth.saveProfile({
@@ -234,7 +275,7 @@ Page({
     this.setData({ showAuthModal: false });
     this.refreshState();
     wx.showToast({
-      title: zh ? `已归入：${tier.badgeZh}` : `Saved · ${tier.badgeEn}`,
+      title: zh ? `登记完成 · ${tier.badgeZh}` : `Saved · ${tier.badgeEn}`,
       icon: 'none',
       duration: 2000
     });
@@ -302,7 +343,7 @@ Page({
       const summary = auth.formatLicenseSummary(rec, zh);
       wx.setClipboardData({
         data: summary,
-        success: () => wx.showToast({ title: zh ? `申请单 ${rec.id} 已生成并复制` : `Request ${rec.id} copied`, icon: 'success' })
+        success: () => wx.showToast({ title: zh ? `溯源单 ${rec.id} 已生成并复制` : `Voucher ${rec.id} copied`, icon: 'success' })
       });
     }
   },
@@ -342,27 +383,26 @@ Page({
     wx.switchTab({ url: '/pages/studio/index' });
   },
 
-  // --- 3-Tier Work Archive (Private / Public Free / Public Paid) ---
+  // --- Mode 3 Work Archive (Private Storage / Public Sharing) ---
   onFilterArchive(e) {
     app.haptic();
     const f = e.currentTarget.dataset.filter || 'all';
-    this.setData({
-      archiveFilter: f,
-      archiveWorks: storage.loadArchiveWorks(f)
-    });
+    this.setData({ archiveFilter: f }, () => this.refreshState());
   },
 
   onOpenArchiveCurrent() {
     app.haptic();
-    const meta = app.getShareMeta();
-    this.setData({
-      showArchiveModal: true,
-      archEditId: '',
-      archTitle: this.data.zh ? `${meta.formatZh} · ${meta.figureZh}` : `${meta.formatEn} · ${meta.figureEn}`,
-      archVisibility: 'private',
-      archPrice: '',
-      archLicenseNote: ''
-    });
+    const openModal = () => {
+      const meta = app.getShareMeta();
+      this.setData({
+        showArchiveModal: true,
+        archEditId: '',
+        archTitle: this.data.zh ? `${meta.formatZh} · ${meta.motifSummaryZh}` : `${meta.formatEn} · ${meta.motifSummaryEn}`,
+        archVisibility: 'private',
+        archLicenseNote: ''
+      });
+    };
+    app.guideRegistrationIfNeeded(this.data.zh, this.data.zh ? '存档作品' : 'archiving', openModal);
   },
 
   onEditArchiveWork(e) {
@@ -374,8 +414,7 @@ Page({
       showArchiveModal: true,
       archEditId: w.id,
       archTitle: this.data.zh ? w.titleZh : w.titleEn,
-      archVisibility: w.visibility || 'private',
-      archPrice: w.priceCny > 0 ? String(w.priceCny) : '',
+      archVisibility: w.visibility === 'public_free' ? 'public_free' : 'private',
       archLicenseNote: w.licenseNote || ''
     });
   },
@@ -390,11 +429,8 @@ Page({
 
   onPickArchVisibility(e) {
     app.haptic();
-    this.setData({ archVisibility: e.currentTarget.dataset.vis || 'private' });
-  },
-
-  onArchPriceInput(e) {
-    this.setData({ archPrice: String((e && e.detail && e.detail.value) || '').replace(/[^\d.]/g, '').slice(0, 8) });
+    const v = e.currentTarget.dataset.vis === 'public_free' ? 'public_free' : 'private';
+    this.setData({ archVisibility: v });
   },
 
   onArchNoteInput(e) {
@@ -406,17 +442,12 @@ Page({
     const zh = this.data.zh;
     const title = String(this.data.archTitle || '').trim();
     if (!title) {
-      wx.showToast({ title: zh ? '请填写作品标题' : 'Please enter a title', icon: 'none' });
+      wx.showToast({ title: zh ? '请填写作品名称' : 'Please enter a title', icon: 'none' });
       return;
     }
-    const vis = this.data.archVisibility || 'private';
-    const price = Number(this.data.archPrice);
-    if (vis === 'public_paid' && (!isFinite(price) || price <= 0)) {
-      wx.showToast({ title: zh ? '付费公开作品请填写大于 0 的参考授权价' : 'Enter a valid license price (> 0)', icon: 'none' });
-      return;
-    }
+    const vis = this.data.archVisibility === 'public_free' ? 'public_free' : 'private';
     if (this.data.archEditId) {
-      storage.updateArchiveWorkVisibility(this.data.archEditId, vis, price, this.data.archLicenseNote);
+      storage.updateArchiveWorkVisibility(this.data.archEditId, vis, 0, this.data.archLicenseNote);
     } else {
       const d = app.globalData.design;
       const pal = PALETTES[d.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
@@ -427,7 +458,7 @@ Page({
         titleZh: title,
         titleEn: title,
         visibility: vis,
-        priceCny: price,
+        priceCny: 0,
         licenseNote: this.data.archLicenseNote,
         creator: p ? p.nickname : '',
         remixCode,
@@ -438,7 +469,7 @@ Page({
     }
     this.setData({ showArchiveModal: false });
     this.refreshState();
-    wx.showToast({ title: zh ? '作品存档与公开权限已更新' : 'Archive & visibility saved', icon: 'success' });
+    wx.showToast({ title: zh ? '作品存档已保存' : 'Work archived', icon: 'success' });
   },
 
   onOpenArchiveWork(e) {
@@ -452,37 +483,6 @@ Page({
     wx.switchTab({ url: '/pages/studio/index' });
   },
 
-  onPreviewPaidLicense(e) {
-    app.haptic();
-    const id = e.currentTarget.dataset.id;
-    const w = this.data.archiveWorks.find((x) => x.id === id);
-    if (!w) return;
-    const zh = this.data.zh;
-    const cardText = [
-      zh ? '【织锦小工坊 · 付费公开作品授权预览】' : '[Li Brocade Studio · Paid License Preview]',
-      `${zh ? '作品名称' : 'Work'}: ${w.titleZh}`,
-      `${zh ? '创作者' : 'Creator'}: ${w.creator || (zh ? '未署名' : 'Anonymous')}`,
-      `${zh ? '参考授权价' : 'License Fee'}: ¥${w.priceCny}`,
-      w.licenseNote ? `${zh ? '授权说明' : 'Terms'}: ${w.licenseNote}` : '',
-      w.remixCode ? `${zh ? '作品溯源码' : 'Trace Code'}: ${w.remixCode}` : '',
-      zh ? '（微信支付下单功能将在企业主体备案完成后正式开通）' : '(WeChat Pay checkout launches upon entity registration)'
-    ].filter(Boolean).join('\n');
-    wx.showModal({
-      title: zh ? `可购授权预览 · ¥${w.priceCny}` : `Paid License Preview · ¥${w.priceCny}`,
-      content: cardText,
-      confirmText: zh ? '复制授权信息' : 'Copy Details',
-      cancelText: zh ? '关闭' : 'Close',
-      success: (res) => {
-        if (res.confirm) {
-          wx.setClipboardData({
-            data: cardText,
-            success: () => wx.showToast({ title: zh ? '授权信息已复制' : 'Copied', icon: 'success' })
-          });
-        }
-      }
-    });
-  },
-
   onDeleteArchiveWork(e) {
     app.haptic();
     const id = e.currentTarget.dataset.id;
@@ -493,22 +493,6 @@ Page({
       success: (res) => {
         if (res.confirm) {
           storage.deleteArchiveWork(id);
-          this.refreshState();
-        }
-      }
-    });
-  },
-
-  onDeleteUgcSubmission(e) {
-    app.haptic();
-    const id = e.currentTarget.dataset.id;
-    const zh = this.data.zh;
-    wx.showModal({
-      title: zh ? '撤回投稿' : 'Withdraw Submission',
-      content: zh ? '确定撤回这条内容投稿吗？' : 'Withdraw this submission?',
-      success: (res) => {
-        if (res.confirm) {
-          ugc.deleteUgcSubmission(id);
           this.refreshState();
         }
       }

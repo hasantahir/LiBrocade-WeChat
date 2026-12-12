@@ -3,6 +3,8 @@
 // engine/auth.js — Local compliance login/registration state & traceable
 // open-source / commercial IP license application store (backend-ready boundary).
 
+const terms = require('./terms');
+
 const KEY_PROFILE = 'librocade_user_profile_v1';
 const KEY_LICENSES = 'librocade_license_reqs_v1';
 const MAX_LICENSES = 20;
@@ -96,6 +98,8 @@ function loadProfile() {
     certImage: String(raw.certImage || '').slice(0, 260),
     isPublic: raw.isPublic !== undefined ? !!raw.isPublic : true,
     agreedPrivacy: !!raw.agreedPrivacy,
+    termsVersion: String(raw.termsVersion || ''),
+    termsAcceptedAt: Number(raw.termsAcceptedAt) || 0,
     registeredAt: raw.registeredAt || 0,
     uid: raw.uid || 'LB-LOCAL'
   };
@@ -116,10 +120,13 @@ function saveProfile(input) {
     certImage: certType === 'none' ? '' : String(input.certImage || '').trim().slice(0, 260),
     isPublic: input.isPublic !== undefined ? !!input.isPublic : true,
     agreedPrivacy: true,
+    termsVersion: terms.TERMS_VERSION,
+    termsAcceptedAt: now,
     registeredAt: input.registeredAt || now,
     uid: input.uid || `LB-${(now % 1000000).toString(36).toUpperCase().padStart(4, '0')}`
   };
   safeSet(KEY_PROFILE, profile);
+  terms.acceptTerms();
   return profile;
 }
 

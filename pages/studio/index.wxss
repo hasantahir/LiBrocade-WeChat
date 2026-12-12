@@ -2495,3 +2495,19 @@
   height: 30px;
   font-size: 12px;
 }
+
+
+/* UI.pdf Espresso-Brown Brand Pill Override in Studio Top Bar */
+.nav-pill-brand {
+  background: linear-gradient(135deg, rgba(67, 39, 23, 0.92) 0%, rgba(45, 25, 14, 0.94) 100%) !important;
+  border-color: rgba(255, 224, 190, 0.28) !important;
+}
+.nav-pill-brand .nav-brand {
+  color: #FFFDF9 !important;
+}
+.nav-pill-brand .nav-divider {
+  background: rgba(255, 224, 190, 0.30) !important;
+}
+.nav-pill-brand .nav-action {
+  color: #FFD9B8 !important;
+}

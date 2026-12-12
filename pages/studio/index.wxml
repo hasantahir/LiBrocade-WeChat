@@ -3,7 +3,7 @@
   <canvas
     type="2d"
     id="studioCanvas"
-    class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{isDevtools && (activeSheet || showTutorialModal) ? 'full-canvas-devtools-hidden' : ''}}"
+    class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{(showTermsModal || (isDevtools && (activeSheet || showTutorialModal))) ? 'full-canvas-devtools-hidden' : ''}}"
     bindtap="onTapCanvas"
     bindlongpress="onLongPressCanvas"
     bindtouchstart="onCanvasTouchStart"
@@ -27,10 +27,10 @@
 
   <!-- Floating Top Glass Navigation Bar (strictly bounded left of WeChat capsule — never overflows) -->
   <view class="top-bar" style="top: {{navTop}}px; height: {{navHeight}}px; right: {{navRightPad}}px;">
-    <view class="glass nav-pill">
-      <text class="nav-brand">{{zh ? '织锦小工坊' : 'Li Brocade'}}</text>
+    <view class="glass nav-pill nav-pill-brand">
+      <text class="nav-brand">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</text>
       <view class="nav-divider"></view>
-      <text class="nav-action" catchtap="onToggleLang">{{zh ? 'EN' : '中'}}</text>
+      <text class="nav-action" catchtap="onToggleLang">{{zh ? '中 | EN' : 'EN | 中'}}</text>
     </view>
 
     <view class="row top-actions">
@@ -1122,19 +1122,41 @@
   <view wx:if="{{showTutorialModal}}" style="position: fixed; inset: 0; z-index: 90; background: rgba(22,28,38,0.48); display: flex; align-items: center; justify-content: center; padding: 32rpx;" catchtap="onCloseTutorial">
     <view class="glass" style="width: 100%; max-width: 660rpx; border-radius: 32rpx; padding: 32rpx 28rpx; background: #FFFDF9;" catchtap="onNoop">
       <view class="row-between" style="margin-bottom: 16rpx;">
-        <text style="font-size: 32rpx; font-weight: 700; color: #161C26;">📖 {{zh ? '织锦工坊 · 工具使用教学' : 'Li Brocade Studio Guide'}}</text>
+        <text style="font-size: 32rpx; font-weight: 700; color: #3B2314;">📖 {{zh ? '海岛天书 · 工具使用指南' : 'HAIDAOTIANSHU · Tool Guide'}}</text>
         <view class="sheet-close" catchtap="onCloseTutorial">✕</view>
       </view>
       <view style="font-size: 24rpx; color: #374151; line-height: 1.7;">
-        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">{{zh ? '1. 双技法与双网格：' : '1. Dual Techniques & Grids: '}}</text>{{zh ? '在「工艺」可切换「单面织·纬显花（品字斜格，自由换色）」与「经线提花·双层经（田字方格，绕线锁色）」。' : 'Switch between Weft Brocade (Pinzi grid, free weft colours) and Warp Pick-Up (Square grid, locked dual-layer warps) under Craft.'}}</view>
-        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">{{zh ? '2. 纹样选择与创作：' : '2. Motifs & Creation: '}}</text>{{zh ? '在「中心织面」按「传统纹样（6大类）/ 创新纹样」选纹，或点「品字手绘 / 拍照」自制纹样；填写创作者署名后自动存入纹样单元库反复复用。' : 'Browse Traditional (6 subcats) / Innovative motifs, or draw/scan your own with creator credit to save reusable motif units.'}}</view>
-        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #B7473A;">{{zh ? '3. 三视图与精调缩放：' : '3. 3-View Modes & Zoom: '}}</text>{{zh ? '右侧悬浮栏支持「针迹 / 点阵 / 矢量」三视图一键切换、＋/－ 无级放大到 6× 检查每颗花纬黑线分隔，及「织稿」查看挑花杆单与剖面。' : 'Toggle Stitch / Dot / Vector preview modes, zoom up to 6x with +/- buttons, or inspect Loom Draft & Rods.'}}</view>
-        <view style="margin-bottom: 14rpx;"><text style="font-weight: 700; color: #B7473A;">{{zh ? '4. 专业导出（20种格式）：' : '4. Pro Exports (20 Formats): '}}</text>{{zh ? '右上角「导出」支持高清 PNG/JPG、矢量 PDF、纯色 CAD SVG、提花 1bit TIFF / BMP / WIF / EP / WEA / S01 / DAT 及绣花 DST / PES / EXP / JEF / VP3。' : 'Export HD PNG/JPG, native vector PDF, flat CAD SVG, Jacquard TIFF/BMP/WIF/EP/WEA/S01/DAT, and Embroidery DST/PES/EXP/JEF/VP3.'}}</view>
-        <view style="padding: 12rpx 16rpx; border-radius: 14rpx; background: rgba(183,71,58,0.08); color: #7F2B21; font-size: 22rpx;">
-          💡 {{zh ? '完整黎锦文化介绍、教学视频框架与创作者授权中心已接入底部四大板块，欢迎体验与共建。' : 'Explore Culture, Weaving Academy, Studio & Creator Hub across the 4 bottom tabs.'}}
+        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #7C462A;">{{zh ? '1. 沉浸式绘稿（Tab 1）：' : '1. Pixel Chart Editor (Tab 1): '}}</text>{{zh ? '对标专业像素绘图体验，支持品字格（单面织）/ 田字格（经线提花·列锁色）、画笔、吸管、油漆桶填充、撤销/重做、连续缩放，并支持拍照直接导入像素画布逐格精修。' : 'Immersive pixel grid editor with Pinzi & Warp Pick-Up modes, pen, eyedropper, flood fill, undo/redo, smooth zoom, and photo-to-editable-grid import.'}}</view>
+        <view style="margin-bottom: 12rpx;"><text style="font-weight: 700; color: #7C462A;">{{zh ? '2. 织布机排布（Tab 2）：' : '2. Weaving Studio (Tab 2): '}}</text>{{zh ? '一键将绘稿送上织布机，支持整幅织片/竖织窄带、边带组合、传统符号库与针迹/点阵/矢量三视图及挑花织稿核对。' : 'Send your chart to the loom for panels or vertical belts, border bands, Stitch/Dot/Vector previews, and counted loom drafts.'}}</view>
+        <view style="margin-bottom: 14rpx;"><text style="font-weight: 700; color: #7C462A;">{{zh ? '3. 专业导出（20种格式）：' : '3. Pro Exports (20 Formats): '}}</text>{{zh ? '右上角「导出」支持高清 PNG/JPG、矢量 PDF、纯色 CAD SVG、提花 1bit TIFF / BMP / WIF / EP / WEA / S01 / DAT 及绣花 DST / PES / EXP / JEF / VP3。' : 'Export HD PNG/JPG, native vector PDF, flat CAD SVG, Jacquard TIFF/BMP/WIF/EP/WEA/S01/DAT, and Embroidery DST/PES/EXP/JEF/VP3.'}}</view>
+        <view style="padding: 12rpx 16rpx; border-radius: 14rpx; background: rgba(124,70,42,0.08); color: #5B321C; font-size: 22rpx;">
+          💡 {{zh ? '本工具为免费开源纹样设计工具（绘稿 · 织布机 · 我的三大核心板块），所有图纸本地生成。' : 'Free open-source pattern design tool (Draw · Loom · Mine). All charts are generated locally on-device.'}}
         </view>
       </view>
       <view class="btn-primary" style="margin-top: 22rpx;" catchtap="onCloseTutorial" hover-class="btn-press">{{zh ? '我知道了，开始创作' : 'Got it, start weaving'}}</view>
+    </view>
+  </view>
+
+  <!-- First-Launch Bilingual Terms of Use Modal (模式 3 使用须知) -->
+  <view wx:if="{{showTermsModal}}" class="terms-mask">
+    <view class="terms-card" catchtap="onNoop">
+      <view class="terms-header">
+        <view>
+          <view class="terms-brand">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</view>
+          <view class="terms-sub">{{zh ? '纹样设计工具 · 使用须知' : 'Pattern Design Tool · Terms of Use'}}</view>
+        </view>
+        <view class="terms-lang-pill" catchtap="onSwitchTermsLang">{{zh ? '中 | EN' : 'EN | 中'}}</view>
+      </view>
+      <scroll-view scroll-y class="terms-body">
+        <view class="terms-item" wx:for="{{termsData.items}}" wx:key="index">{{item}}</view>
+      </scroll-view>
+      <view class="terms-agree-row" catchtap="onToggleTermsCheck">
+        <view class="terms-checkbox {{termsAgreedCheck ? 'terms-checkbox-on' : ''}}">{{termsAgreedCheck ? '✓' : ''}}</view>
+        <text class="terms-agree-txt">{{termsData.checkbox}}</text>
+      </view>
+      <view class="terms-confirm-btn {{termsAgreedCheck ? '' : 'terms-confirm-disabled'}}" catchtap="onConfirmTerms" hover-class="btn-press">
+        {{termsData.confirmBtn}}
+      </view>
     </view>
   </view>
 

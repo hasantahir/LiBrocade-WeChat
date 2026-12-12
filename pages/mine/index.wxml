@@ -1,57 +1,82 @@
-<view class="page-wrap {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}}" style="padding-top: {{navTop + navHeight + 12}}px;">
-  <view class="top-header" style="top: {{navTop}}px; height: {{navHeight}}px;">
-    <view class="glass header-pill">
-      <text class="header-title">{{zh ? '我的 · 创作者中心' : 'Me · Creator Hub'}}</text>
-      <view class="header-div"></view>
-      <text class="header-lang" catchtap="onToggleLang">{{zh ? 'EN' : '中'}}</text>
-    </view>
-  </view>
-
-  <!-- Profile / Compliance Login Card -->
-  <view class="glass profile-card">
-    <view class="profile-avatar">{{profile ? '🧵' : '👤'}}</view>
-    <view class="profile-info">
-      <view class="profile-name">{{profile ? profile.nickname : (zh ? '未登录 · 创作者登记' : 'Sign In / Register')}}</view>
-      <view class="profile-sub">
-        {{profile ? (roleLabel + (profile.region ? ' · ' + profile.region : '') + (maskedPhone ? ' · ' + maskedPhone : '') + ' · ID ' + profile.uid) : (zh ? '登记手机号与资质证件，开启作品溯源与免费/商业分组' : 'Register phone & credentials for IP traceability & tiering')}}
+<view class="mine-root {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}}">
+  <!-- UI.pdf Espresso-Brown Top Brand Banner with Subtle Brocade Geometry -->
+  <view class="mine-hero" style="padding-top: {{navTop}}px;">
+    <view class="hero-top-row" style="height: {{navHeight}}px; padding-right: {{navRightPad}}px;">
+      <view class="hero-brand-col">
+        <text class="hero-brand-title">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</text>
+        <text class="hero-brand-sub">{{zh ? '纹样设计工具' : 'Pattern Design Tool'}}</text>
       </view>
-      <view wx:if="{{profile && tierInfo}}" class="profile-badges">
-        <text class="p-badge {{tierInfo.tier === 'free_open_source' ? 'p-badge-free' : 'p-badge-comm'}}">{{zh ? tierInfo.badgeZh : tierInfo.badgeEn}}</text>
-        <text wx:if="{{certLabel}}" class="p-badge p-badge-cert">🏅 {{certLabel}}</text>
-        <text class="p-badge p-badge-vis">{{profile.isPublic ? (zh ? '🌐 公开主页' : '🌐 Public') : (zh ? '🔒 仅自己可见' : '🔒 Private')}}</text>
-      </view>
-    </view>
-    <view wx:if="{{!profile}}" class="auth-btn" catchtap="onOpenAuth" hover-class="btn-press">{{zh ? '登录/注册' : 'Sign In'}}</view>
-    <view wx:else class="auth-btn auth-btn-ghost" catchtap="onOpenAuth" hover-class="btn-press">{{zh ? '编辑' : 'Edit'}}</view>
-  </view>
-
-  <!-- Open-Source & Commercial IP Traceable Licensing Card -->
-  <view class="section-head">
-    <text class="section-title">{{zh ? '开源与商业授权（知识产权溯源）' : 'Open-Source & Commercial Licensing'}}</text>
-  </view>
-  <view class="glass license-card">
-    <view class="lic-policy">
-      <view class="lic-policy-row">
-        <text class="lic-dot" style="background:#07C160;"></text>
-        <text class="lic-policy-txt">{{zh ? '公益优先：个人学习、非遗教学及独立手工艺人手工织造销售永久免费（AGPLv3）。' : 'Free for personal study, heritage education & independent handmade weaving (AGPLv3).'}}</text>
-      </view>
-      <view class="lic-policy-row">
-        <text class="lic-dot" style="background:#B7473A;"></text>
-        <text class="lic-policy-txt">{{zh ? '工业量产与商业品牌：需提交商业授权申请，保障原作者署名权益与平台运维管理。' : 'Industrial mass production & commercial brands require a traceable commercial license.'}}</text>
-      </view>
-    </view>
-    <view class="row" style="gap: 12rpx; margin-top: 16rpx;">
-      <view class="btn-primary flex-1" style="padding: 18rpx 16rpx; font-size: 24rpx;" data-usage="commercial" catchtap="onOpenLicense" hover-class="btn-press">
-        📜 {{zh ? '申请工业/商业授权' : 'Commercial License'}}
-      </view>
-      <view class="btn-secondary flex-1" style="padding: 18rpx 16rpx; font-size: 24rpx;" data-usage="public_welfare" catchtap="onOpenLicense" hover-class="btn-press">
-        🛡️ {{zh ? '公益开源溯源备案' : 'Public Attribution'}}
+      <view class="hero-lang-pill" catchtap="onToggleLang" hover-class="btn-press">
+        {{zh ? '中 | EN' : 'EN | 中'}}
       </view>
     </view>
 
-    <!-- Submitted Traceable License Applications -->
-    <view wx:if="{{licenseRequests.length > 0}}" class="lic-history">
-      <view class="lic-hist-title">{{zh ? '我的授权申请记录（点击复制溯源单）' : 'Submitted License Vouchers'}}</view>
+    <!-- Profile Summary inside Espresso Banner (UI.pdf style) -->
+    <view class="hero-profile-row">
+      <view class="hero-avatar">{{profile ? '🧵' : '👤'}}</view>
+      <view class="hero-profile-info">
+        <view class="hero-profile-name">{{profile ? profile.nickname : (zh ? '未登记 · 点击创作者登记' : 'Guest · Tap to Register')}}</view>
+        <view class="hero-profile-sub">
+          {{profile ? (roleLabel + (profile.region ? ' · ' + profile.region : '') + (maskedPhone ? ' · ' + maskedPhone : '') + ' · ID ' + profile.uid) : (zh ? '免费纹样工具 · 登记手机号并确认《使用须知》即可溯源存档' : 'Free pattern tool · Register phone & Terms for attribution')}}
+        </view>
+        <view wx:if="{{profile && tierInfo}}" class="profile-badges">
+          <text class="p-badge {{tierInfo.tier === 'free_open_source' ? 'p-badge-free' : 'p-badge-comm'}}">{{zh ? tierInfo.badgeZh : tierInfo.badgeEn}}</text>
+          <text wx:if="{{certLabel}}" class="p-badge p-badge-cert">🏅 {{certLabel}}</text>
+          <text class="p-badge p-badge-vis">{{profile.isPublic ? (zh ? '🌐 公开署名' : '🌐 Public') : (zh ? '🔒 仅自己可见' : '🔒 Private')}}</text>
+        </view>
+      </view>
+      <view wx:if="{{!profile}}" class="hero-auth-btn" catchtap="onOpenAuth" hover-class="btn-press">{{zh ? '登记' : 'Sign In'}}</view>
+      <view wx:else class="hero-auth-btn hero-auth-ghost" catchtap="onOpenAuth" hover-class="btn-press">{{zh ? '编辑' : 'Edit'}}</view>
+    </view>
+
+    <!-- 3-Stat Strip (UI.pdf structure, Mode 3 pure-tool metrics — zero points/payments) -->
+    <view class="hero-stat-strip">
+      <view class="hero-stat-item">
+        <text class="hero-stat-num">{{archiveTotalCount}}</text>
+        <text class="hero-stat-lbl">{{zh ? '作品存档' : 'Archives'}}</text>
+      </view>
+      <view class="hero-stat-div"></view>
+      <view class="hero-stat-item">
+        <text class="hero-stat-num">{{motifUnits.length}}</text>
+        <text class="hero-stat-lbl">{{zh ? '纹样单元' : 'Motif Units'}}</text>
+      </view>
+      <view class="hero-stat-div"></view>
+      <view class="hero-stat-item">
+        <text class="hero-stat-num">{{recentDesigns.length}}</text>
+        <text class="hero-stat-lbl">{{zh ? '最近织造' : 'Recent'}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view class="page-wrap {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}}">
+    <!-- Quick Action Menu Card: Terms of Use & Open-Source Attribution -->
+    <view class="glass menu-card">
+      <view class="menu-row" catchtap="onOpenTerms" hover-class="btn-press">
+        <view class="menu-left">
+          <text class="menu-icon">📋</text>
+          <view>
+            <view class="menu-title">{{zh ? '使用须知（中英双语全文）' : 'Terms of Use (Bilingual)'}}</view>
+            <view class="menu-sub">{{termsAccepted ? (zh ? '已阅读并同意 · 随时查阅合规与开源署名条款' : 'Accepted · Tap to review compliance & attribution terms') : (zh ? '请阅读并勾选同意使用须知' : 'Please read and accept Terms of Use')}}</view>
+          </view>
+        </view>
+        <text class="menu-status {{termsAccepted ? 'menu-ok' : 'menu-warn'}}">{{termsAccepted ? (zh ? '已确认' : 'Agreed') : (zh ? '待确认' : 'Review')}}</text>
+      </view>
+      <view class="menu-divider"></view>
+      <view class="menu-row" data-usage="public_welfare" catchtap="onOpenLicense" hover-class="btn-press">
+        <view class="menu-left">
+          <text class="menu-icon">🛡️</text>
+          <view>
+            <view class="menu-title">{{zh ? '开源署名与商业授权溯源' : 'Open-Source & Commercial Attribution'}}</view>
+            <view class="menu-sub">{{zh ? '工具免费开源（AGPLv3）· 工业量产或引用可生成溯源单' : 'Free open-source tool (AGPLv3) · Generate traceable credit voucher'}}</view>
+          </view>
+        </view>
+        <text class="recent-arrow">›</text>
+      </view>
+    </view>
+
+    <!-- Submitted Traceable License Applications (if any) -->
+    <view wx:if="{{licenseRequests.length > 0}}" class="glass list-card" style="margin-top: 18rpx;">
+      <view class="lic-hist-title">{{zh ? '我的溯源申请记录（点击复制）' : 'Traceable Vouchers (Tap to Copy)'}}</view>
       <view
         class="lic-hist-item"
         wx:for="{{licenseRequests}}"
@@ -67,151 +92,144 @@
         <text class="lic-hist-sub">{{item.orgName}} · {{item.createdAt}}{{item.remixCode ? ' · ' + item.remixCode : ''}}</text>
       </view>
     </view>
-  </view>
 
-  <!-- 3-Tier Work Archive & Publication Settings (Private / Public Free / Public Paid) -->
-  <view class="section-head">
-    <text class="section-title">{{zh ? '作品存档与公开管理' : 'Work Archive & Visibility'}} ({{archiveTotalCount}})</text>
-    <text class="section-act" catchtap="onOpenArchiveCurrent">+ {{zh ? '存档当前作品' : 'Archive Current'}}</text>
-  </view>
-  <view class="glass list-card">
-    <view class="filter-row">
-      <view class="f-pill {{archiveFilter === 'all' ? 'f-pill-on' : ''}}" data-filter="all" catchtap="onFilterArchive">{{zh ? '全部' : 'All'}}</view>
-      <view class="f-pill {{archiveFilter === 'private' ? 'f-pill-on' : ''}}" data-filter="private" catchtap="onFilterArchive">🔒 {{zh ? '私密' : 'Private'}}</view>
-      <view class="f-pill {{archiveFilter === 'public_free' ? 'f-pill-on' : ''}}" data-filter="public_free" catchtap="onFilterArchive">🌿 {{zh ? '公益公开' : 'Free'}}</view>
-      <view class="f-pill {{archiveFilter === 'public_paid' ? 'f-pill-on' : ''}}" data-filter="public_paid" catchtap="onFilterArchive">💎 {{zh ? '付费公开' : 'Paid'}}</view>
+    <!-- Mode 3 Work Archive & Visibility (Private Storage / Public Sharing) -->
+    <view class="section-head row-between">
+      <text class="section-title">{{zh ? '作品存档与权限管理' : 'Work Archive & Access'}} ({{archiveTotalCount}})</text>
+      <text class="section-act" catchtap="onOpenArchiveCurrent">+ {{zh ? '存档当前作品' : 'Archive Current'}}</text>
     </view>
-    <view wx:if="{{archiveWorks.length === 0}}" class="empty-tip">
-      {{zh ? '点击右上角「+ 存档当前作品」，可将织布机作品存为私密、公益公开或付费公开授权。' : 'Tap "+ Archive Current" to save your loom work as Private, Public Free, or Public Paid.'}}
+    <view class="glass list-card">
+      <view class="filter-row">
+        <view class="f-pill {{archiveFilter === 'all' ? 'f-pill-on' : ''}}" data-filter="all" catchtap="onFilterArchive">{{zh ? '全部' : 'All'}}</view>
+        <view class="f-pill {{archiveFilter === 'private' ? 'f-pill-on' : ''}}" data-filter="private" catchtap="onFilterArchive">🔒 {{zh ? '私密保存' : 'Private'}}</view>
+        <view class="f-pill {{archiveFilter === 'public_free' ? 'f-pill-on' : ''}}" data-filter="public_free" catchtap="onFilterArchive">🌿 {{zh ? '公开分享' : 'Public'}}</view>
+      </view>
+      <view wx:if="{{archiveWorks.length === 0}}" class="empty-tip">
+        {{zh ? '点击右上角「+ 存档当前作品」，可自主选择「私密保存」或「公开分享」存档。' : 'Tap "+ Archive Current" to save your pattern as Private Storage or Public Sharing.'}}
+      </view>
+      <view wx:else class="arch-list">
+        <view class="arch-item" wx:for="{{archiveWorks}}" wx:key="id">
+          <view class="row" style="gap: 14rpx; align-items: center;">
+            <view class="recent-swatch" style="background: {{item.swatchBg || '#3B2314'}};" data-id="{{item.id}}" catchtap="onOpenArchiveWork">
+              <view class="recent-dot" style="background: {{item.swatchFg || '#E8DFB8'}};"></view>
+            </view>
+            <view class="arch-body" data-id="{{item.id}}" catchtap="onOpenArchiveWork">
+              <view class="row" style="gap: 8rpx; align-items: center; flex-wrap: wrap;">
+                <text class="recent-title">{{zh ? item.titleZh : item.titleEn}}</text>
+                <text class="vis-tag {{item.visibility === 'public_free' ? 'vis-free' : 'vis-priv'}}">
+                  {{item.visibility === 'public_free' ? (zh ? '🌿 公开分享' : '🌿 Public') : (zh ? '🔒 私密保存' : '🔒 Private')}}
+                </text>
+              </view>
+              <view class="recent-sub">{{item.dateStr}}{{item.creator ? ' · ' + item.creator : ''}}{{item.remixCode ? ' · ' + item.remixCode : ''}}</view>
+            </view>
+          </view>
+          <view class="arch-actions">
+            <text class="arch-act-btn" data-id="{{item.id}}" catchtap="onOpenArchiveWork">{{zh ? '上机编辑' : 'Open in Loom'}}</text>
+            <text class="arch-act-btn" data-id="{{item.id}}" catchtap="onEditArchiveWork">{{zh ? '权限设置' : 'Access'}}</text>
+            <text class="arch-act-del" data-id="{{item.id}}" catchtap="onDeleteArchiveWork">{{zh ? '删除' : 'Del'}}</text>
+          </view>
+        </view>
+      </view>
     </view>
-    <view wx:else class="arch-list">
-      <view class="arch-item" wx:for="{{archiveWorks}}" wx:key="id">
-        <view class="row" style="gap: 14rpx; align-items: center;">
-          <view class="recent-swatch" style="background: {{item.swatchBg || '#164A6C'}};" data-id="{{item.id}}" catchtap="onOpenArchiveWork">
+
+    <!-- Saved Reusable Motif Units -->
+    <view class="section-head">
+      <text class="section-title">{{zh ? '我的纹样单元库' : 'My Reusable Motif Units'}} ({{motifUnits.length}})</text>
+    </view>
+    <view class="glass list-card">
+      <view wx:if="{{motifUnits.length === 0}}" class="empty-tip">
+        {{zh ? '在「绘稿」页绘制或拍照识别纹样后会自动保存在这里，支持跨作品复用。' : 'Patterns drawn or scanned in Draw are saved here for reuse.'}}
+      </view>
+      <view wx:else class="unit-grid">
+        <view
+          class="unit-chip"
+          wx:for="{{motifUnits}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          catchtap="onOpenMotifUnit"
+          hover-class="btn-press"
+        >
+          <view class="unit-name">📌 {{zh ? item.nameZh : item.nameEn}}</view>
+          <view class="unit-meta">{{item.w}}×{{item.h}}{{item.creator ? ' · ' + item.creator : ''}}</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- Recent Cloth Designs -->
+    <view class="section-head">
+      <text class="section-title">{{zh ? '最近织造作品' : 'Recent Cloth Works'}} ({{recentDesigns.length}})</text>
+    </view>
+    <view class="glass list-card">
+      <view wx:if="{{recentDesigns.length === 0}}" class="empty-tip">
+        {{zh ? '还没有保存的织造作品，去「绘稿」或「织布机」创作一幅吧。' : 'No saved cloths yet. Create one in Draw or Loom.'}}
+      </view>
+      <view wx:else class="recent-list">
+        <view
+          class="recent-item"
+          wx:for="{{recentDesigns}}"
+          wx:key="index"
+          data-idx="{{index}}"
+          catchtap="onOpenRecentDesign"
+          hover-class="btn-press"
+        >
+          <view class="recent-swatch" style="background: {{item.swatchBg || '#3B2314'}};">
             <view class="recent-dot" style="background: {{item.swatchFg || '#E8DFB8'}};"></view>
           </view>
-          <view class="arch-body" data-id="{{item.id}}" catchtap="onOpenArchiveWork">
-            <view class="row" style="gap: 8rpx; align-items: center; flex-wrap: wrap;">
-              <text class="recent-title">{{zh ? item.titleZh : item.titleEn}}</text>
-              <text class="vis-tag {{item.visibility === 'public_paid' ? 'vis-paid' : (item.visibility === 'public_free' ? 'vis-free' : 'vis-priv')}}">
-                {{item.visibility === 'public_paid' ? (zh ? '💎 付费 ¥' + item.priceCny : '💎 ¥' + item.priceCny) : (item.visibility === 'public_free' ? (zh ? '🌿 公益公开' : '🌿 Free') : (zh ? '🔒 私密' : '🔒 Private'))}}
-              </text>
-            </view>
-            <view class="recent-sub">{{item.dateStr}}{{item.creator ? ' · ' + item.creator : ''}}{{item.remixCode ? ' · ' + item.remixCode : ''}}</view>
+          <view class="recent-body">
+            <view class="recent-title">{{zh ? item.titleZh : item.titleEn}}</view>
+            <view class="recent-sub">{{zh ? '点击回到织布机继续编辑' : 'Tap to reopen in Loom'}}</view>
           </view>
+          <text class="recent-arrow">›</text>
         </view>
-        <view class="arch-actions">
-          <text class="arch-act-btn" data-id="{{item.id}}" catchtap="onOpenArchiveWork">{{zh ? '上机编辑' : 'Open'}}</text>
-          <text class="arch-act-btn" data-id="{{item.id}}" catchtap="onEditArchiveWork">{{zh ? '公开设置' : 'Visibility'}}</text>
-          <text wx:if="{{item.visibility === 'public_paid'}}" class="arch-act-btn arch-act-paid" data-id="{{item.id}}" catchtap="onPreviewPaidLicense">{{zh ? '可购授权预览' : 'License Card'}}</text>
-          <text class="arch-act-del" data-id="{{item.id}}" catchtap="onDeleteArchiveWork">{{zh ? '删除' : 'Del'}}</text>
-        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{profile}}" style="text-align: center; margin-top: 22rpx;">
+      <text class="logout-link" catchtap="onLogout">{{zh ? '退出当前创作者登记' : 'Sign Out'}}</text>
+    </view>
+
+    <!-- About, Team Credits & Compliance Filing Notice -->
+    <view class="section-head">
+      <text class="section-title">{{zh ? '关于海岛天书与合规备案' : 'About HAIDAOTIANSHU & Filing'}}</text>
+    </view>
+    <view class="glass filing-card">
+      <view class="filing-brand">{{zh ? '海岛天书 · 纹样设计工具（LiBrocade）' : 'HAIDAOTIANSHU · Pattern Design Tool (LiBrocade)'}}</view>
+      <view class="filing-row">
+        <text class="filing-key">{{zh ? '核心研发' : 'Developers'}}</text>
+        <text class="filing-val">Hasan T Abbas · {{zh ? '唐劭岩（Tang Shaoyan）' : 'Tang Shaoyan (唐劭岩)'}}</text>
+      </view>
+      <view class="filing-row">
+        <text class="filing-key">{{zh ? '非遗指导与共创' : 'Heritage Co-Creators'}}</text>
+        <text class="filing-val">{{zh ? '符桂英（Guiying (Sarah) Fu） · 王芳（Wang Fang） · 杨美娇（Yang Meijiao）' : 'Guiying (Sarah) Fu · Wang Fang · Yang Meijiao'}}</text>
+      </view>
+      <view class="filing-row">
+        <text class="filing-key">{{zh ? '工具定位与开源声明' : 'Tool Scope & Open Source'}}</text>
+        <text class="filing-val">{{zh ? '纯纹样绘制与织稿设计免费工具 · 支持开源授权获取代码优化，使用时须标注原作者并注明引用来源' : 'Free pattern drawing & weaving chart tool · Open-source code available under AGPLv3 with mandatory author & source attribution'}}</text>
+      </view>
+      <view class="filing-divider"></view>
+      <view class="filing-icp">
+        🏛️ {{zh ? 'ICP / 小程序备案号：主体备案推进中，完成后公示' : 'ICP / Mini Program Filing: Entity registration in progress'}}
       </view>
     </view>
   </view>
 
-  <!-- Member UGC Content Submissions Queue (Culture & Learn) -->
-  <view class="section-head">
-    <text class="section-title">{{zh ? '我的内容投稿（平台审核进度）' : 'My UGC Submissions'}} ({{ugcSubmissions.length}})</text>
-  </view>
-  <view class="glass list-card">
-    <view wx:if="{{ugcSubmissions.length === 0}}" class="empty-tip">
-      {{zh ? '可在「文化介绍」或「织锦学习」页点击「+ 会员投稿」上传黎锦文化故事或教学素材，经平台审核后公开展示。' : 'Submit Li culture stories or weaving tutorials from the Culture or Learn tabs for platform review.'}}
-    </view>
-    <view wx:else class="ugc-list">
-      <view class="ugc-item" wx:for="{{ugcSubmissions}}" wx:key="id">
-        <view class="row-between">
-          <text class="ugc-title">{{item.channel === 'learn' ? '🎓' : '🏛️'}} {{item.title}}</text>
-          <text class="ugc-status {{item.status === 'approved' ? 'ugc-ok' : (item.status === 'rejected' ? 'ugc-rej' : 'ugc-pend')}}">
-            {{item.status === 'approved' ? (zh ? '已通过展示' : 'Approved') : (item.status === 'rejected' ? (zh ? '需修改' : 'Revise') : (zh ? '待平台审核' : 'Pending'))}}
-          </text>
+  <!-- Verbatim Bilingual Terms of Use Modal -->
+  <view wx:if="{{showTermsModal}}" class="modal-mask" catchtap="onCloseTerms">
+    <view class="terms-modal-box" catchtap="onNoop">
+      <view class="terms-modal-head">
+        <view>
+          <view class="terms-modal-brand">{{zh ? '海岛天书 · 使用须知' : 'HAIDAOTIANSHU · Terms of Use'}}</view>
+          <view class="terms-modal-sub">{{zh ? '传承 · 分享 · 创作' : 'Heritage · Share · Create'}}</view>
         </view>
-        <view class="ugc-summary">{{item.summary}}</view>
-        <view class="row-between" style="margin-top: 6rpx;">
-          <text class="recent-sub">{{item.category}} · {{item.createdAt}} · {{item.id}}</text>
-          <text class="arch-act-del" data-id="{{item.id}}" catchtap="onDeleteUgcSubmission">{{zh ? '撤回' : 'Remove'}}</text>
-        </view>
+        <text class="terms-modal-x" catchtap="onCloseTerms">✕</text>
       </view>
-    </view>
-  </view>
-
-  <!-- Saved Reusable Motif Units -->
-  <view class="section-head">
-    <text class="section-title">{{zh ? '我的纹样单元库' : 'My Reusable Motif Units'}} ({{motifUnits.length}})</text>
-  </view>
-  <view class="glass list-card">
-    <view wx:if="{{motifUnits.length === 0}}" class="empty-tip">
-      {{zh ? '在「符号及创作 → 品字手绘 / 拍照」中创作纹样后会自动保存在这里，支持跨作品复用。' : 'Motifs drawn or scanned in Create are saved here for reuse.'}}
-    </view>
-    <view wx:else class="unit-grid">
-      <view
-        class="unit-chip"
-        wx:for="{{motifUnits}}"
-        wx:key="id"
-        data-id="{{item.id}}"
-        catchtap="onOpenMotifUnit"
-        hover-class="btn-press"
-      >
-        <view class="unit-name">📌 {{zh ? item.nameZh : item.nameEn}}</view>
-        <view class="unit-meta">{{item.w}}×{{item.h}}{{item.creator ? ' · ' + item.creator : ''}}</view>
+      <scroll-view scroll-y class="terms-modal-body">
+        <view class="terms-clause" wx:for="{{termsData.items}}" wx:key="index">{{item}}</view>
+      </scroll-view>
+      <view class="row" style="gap: 12rpx; margin-top: 18rpx;">
+        <view class="btn-secondary flex-1" style="padding: 18rpx;" catchtap="onToggleLang">{{zh ? 'Switch to English' : '切换中文版'}}</view>
+        <view class="btn-primary flex-1" style="padding: 18rpx;" catchtap="onAcceptTermsFromViewer" hover-class="btn-press">{{zh ? '已阅读确认' : 'Confirmed'}}</view>
       </view>
-    </view>
-  </view>
-
-  <!-- Recent Cloth Designs -->
-  <view class="section-head">
-    <text class="section-title">{{zh ? '最近织造作品' : 'Recent Cloth Works'}} ({{recentDesigns.length}})</text>
-  </view>
-  <view class="glass list-card">
-    <view wx:if="{{recentDesigns.length === 0}}" class="empty-tip">
-      {{zh ? '还没有保存的织锦作品，去「符号及创作」织一幅吧。' : 'No saved cloths yet. Create one in the Studio tab.'}}
-    </view>
-    <view wx:else class="recent-list">
-      <view
-        class="recent-item"
-        wx:for="{{recentDesigns}}"
-        wx:key="index"
-        data-idx="{{index}}"
-        catchtap="onOpenRecentDesign"
-        hover-class="btn-press"
-      >
-        <view class="recent-swatch" style="background: {{item.swatchBg || '#164A6C'}};">
-          <view class="recent-dot" style="background: {{item.swatchFg || '#E8DFB8'}};"></view>
-        </view>
-        <view class="recent-body">
-          <view class="recent-title">{{zh ? item.titleZh : item.titleEn}}</view>
-          <view class="recent-sub">{{zh ? '点击回到画布继续编辑' : 'Tap to reopen in Studio'}}</view>
-        </view>
-        <text class="recent-arrow">›</text>
-      </view>
-    </view>
-  </view>
-
-  <view wx:if="{{profile}}" style="text-align: center; margin-top: 22rpx;">
-    <text class="logout-link" catchtap="onLogout">{{zh ? '退出当前创作者登录' : 'Sign Out'}}</text>
-  </view>
-
-  <!-- About, Team Credits & Compliance Filing Notice -->
-  <view class="section-head">
-    <text class="section-title">{{zh ? '关于我们与合规备案' : 'About, Credits & Filing Notice'}}</text>
-  </view>
-  <view class="glass filing-card">
-    <view class="filing-brand">LiBrocade · {{zh ? '海南黎锦数字织造与非遗传承平台' : 'Hainan Li Brocade Digital Heritage Platform'}}</view>
-    <view class="filing-row">
-      <text class="filing-key">{{zh ? '核心研发' : 'Developers'}}</text>
-      <text class="filing-val">Hasan T Abbas · {{zh ? '唐劭岩（Tang Shaoyan）' : 'Tang Shaoyan (唐劭岩)'}}</text>
-    </view>
-    <view class="filing-row">
-      <text class="filing-key">{{zh ? '非遗指导与共创' : 'Heritage Co-Creators'}}</text>
-      <text class="filing-val">{{zh ? '符桂英（Guiying (Sarah) Fu） · 王芳（Wang Fang） · 杨美娇（Yang Meijiao）' : 'Guiying (Sarah) Fu · Wang Fang · Yang Meijiao'}}</text>
-    </view>
-    <view class="filing-row">
-      <text class="filing-key">{{zh ? '许可协议' : 'Dual License'}}</text>
-      <text class="filing-val">{{zh ? '公益 / 个人教学遵循 AGPLv3 开源免费 · 商业 / 工业生产需授权' : 'AGPLv3 Open Source (Personal/Heritage) · Commercial License for Industry'}}</text>
-    </view>
-    <view class="filing-divider"></view>
-    <view class="filing-icp">
-      🏛️ {{zh ? 'ICP / 小程序备案号：主体备案推进中，完成后公示' : 'ICP / Mini Program Filing: Entity registration in progress'}}
     </view>
   </view>
 
@@ -219,14 +237,14 @@
   <view wx:if="{{showAuthModal}}" class="modal-mask" catchtap="onCloseAuth">
     <view class="glass modal-box modal-box-scroll" catchtap="onNoop">
       <view class="row-between" style="margin-bottom: 12rpx;">
-        <text class="modal-title">👤 {{zh ? '创作者注册与资质核验' : 'Creator Registration & Tiering'}}</text>
+        <text class="modal-title">👤 {{zh ? '创作者合规登记' : 'Creator Registration'}}</text>
         <text class="modal-x" catchtap="onCloseAuth">✕</text>
       </view>
       <scroll-view scroll-y class="modal-scroll-body">
         <view class="field-label">{{zh ? '创作者昵称 / 署名 *' : 'Creator Name / Credit *'}}</view>
         <input class="field-input" value="{{authNickname}}" maxlength="24" placeholder="{{zh ? '例如：符阿婆 / 海南黎锦工坊' : 'Your name or studio'}}" bindinput="onAuthNicknameInput" />
 
-        <view class="field-label">{{zh ? '手机号 *（用于身份核验与授权联络）' : 'Phone Number * (For Verification)'}}</view>
+        <view class="field-label">{{zh ? '手机号 *（用于合规备案与原创溯源）' : 'Phone Number * (Compliance & Attribution)'}}</view>
         <input class="field-input" type="number" value="{{authPhone}}" maxlength="20" placeholder="{{zh ? '请输入手机号（例如 13800138000）' : 'Enter phone number'}}" bindinput="onAuthPhoneInput" />
 
         <view class="field-label">{{zh ? '身份类型' : 'Role'}}</view>
@@ -236,7 +254,7 @@
           </view>
         </view>
 
-        <view class="field-label">{{zh ? '资质证件（上传传承人/技能/教师证自动划入免费开源组）' : 'Credentials (Auto-qualifies for Free Open-Source Tier)'}}</view>
+        <view class="field-label">{{zh ? '资质证件（选填 · 有证自动划入免费开源组）' : 'Credentials (Optional · Free Open-Source Tier)'}}</view>
         <view class="role-row">
           <view class="chip {{authCertType === item.id ? 'chip-active' : ''}}" style="padding: 8rpx 16rpx; font-size: 21rpx;" wx:for="{{certOptions}}" wx:key="id" data-cert="{{item.id}}" catchtap="onPickAuthCertType">
             {{zh ? item.nameZh : item.nameEn}}
@@ -244,7 +262,7 @@
         </view>
         <view wx:if="{{authCertType !== 'none'}}" class="cert-upload-row">
           <view wx:if="{{!authCertImage}}" class="cert-upload-btn" catchtap="onUploadCertPhoto" hover-class="btn-press">
-            📷 {{zh ? '上传证件照片（本机保存待审）' : 'Upload Certificate Photo'}}
+            📷 {{zh ? '上传证件照片（本机保存）' : 'Upload Certificate Photo'}}
           </view>
           <view wx:else class="cert-preview-row">
             <image class="cert-thumb" src="{{authCertImage}}" mode="aspectFill"></image>
@@ -268,15 +286,24 @@
 
         <view class="agree-row" catchtap="onToggleAuthPublic">
           <view class="agree-box {{authIsPublic ? 'agree-box-on' : ''}}">{{authIsPublic ? '✓' : ''}}</view>
-          <text class="agree-txt">{{zh ? '允许公开展示我的创作者主页与署名信息（关闭后仅自己可见）。' : 'Allow public display of my creator profile & credit (uncheck for private).'}}</text>
+          <text class="agree-txt">{{zh ? '允许公开展示我的创作者署名信息（关闭后仅自己可见）。' : 'Allow public display of my creator credit (uncheck for private).'}}</text>
+        </view>
+
+        <!-- Embedded Verbatim Terms of Use Summary + Required Checkbox -->
+        <view class="auth-terms-box">
+          <view class="auth-terms-head">
+            <text class="auth-terms-title">{{termsData.title}}</text>
+            <text class="auth-terms-view" catchtap="onOpenTerms">{{zh ? '查看全文 ›' : 'Read Full ›'}}</text>
+          </view>
+          <view class="auth-terms-item" wx:for="{{termsData.items}}" wx:key="index">{{item}}</view>
         </view>
 
         <view class="agree-row" catchtap="onToggleAuthAgree">
           <view class="agree-box {{authAgreed ? 'agree-box-on' : ''}}">{{authAgreed ? '✓' : ''}}</view>
-          <text class="agree-txt">{{zh ? '我已阅读并同意《用户隐私保护指引》与《开源/商业双许可服务协议》（当前信息仅存本机，待公司主体备案完成后接入云端）。' : 'I agree to the Privacy Policy & Dual-License Terms.'}}</text>
+          <text class="agree-txt" style="color: #3B2314; font-weight: 600;">{{termsData.checkbox}}</text>
         </view>
       </scroll-view>
-      <view class="btn-primary" style="margin-top: 16rpx;" catchtap="onSubmitAuth" hover-class="btn-press">{{zh ? '确认登录 / 保存登记' : 'Confirm & Save'}}</view>
+      <view class="btn-primary" style="margin-top: 16rpx;" catchtap="onSubmitAuth" hover-class="btn-press">{{zh ? '确认登记' : 'Confirm Registration'}}</view>
     </view>
   </view>
 
@@ -284,37 +311,37 @@
   <view wx:if="{{showLicenseModal}}" class="modal-mask" catchtap="onCloseLicense">
     <view class="glass modal-box" catchtap="onNoop">
       <view class="row-between" style="margin-bottom: 14rpx;">
-        <text class="modal-title">📜 {{zh ? '开源 / 商业授权申请' : 'IP License Application'}}</text>
+        <text class="modal-title">📜 {{zh ? '开源署名 / 授权溯源单' : 'Attribution & License Voucher'}}</text>
         <text class="modal-x" catchtap="onCloseLicense">✕</text>
       </view>
       <view class="row" style="gap: 10rpx; margin-bottom: 14rpx;">
+        <view class="chip {{licUsageType === 'public_welfare' ? 'chip-active' : ''}}" style="flex:1; padding: 10rpx;" data-usage="public_welfare" catchtap="onPickLicUsage">{{zh ? '开源署名溯源' : 'Open Attribution'}}</view>
         <view class="chip {{licUsageType === 'commercial' ? 'chip-active' : ''}}" style="flex:1; padding: 10rpx;" data-usage="commercial" catchtap="onPickLicUsage">{{zh ? '工业 / 商业授权' : 'Commercial'}}</view>
-        <view class="chip {{licUsageType === 'public_welfare' ? 'chip-active' : ''}}" style="flex:1; padding: 10rpx;" data-usage="public_welfare" catchtap="onPickLicUsage">{{zh ? '公益开源备案' : 'Public Welfare'}}</view>
       </view>
       <view class="field-label">{{zh ? '申请主体（个人 / 企业 / 院校名称）' : 'Applicant / Organization'}}</view>
       <input class="field-input" value="{{licOrgName}}" maxlength="48" placeholder="{{zh ? '请输入主体名称' : 'Name or company'}}" bindinput="onLicOrgInput" />
       <view class="field-label">{{zh ? '联系方式（微信 / 手机 / 邮箱）' : 'Contact (WeChat / Phone / Email)'}}</view>
-      <input class="field-input" value="{{licContact}}" maxlength="48" placeholder="{{zh ? '便于授权审核与合同对接' : 'For license follow-up'}}" bindinput="onLicContactInput" />
-      <view class="field-label">{{zh ? '用途与生产规模说明' : 'Intended Use & Volume'}}</view>
-      <input class="field-input" value="{{licPurpose}}" maxlength="160" placeholder="{{zh ? '例如：提花面料小批量生产 / 文创联名' : 'e.g. Jacquard fabric run / museum gift'}}" bindinput="onLicPurposeInput" />
+      <input class="field-input" value="{{licContact}}" maxlength="48" placeholder="{{zh ? '便于授权审核与合同对接' : 'For follow-up'}}" bindinput="onLicContactInput" />
+      <view class="field-label">{{zh ? '用途说明' : 'Intended Use'}}</view>
+      <input class="field-input" value="{{licPurpose}}" maxlength="160" placeholder="{{zh ? '例如：非遗教学展示 / 提花面料打样' : 'e.g. Heritage workshop / jacquard sample'}}" bindinput="onLicPurposeInput" />
       <view wx:if="{{licRemixCode}}" class="trace-box">
         🔑 {{zh ? '自动绑定当前作品溯源码：' : 'Bound Trace Code: '}}{{licRemixCode}}
       </view>
-      <view class="btn-primary" style="margin-top: 18rpx;" catchtap="onSubmitLicense" hover-class="btn-press">{{zh ? '生成可溯源授权申请单并复制' : 'Generate & Copy License Voucher'}}</view>
+      <view class="btn-primary" style="margin-top: 18rpx;" catchtap="onSubmitLicense" hover-class="btn-press">{{zh ? '生成溯源单并复制' : 'Generate & Copy Voucher'}}</view>
     </view>
   </view>
 
-  <!-- 3-Tier Work Archive & Visibility Settings Modal -->
+  <!-- Mode 3 Work Archive & Visibility Settings Modal (Private / Public Sharing) -->
   <view wx:if="{{showArchiveModal}}" class="modal-mask" catchtap="onCloseArchiveModal">
     <view class="glass modal-box" catchtap="onNoop">
       <view class="row-between" style="margin-bottom: 14rpx;">
-        <text class="modal-title">📦 {{archEditId ? (zh ? '修改作品公开设置' : 'Edit Visibility') : (zh ? '存档当前黎锦作品' : 'Archive Current Cloth')}}</text>
+        <text class="modal-title">📦 {{archEditId ? (zh ? '修改作品权限' : 'Edit Access') : (zh ? '存档当前纹样作品' : 'Archive Current Work')}}</text>
         <text class="modal-x" catchtap="onCloseArchiveModal">✕</text>
       </view>
       <view class="field-label">{{zh ? '作品名称' : 'Work Title'}}</view>
-      <input class="field-input" value="{{archTitle}}" maxlength="36" placeholder="{{zh ? '例如：五指山双鹿提花织片' : 'Title of your brocade work'}}" bindinput="onArchTitleInput" />
+      <input class="field-input" value="{{archTitle}}" maxlength="36" placeholder="{{zh ? '例如：五指山双鹿织片' : 'Title of your pattern work'}}" bindinput="onArchTitleInput" />
 
-      <view class="field-label">{{zh ? '公开权限（三档可选）' : 'Visibility Tier'}}</view>
+      <view class="field-label">{{zh ? '作品权限（按《使用须知》自主选择）' : 'Access Rights (Per Terms of Use)'}}</view>
       <view class="vis-opt-list">
         <view
           class="vis-opt-card {{archVisibility === item.id ? 'vis-opt-active' : ''}}"
@@ -328,15 +355,11 @@
         </view>
       </view>
 
-      <block wx:if="{{archVisibility === 'public_paid'}}">
-        <view class="field-label">{{zh ? '参考商业授权价（人民币 ¥）' : 'Commercial License Fee (CNY ¥)'}}</view>
-        <input class="field-input" type="digit" value="{{archPrice}}" maxlength="8" placeholder="{{zh ? '例如：199' : 'e.g. 199'}}" bindinput="onArchPriceInput" />
-        <view class="field-label">{{zh ? '授权范围说明（选填）' : 'License Scope (Optional)'}}</view>
-        <input class="field-input" value="{{archLicenseNote}}" maxlength="120" placeholder="{{zh ? '例如：含高清 SVG/PDF 织稿与单批次文创授权' : 'e.g. Includes CAD SVG/PDF & single batch commercial run'}}" bindinput="onArchNoteInput" />
-      </block>
+      <view class="field-label">{{zh ? '创作备注 / 原创声明（选填）' : 'Notes / Originality Credit (Optional)'}}</view>
+      <input class="field-input" value="{{archLicenseNote}}" maxlength="120" placeholder="{{zh ? '例如：原创几何纹样，用于手工织造交流' : 'e.g. Original geometric motif for handweaving'}}" bindinput="onArchNoteInput" />
 
       <view class="btn-primary" style="margin-top: 18rpx;" catchtap="onSubmitArchiveWork" hover-class="btn-press">
-        {{zh ? '保存存档与公开设置' : 'Save Archive Settings'}}
+        {{zh ? '保存存档' : 'Save Archive'}}
       </view>
     </view>
   </view>

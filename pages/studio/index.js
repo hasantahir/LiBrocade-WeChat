@@ -27,6 +27,7 @@ const { MOCKUP_SCENES, renderProductMockup } = require('../../engine/mockup');
 const { encodeRemixCode, decodeRemixCode } = require('../../engine/remix-qr');
 const { renderMotifThumb, renderColorwayThumb } = require('../../engine/thumb');
 const storage = require('../../engine/storage');
+const terms = require('../../engine/terms');
 
 const CORE_PALETTE_IDS = ['hainan_indigo', 'hainan_ochre', 'hainan_forest', 'hainan_festival', 'madder', 'porcelain'];
 const EXPORT_BG_LIST = [
@@ -134,6 +135,9 @@ Page({
     renderStyle: 'stitch', // 'stitch' (针迹) | 'dot' (点阵) | 'vector' (矢量)
     zoomLevel: 'full',
     showTutorialModal: false,
+    showTermsModal: false,
+    termsAgreedCheck: false,
+    termsData: terms.TERMS_ZH,
     savedMotifUnits: [],
     draftMode: 'pinzi',
     draftStepMode: false,
@@ -352,9 +356,36 @@ Page({
       this.panY = 0;
       this.userScale = 1.0;
     }
-    this.setData(patch);
+    this.setData({
+      ...patch,
+      showTermsModal: !terms.hasAcceptedTerms(),
+      termsData: terms.getTermsContent(app.globalData.lang !== 'en')
+    });
     this.syncState();
     this.initAndDraw();
+  },
+
+  onToggleTermsCheck() {
+    app.haptic();
+    this.setData({ termsAgreedCheck: !this.data.termsAgreedCheck });
+  },
+
+  onConfirmTerms() {
+    if (!this.data.termsAgreedCheck) {
+      wx.showToast({ title: this.data.zh ? '请先勾选同意使用须知' : 'Please check the box to agree', icon: 'none' });
+      return;
+    }
+    app.haptic('medium');
+    terms.acceptTerms();
+    this.setData({ showTermsModal: false });
+  },
+
+  onSwitchTermsLang() {
+    app.haptic();
+    app.toggleLang();
+    const zh = app.globalData.lang === 'zh';
+    this.setData({ zh, termsData: terms.getTermsContent(zh) });
+    this.syncState();
   },
 
   onHide() {
@@ -974,20 +1005,23 @@ Page({
 
   onOpenExport() {
     app.haptic();
-    const hadSheet = !!this.data.activeSheet;
-    this.setData({
-      activeSheet: 'export',
-      exportTab: 'visual',
-      sheetTitle: this.getSheetTitle('export')
-    }, () => {
-      if (this.data.isWideDesktop && !hadSheet) {
-        setTimeout(() => this.resizeAndRedraw(), 90);
-      }
-      setTimeout(() => {
-        this.drawExportThumb();
-        this.prepareShareCardImage();
-      }, 60);
-    });
+    const openSheet = () => {
+      const hadSheet = !!this.data.activeSheet;
+      this.setData({
+        activeSheet: 'export',
+        exportTab: 'visual',
+        sheetTitle: this.getSheetTitle('export')
+      }, () => {
+        if (this.data.isWideDesktop && !hadSheet) {
+          setTimeout(() => this.resizeAndRedraw(), 90);
+        }
+        setTimeout(() => {
+          this.drawExportThumb();
+          this.prepareShareCardImage();
+        }, 60);
+      });
+    };
+    app.guideRegistrationIfNeeded(this.data.zh, this.data.zh ? '导出作品' : 'exporting', openSheet);
   },
 
   onSwitchCraftTab(e) {
@@ -2161,14 +2195,16 @@ Page({
     app.haptic();
     this.flushPersist(false);
     this.setData({ activeSheet: '' });
-    wx.navigateTo({ url: '/pages/create/index?tab=doodle' });
+    app.globalData.pendingCreateTab = 'doodle';
+    wx.switchTab({ url: '/pages/create/index' });
   },
 
   onGoPhoto() {
     app.haptic();
     this.flushPersist(false);
     this.setData({ activeSheet: '' });
-    wx.navigateTo({ url: '/pages/create/index?tab=upload' });
+    app.globalData.pendingCreateTab = 'upload';
+    wx.switchTab({ url: '/pages/create/index' });
   },
 
   // -------------------- EXPORT & ZERO-TYPING SHARE SUITE --------------------

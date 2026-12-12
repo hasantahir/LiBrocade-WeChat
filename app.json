@@ -1,32 +1,32 @@
 {
   "pages": [
+    "pages/create/index",
     "pages/studio/index",
-    "pages/culture/index",
-    "pages/learn/index",
-    "pages/mine/index",
-    "pages/create/index"
+    "pages/mine/index"
   ],
   "tabBar": {
-    "color": "#6B7280",
-    "selectedColor": "#B7473A",
-    "backgroundColor": "#FFFDF9",
+    "color": "#7A736E",
+    "selectedColor": "#7C462A",
+    "backgroundColor": "#FAF7F2",
     "borderStyle": "black",
     "list": [
       {
-        "pagePath": "pages/culture/index",
-        "text": "文化介绍"
-      },
-      {
-        "pagePath": "pages/learn/index",
-        "text": "织锦学习"
+        "pagePath": "pages/create/index",
+        "text": "绘稿",
+        "iconPath": "assets/tabs/draw.png",
+        "selectedIconPath": "assets/tabs/draw-active.png"
       },
       {
         "pagePath": "pages/studio/index",
-        "text": "符号及创作"
+        "text": "织布机",
+        "iconPath": "assets/tabs/loom.png",
+        "selectedIconPath": "assets/tabs/loom-active.png"
       },
       {
         "pagePath": "pages/mine/index",
-        "text": "我的"
+        "text": "我的",
+        "iconPath": "assets/tabs/mine.png",
+        "selectedIconPath": "assets/tabs/mine-active.png"
       }
     ]
   },
@@ -43,7 +43,7 @@
     "navigationStyle": "custom",
     "pageOrientation": "auto",
     "backgroundTextStyle": "dark",
-    "backgroundColor": "#DCD1BE"
+    "backgroundColor": "#262629"
   },
   "resizable": true,
   "style": "v2",

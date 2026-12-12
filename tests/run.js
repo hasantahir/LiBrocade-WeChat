@@ -1478,12 +1478,13 @@ function recordingCtx() {
   });
   const voucher = auth.formatLicenseSummary(lic, true);
   auth.logoutProfile();
-  check('4-Tab bar (Culture/Learn/Studio/Mine) & traceable Auth/License store work end-to-end',
-    tabPaths.length === 4 &&
-    tabPaths.includes('pages/culture/index') &&
-    tabPaths.includes('pages/learn/index') &&
-    tabPaths.includes('pages/studio/index') &&
-    tabPaths.includes('pages/mine/index') &&
+  check('Mode 3 3-Tab bar (Draw/Loom/Mine, Culture & Learn disabled) & traceable Auth/License store work end-to-end',
+    tabPaths.length === 3 &&
+    tabPaths[0] === 'pages/create/index' &&
+    tabPaths[1] === 'pages/studio/index' &&
+    tabPaths[2] === 'pages/mine/index' &&
+    !tabPaths.includes('pages/culture/index') &&
+    !tabPaths.includes('pages/learn/index') &&
     prof && loadedProf && loadedProf.nickname === '符阿婆' &&
     lic && lic.id.startsWith('LIC-') && voucher.includes('LB3-TEST-CODE'),
     `tabs=${tabPaths.length}, licenseId=${lic ? lic.id : 'none'}`);
@@ -1856,6 +1857,73 @@ function recordingCtx() {
       studioWxss.includes('flex-shrink: 1') &&
       studioWxss.includes('calc(100vw - 416px)'),
       `mac414=(desk:${macCompactNav.isDesktop},wide:${macCompactNav.isWideDesktop}), mac1280=(wide:${macWideNav.isWideDesktop},land:${macWideNav.isLandscape}), saveToDisk=${savedToDiskPaths.length}, allPagesWideCSS=${desktopPagesOk}`);
+
+    // 10w. RequestDialogs_04 Mode 3 Compliance, Verbatim Bilingual Terms of Use, HAIDAOTIANSHU Brand & 6 Crisp Tab Icons
+    const terms = require('../engine/terms');
+    terms.clearTermsAcceptance();
+    const beforeAccept = terms.hasAcceptedTerms();
+    const acceptedRec = terms.acceptTerms();
+    const afterAccept = terms.hasAcceptedTerms();
+    terms.clearTermsAcceptance();
+    const tabIconFiles = ['draw.png', 'draw-active.png', 'loom.png', 'loom-active.png', 'mine.png', 'mine-active.png'];
+    const allIconsExist = tabIconFiles.every((f) => {
+      const fp = path.join(ROOT, 'assets', 'tabs', f);
+      return fs.existsSync(fp) && fs.statSync(fp).size > 200;
+    });
+    const mineNoPay = !mineWxml.includes('public_paid') && !mineWxml.includes('ugcSubmissions');
+    const appJsonCur = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+    check('Mode 3 compliance: Culture/Learn disabled, zero payments/UGC in Mine, verbatim bilingual Terms of Use & 6 PNG tab icons verified',
+      terms.FEATURE_FLAGS.mode === 3 &&
+      terms.FEATURE_FLAGS.enableCulture === false &&
+      terms.FEATURE_FLAGS.enableLearn === false &&
+      terms.FEATURE_FLAGS.enablePayment === false &&
+      terms.BRAND.nameZh === '海岛天书' &&
+      terms.TERMS_ZH.items.length === 4 &&
+      terms.TERMS_EN.items.length === 4 &&
+      terms.TERMS_ZH.items[0].includes('宗教迷信') &&
+      terms.TERMS_ZH.items[3].includes('标注原作者') &&
+      terms.TERMS_EN.items[0].includes('superstitious or cult symbols') &&
+      terms.TERMS_EN.items[3].includes('open-source license') &&
+      !beforeAccept && afterAccept && acceptedRec.version === terms.TERMS_VERSION &&
+      allIconsExist &&
+      mineNoPay &&
+      !appJsonCur.pages.includes('pages/culture/index') &&
+      !appJsonCur.pages.includes('pages/learn/index'),
+      `brand=${terms.BRAND.nameZh}, zhClauses=${terms.TERMS_ZH.items.length}, enClauses=${terms.TERMS_EN.items.length}, icons=${allIconsExist}, mineNoPay=${mineNoPay}`);
+
+    // 10x. 8bit-Painter Grade Pixel Chart Engine (Pinzi & Square Flood Fill, Eyedropper, Undo/Redo History & Motif Import)
+    const pixelOps = require('../engine/pixel-ops');
+    const Nsq = 11;
+    const sqRows = Array.from({ length: Nsq }, () => new Uint8Array(Nsq));
+    for (let i = 2; i <= 8; i++) { sqRows[2][i] = 1; sqRows[8][i] = 1; sqRows[i][2] = 1; sqRows[i][8] = 1; }
+    const sqFilled = pixelOps.floodFillGrid(sqRows, Nsq, 5, 5, 3, { pinzi: false });
+    // Square (Warp-Jacquard) locks fillVal to binary 1 (lift upper warp)
+    const sqInsideLocked = sqRows[5][5] === 1 && sqRows[0][0] === 0;
+
+    const Npz = 11;
+    const pzRows = Array.from({ length: Npz }, () => new Uint8Array(Npz));
+    for (let c = 2; c <= 8; c++) { pzRows[2][c] = 1; pzRows[8][c] = 1; }
+    for (let r = 2; r <= 8; r++) { pzRows[r][2] = 1; pzRows[r][r & 1 ? 7 : 8] = 1; }
+    const pzFilled = pixelOps.floodFillGrid(pzRows, Npz, 5, 4, 4, { pinzi: true });
+    const pickedColor = pixelOps.samplePixelColor(pzRows, Npz, 5, 4, true);
+
+    const hist = pixelOps.createHistoryStack(10);
+    hist.push(Npz, pzRows);
+    pzRows[0][0] = 5;
+    const uSnap = hist.undo(Npz, pzRows);
+    const rSnap = hist.redo(uSnap.size, uSnap.rows);
+    const imp = pixelOps.importMotifToGrid({ w: 5, h: 5, rows: Array.from({ length: 5 }, () => Uint8Array.from([1, 2, 1, 2, 1])) }, 21, true);
+    const createWxmlCheck = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
+    check('8bit-Painter pixel engine: Pinzi/Square flood fill, eyedropper, undo/redo history, motif-to-grid & immersive UI verified',
+      sqFilled === 25 && sqInsideLocked &&
+      pzFilled > 15 && pickedColor === 4 &&
+      uSnap.rows[0][0] === 0 && rSnap.rows[0][0] === 5 &&
+      imp.size === 21 && imp.rows[8][8] === 1 &&
+      createWxmlCheck.includes('onRedoDoodle') &&
+      createWxmlCheck.includes('onZoomSliderChanging') &&
+      createWxmlCheck.includes('onCycleEyeMode') &&
+      createWxmlCheck.includes('onSelectEditorTool'),
+      `sqFilled=${sqFilled}, pzFilled=${pzFilled}, eyedropper=${pickedColor}, redoOk=${rSnap.rows[0][0] === 5}`);
   }
 
   setDesign({});

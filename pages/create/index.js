@@ -21,9 +21,11 @@ const {
   mirrorGridQuad
 } = require('../../engine/importer');
 const storage = require('../../engine/storage');
+const terms = require('../../engine/terms');
 const { recognizeTraditionalSymbol } = require('../../engine/symbol-recognizer');
+const { samplePixelColor, floodFillGrid, createHistoryStack, importMotifToGrid } = require('../../engine/pixel-ops');
 
-const MAX_DOODLE_UNDO = 20;
+const MAX_DOODLE_UNDO = 24;
 const MIN_DOODLE_SIZE = 11;
 const MAX_DOODLE_SIZE = 181;
 
@@ -38,7 +40,17 @@ Page({
     isDesktop: false,
     isWideDesktop: false,
     isMac: false,
-    activeTab: 'upload',
+    activeTab: 'doodle',
+    showTermsModal: false,
+    termsAgreedCheck: false,
+    termsData: terms.TERMS_ZH,
+    editorTool: 'pen', // 'pen' | 'eraser' | 'eyedropper' | 'fill' | 'pan' | 'stamp'
+    eyeMode: 'grid', // 'grid' | 'clean' | 'cloth'
+    showMoreDrawer: false,
+    showSizePopover: false,
+    zoomSliderVal: 10, // 10..120 -> 1.0x..12.0x
+    doodleZoomText: '1.0×',
+    canRedoDoodle: false,
     sourceKind: 'image',
     sampleId: 'swatch',
     sourceNameZh: '黎锦实物样',
@@ -133,11 +145,11 @@ Page({
       });
     }
     this.canvasCache = {};
-    this.doodleUndoStack = [];
+    this.doodleHistory = createHistoryStack(MAX_DOODLE_UNDO);
 
     const savedDoodle = storage.loadDoodleDraft();
     const reqTab = query && (query.tab === 'doodle' || query.tab === 'upload') ? query.tab : '';
-    const initialTab = reqTab || (savedDoodle && savedDoodle.activeTab) || 'upload';
+    const initialTab = reqTab || 'doodle';
     const initSize = (savedDoodle && savedDoodle.size >= MIN_DOODLE_SIZE && savedDoodle.size <= MAX_DOODLE_SIZE)
       ? savedDoodle.size
       : 21;
@@ -180,10 +192,12 @@ Page({
   },
 
   onShow() {
-    const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
+    app.syncTabBarLang();
+    const pal = PALETTES[app.globalData.design.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
     const nav = app.computeNavMetrics();
-    this.setData({
-      zh: app.globalData.lang === 'zh',
+    const zh = app.globalData.lang !== 'en';
+    const patch = {
+      zh,
       careMode: !!app.globalData.careMode,
       navTop: nav.navTop,
       navHeight: nav.navHeight,
@@ -192,10 +206,42 @@ Page({
       isDesktop: nav.isDesktop,
       isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac,
-      brushColors: getPaletteBrushHexes(pal)
-    }, () => {
+      brushColors: getPaletteBrushHexes(pal),
+      showTermsModal: !terms.hasAcceptedTerms(),
+      termsData: terms.getTermsContent(zh)
+    };
+    if (app.globalData.pendingCreateTab === 'doodle' || app.globalData.pendingCreateTab === 'upload') {
+      patch.activeTab = app.globalData.pendingCreateTab;
+      app.globalData.pendingCreateTab = '';
+      this.canvasCache = {};
+    }
+    this.setData(patch, () => {
       if (this.data.activeTab === 'upload') this.recomputeUpload();
       else this.drawDoodleAll();
+    });
+  },
+
+  onToggleLang() {
+    app.haptic();
+    app.toggleLang();
+    const zh = app.globalData.lang !== 'en';
+    this.setData({ zh, termsData: terms.getTermsContent(zh) });
+  },
+
+  onToggleTermsCheck() {
+    app.haptic();
+    this.setData({ termsAgreedCheck: !this.data.termsAgreedCheck });
+  },
+
+  onConfirmTerms() {
+    if (!this.data.termsAgreedCheck) {
+      wx.showToast({ title: this.data.zh ? '请先勾选同意使用须知' : 'Please check the box to agree', icon: 'none' });
+      return;
+    }
+    app.haptic('medium');
+    terms.acceptTerms();
+    this.setData({ showTermsModal: false }, () => {
+      setTimeout(() => this.drawDoodleAll(), 40);
     });
   },
 
@@ -258,7 +304,7 @@ Page({
 
   onGoBack() {
     this.saveDoodleNow();
-    wx.navigateBack({ delta: 1 });
+    wx.switchTab({ url: '/pages/studio/index' });
   },
 
   onNoop() {},
@@ -836,7 +882,7 @@ Page({
       icon: 'none',
       duration: 1500
     });
-    setTimeout(() => wx.navigateBack({ delta: 1 }), 260);
+    setTimeout(() => wx.switchTab({ url: '/pages/studio/index' }), 260);
   },
 
   onRecognizeDoodleSymbol() {
@@ -890,59 +936,190 @@ Page({
     d.lattice = 'pinzi';
     app.globalData.pendingStudioMode = 'face';
     app.persistState({ recordRecent: true });
-    wx.navigateBack({ delta: 1 });
+    wx.switchTab({ url: '/pages/studio/index' });
   },
 
   onSendToDoodle() {
     if (!this.currentImportedMotif) return;
+    app.haptic('medium');
     this.pushDoodleUndo();
     const src = trimMotifGrid(this.currentImportedMotif, 1);
-    const maxDim = Math.max(src.w, src.h);
-    let N = Math.max(15, Math.min(MAX_DOODLE_SIZE, maxDim));
-    if ((N & 1) === 0) N = Math.min(MAX_DOODLE_SIZE, N + 1);
-    const rows = Array.from({ length: N }, () => new Uint8Array(N));
-    const rOff = Math.floor((N - src.h) / 2) & ~1;
-    const cOff = Math.floor((N - src.w) / 2);
-    for (let r = 0; r < src.h && rOff + r < N; r++) {
-      for (let c = 0; c < src.w && cOff + c < N; c++) {
-        rows[rOff + r][cOff + c] = src.rows[r][c];
-      }
-    }
-    this.doodleRows = rows;
+    const imported = importMotifToGrid(src, Math.max(21, Math.max(src.w, src.h)), this.data.doodlePinzi);
+    this.doodleRows = imported.rows;
     this.doodlePanX = 0;
     this.doodlePanY = 0;
     this.canvasCache = {};
-    this.setData({ activeTab: 'doodle', doodleSize: N, doodleZoom: 1, doodlePanMode: false }, () => {
+    const autoZ = imported.size >= 80 ? 2 : 1;
+    this.setData({
+      activeTab: 'doodle',
+      doodleSize: imported.size,
+      doodleZoom: autoZ,
+      zoomSliderVal: Math.round(autoZ * 10),
+      doodleZoomText: `${autoZ.toFixed(1)}×`,
+      doodlePanMode: false,
+      editorTool: 'pen',
+      eyeMode: 'grid'
+    }, () => {
       this.scheduleDoodleSave();
-      setTimeout(() => this.drawDoodleAll(), 40);
+      setTimeout(() => this.drawDoodleAll(), 50);
+      wx.showToast({
+        title: this.data.zh ? `已载入 ${imported.size}×${imported.size} 像素画布，可逐格精修` : `Loaded ${imported.size}×${imported.size} into Pixel Pad`,
+        icon: 'none'
+      });
     });
   },
 
-  // -------------------- LARGE FLEXIBLE PINZI DOODLE PAD (UP TO 61×61 + ZOOM/PAN) --------------------
+  // -------------------- 8BIT-PAINTER GRADE IMMERSIVE PIXEL CHART ENGINE --------------------
 
   pushDoodleUndo() {
     if (!this.doodleRows) return;
-    const snap = {
-      size: this.data.doodleSize,
-      rows: this.doodleRows.map((r) => new Uint8Array(r))
-    };
-    this.doodleUndoStack.push(snap);
-    const maxUndo = this.data.doodleSize > 100 ? 12 : MAX_DOODLE_UNDO;
-    while (this.doodleUndoStack.length > maxUndo) this.doodleUndoStack.shift();
-    if (!this.data.canUndoDoodle) this.setData({ canUndoDoodle: true });
+    if (!this.doodleHistory) this.doodleHistory = createHistoryStack(MAX_DOODLE_UNDO);
+    this.doodleHistory.push(this.data.doodleSize, this.doodleRows);
+    this.setData({
+      canUndoDoodle: this.doodleHistory.canUndo(),
+      canRedoDoodle: this.doodleHistory.canRedo()
+    });
   },
 
   onUndoDoodle() {
-    if (!this.doodleUndoStack.length) return;
+    if (!this.doodleHistory || !this.doodleHistory.canUndo()) return;
     app.haptic();
-    const snap = this.doodleUndoStack.pop();
+    const snap = this.doodleHistory.undo(this.data.doodleSize, this.doodleRows);
+    if (!snap) return;
     this.doodleRows = snap.rows;
     this.setData({
       doodleSize: snap.size,
-      canUndoDoodle: this.doodleUndoStack.length > 0
+      canUndoDoodle: this.doodleHistory.canUndo(),
+      canRedoDoodle: this.doodleHistory.canRedo()
     }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
+    });
+  },
+
+  onRedoDoodle() {
+    if (!this.doodleHistory || !this.doodleHistory.canRedo()) return;
+    app.haptic();
+    const snap = this.doodleHistory.redo(this.data.doodleSize, this.doodleRows);
+    if (!snap) return;
+    this.doodleRows = snap.rows;
+    this.setData({
+      doodleSize: snap.size,
+      canUndoDoodle: this.doodleHistory.canUndo(),
+      canRedoDoodle: this.doodleHistory.canRedo()
+    }, () => {
+      this.drawDoodleAll();
+      this.scheduleDoodleSave();
+    });
+  },
+
+  onToggleMoreDrawer() {
+    app.haptic();
+    this.setData({ showMoreDrawer: !this.data.showMoreDrawer, showSizePopover: false });
+  },
+
+  onCloseMoreDrawer() {
+    this.setData({ showMoreDrawer: false }, () => {
+      setTimeout(() => this.drawDoodlePadOnly(), 30);
+    });
+  },
+
+  onToggleSizePopover() {
+    app.haptic();
+    this.setData({ showSizePopover: !this.data.showSizePopover, showMoreDrawer: false });
+  },
+
+  onSelectEditorTool(e) {
+    app.haptic();
+    const tool = e.currentTarget.dataset.tool || 'pen';
+    if (tool === 'pen') {
+      const restore = this.data.lastPaintBrush > 0 ? this.data.lastPaintBrush : 1;
+      const patch = {
+        editorTool: 'pen',
+        doodlePanMode: false,
+        doodleStampMode: false
+      };
+      if (this.data.doodleBrush === 0) patch.doodleBrush = restore;
+      this.setData(patch);
+    } else if (tool === 'eraser') {
+      this.setData({
+        lastPaintBrush: this.data.doodleBrush > 0 ? this.data.doodleBrush : (this.data.lastPaintBrush || 1),
+        doodleBrush: 0,
+        editorTool: 'eraser',
+        doodlePanMode: false,
+        doodleStampMode: false
+      });
+    } else if (tool === 'eyedropper') {
+      this.setData({ editorTool: 'eyedropper', doodlePanMode: false, doodleStampMode: false });
+    } else if (tool === 'fill') {
+      const patch = { editorTool: 'fill', doodlePanMode: false, doodleStampMode: false };
+      if (this.data.doodleBrush === 0) patch.doodleBrush = this.data.lastPaintBrush || 1;
+      this.setData(patch);
+    } else if (tool === 'pan') {
+      this.setData({ editorTool: 'pan', doodlePanMode: true, doodleStampMode: false });
+    } else if (tool === 'stamp') {
+      const patch = { editorTool: 'stamp', doodleStampMode: true, doodlePanMode: false, showMoreDrawer: false };
+      if (this.data.doodleBrush === 0) patch.doodleBrush = this.data.lastPaintBrush || 1;
+      this.setData(patch);
+    }
+  },
+
+  onCycleEyeMode() {
+    app.haptic();
+    const order = ['grid', 'clean', 'cloth'];
+    const cur = this.data.eyeMode || 'grid';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    this.setData({ eyeMode: next }, () => {
+      this.drawDoodlePadOnly();
+    });
+  },
+
+  applyZoomValue(rawZ) {
+    const z = Math.max(1, Math.min(12, Math.round(Number(rawZ) * 10) / 10));
+    if (z <= 1.01) {
+      this.doodlePanX = 0;
+      this.doodlePanY = 0;
+    } else if (this.doodlePadRect) {
+      const maxPanX = (this.doodlePadRect.width * (z - 1)) / 2;
+      const maxPanY = (this.doodlePadRect.height * (z - 1)) / 2;
+      this.doodlePanX = Math.max(-maxPanX, Math.min(maxPanX, this.doodlePanX || 0));
+      this.doodlePanY = Math.max(-maxPanY, Math.min(maxPanY, this.doodlePanY || 0));
+    }
+    this.setData({
+      doodleZoom: z,
+      zoomSliderVal: Math.round(z * 10),
+      doodleZoomText: `${z.toFixed(1)}×`
+    }, () => this.drawDoodlePadOnly());
+  },
+
+  onZoomSliderChanging(e) {
+    const v = Number((e && e.detail && e.detail.value) || 10);
+    this.applyZoomValue(v / 10);
+  },
+
+  onZoomSliderChange(e) {
+    const v = Number((e && e.detail && e.detail.value) || 10);
+    this.applyZoomValue(v / 10);
+  },
+
+  onStepDoodleZoom(e) {
+    app.haptic();
+    const delta = Number(e.currentTarget.dataset.delta) || 0;
+    this.applyZoomValue((this.data.doodleZoom || 1) + delta);
+  },
+
+  onResetDoodleView() {
+    app.haptic();
+    this.doodlePanX = 0;
+    this.doodlePanY = 0;
+    this.applyZoomValue(1);
+  },
+
+  onImportPhotoFromDrawer() {
+    app.haptic();
+    this.setData({ showMoreDrawer: false, activeTab: 'upload' }, () => {
+      this.canvasCache = {};
+      setTimeout(() => this.recomputeUpload(), 50);
     });
   },
 
@@ -971,7 +1148,14 @@ Page({
     this.doodlePanY = 0;
     const autoZoom = N >= 120 ? 4 : (N >= 51 ? 2 : 1);
     const nextZoom = this.data.doodleZoom < autoZoom ? autoZoom : (N <= 31 ? 1 : this.data.doodleZoom);
-    this.setData({ doodleSize: N, doodleZoom: nextZoom, doodlePanMode: false }, () => {
+    this.setData({
+      doodleSize: N,
+      doodleZoom: nextZoom,
+      zoomSliderVal: Math.round(nextZoom * 10),
+      doodleZoomText: `${nextZoom.toFixed(1)}×`,
+      doodlePanMode: false,
+      showSizePopover: false
+    }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
@@ -1041,8 +1225,10 @@ Page({
     app.haptic();
     this.pushDoodleUndo();
     this.initDoodleFromTemplate(e.currentTarget.dataset.tpl);
-    this.drawDoodleAll();
-    this.scheduleDoodleSave();
+    this.setData({ showMoreDrawer: false }, () => {
+      this.drawDoodleAll();
+      this.scheduleDoodleSave();
+    });
   },
 
   onToggleDoodlePinzi() {
@@ -1070,7 +1256,7 @@ Page({
 
   onPickWarpPickup() {
     app.haptic();
-    this.setData({ doodleBrush: 1, lastPaintBrush: 1, doodlePanMode: false, doodleStampMode: false }, () => {
+    this.setData({ doodleBrush: 1, lastPaintBrush: 1, editorTool: 'pen', doodlePanMode: false, doodleStampMode: false }, () => {
       this.scheduleDoodleSave();
     });
   },
@@ -1094,20 +1280,22 @@ Page({
   onPickBrush(e) {
     app.haptic();
     const b = Number(e.currentTarget.dataset.brush);
-    const patch = { doodleBrush: b, doodlePanMode: false, doodleStampMode: false };
+    const nextTool = this.data.editorTool === 'fill' ? 'fill' : 'pen';
+    const patch = { doodleBrush: b, editorTool: nextTool, doodlePanMode: false, doodleStampMode: false };
     if (b > 0) patch.lastPaintBrush = b;
     this.setData(patch, () => this.scheduleDoodleSave());
   },
 
   onToggleEraser() {
     app.haptic();
-    if (this.data.doodleBrush === 0 && !this.data.doodleStampMode) {
+    if (this.data.doodleBrush === 0 && !this.data.doodleStampMode && this.data.editorTool === 'eraser') {
       const restore = this.data.lastPaintBrush > 0 ? this.data.lastPaintBrush : 1;
-      this.setData({ doodleBrush: restore, doodlePanMode: false, doodleStampMode: false }, () => this.scheduleDoodleSave());
+      this.setData({ doodleBrush: restore, editorTool: 'pen', doodlePanMode: false, doodleStampMode: false }, () => this.scheduleDoodleSave());
     } else {
       this.setData({
         lastPaintBrush: this.data.doodleBrush > 0 ? this.data.doodleBrush : 1,
         doodleBrush: 0,
+        editorTool: 'eraser',
         doodlePanMode: false,
         doodleStampMode: false
       }, () => this.scheduleDoodleSave());
@@ -1168,8 +1356,10 @@ Page({
     this.pushDoodleUndo();
     const N = this.data.doodleSize;
     this.doodleRows = Array.from({ length: N }, () => new Uint8Array(N));
-    this.drawDoodleAll();
-    this.scheduleDoodleSave();
+    this.setData({ showMoreDrawer: false }, () => {
+      this.drawDoodleAll();
+      this.scheduleDoodleSave();
+    });
   },
 
   onDoodleTouchStart(e) {
@@ -1187,16 +1377,88 @@ Page({
       return;
     }
     this.doodlePinchDist = 0;
-    if (this.data.doodlePanMode && this.data.doodleZoom > 1) {
+    if ((this.data.doodlePanMode || this.data.editorTool === 'pan') && this.data.doodleZoom > 1) {
       this.doodleLastPanTouch = { x: e.touches[0].x, y: e.touches[0].y };
       return;
     }
+    if (this.data.eyeMode === 'cloth') {
+      // Tapping in woven preview gently switches back to grid editing
+      this.setData({ eyeMode: 'grid' }, () => this.drawDoodlePadOnly());
+      return;
+    }
+    if (this.data.editorTool === 'eyedropper') {
+      this.pickColorAt(e.touches[0]);
+      return;
+    }
+    if (this.data.editorTool === 'fill') {
+      this.floodFillAt(e.touches[0]);
+      return;
+    }
     this.pushDoodleUndo();
-    if (this.data.doodleStampMode) {
+    if (this.data.doodleStampMode || this.data.editorTool === 'stamp') {
       this.stampDoodleAt(e.touches[0]);
       return;
     }
     this.paintDoodleAt(e.touches[0]);
+  },
+
+  screenToGridCell(t) {
+    if (!this.doodlePadRect) return null;
+    const rect = this.doodlePadRect;
+    const N = this.data.doodleSize;
+    const pinzi = this.data.doodlePinzi;
+    const z = this.data.doodleZoom || 1;
+    const gx = (t.x - rect.width / 2 - this.doodlePanX) / z + rect.width / 2;
+    const gy = (t.y - rect.height / 2 - this.doodlePanY) / z + rect.height / 2;
+    const r = N - 1 - Math.floor((gy / rect.height) * N);
+    if (r < 0 || r >= N) return null;
+    const off = (pinzi && (r & 1) === 1) ? 0.5 : 0;
+    const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
+    const c = Math.floor((gx / rect.width) * N - off);
+    if (c < 0 || c >= maxC) return null;
+    return { r, c };
+  },
+
+  pickColorAt(t) {
+    const cell = this.screenToGridCell(t);
+    if (!cell || !this.doodleRows) return;
+    const val = samplePixelColor(this.doodleRows, this.data.doodleSize, cell.r, cell.c, this.data.doodlePinzi);
+    if (val < 0) return;
+    app.haptic('medium');
+    if (val === 0) {
+      this.setData({
+        doodleBrush: 0,
+        editorTool: 'eraser'
+      });
+      wx.showToast({ title: this.data.zh ? '已吸取底色（切至橡皮）' : 'Picked ground (Eraser)', icon: 'none', duration: 1100 });
+    } else {
+      this.setData({
+        doodleBrush: val,
+        lastPaintBrush: val,
+        editorTool: 'pen'
+      });
+      wx.showToast({ title: this.data.zh ? `已吸取 #${val} 号花纬色` : `Picked Yarn #${val}`, icon: 'none', duration: 1100 });
+    }
+  },
+
+  floodFillAt(t) {
+    const cell = this.screenToGridCell(t);
+    if (!cell || !this.doodleRows) return;
+    const fillVal = this.data.doodlePinzi
+      ? (this.data.doodleBrush > 0 ? this.data.doodleBrush : 0)
+      : (this.data.doodleBrush > 0 ? 1 : 0);
+    this.pushDoodleUndo();
+    const changed = floodFillGrid(this.doodleRows, this.data.doodleSize, cell.r, cell.c, fillVal, {
+      pinzi: this.data.doodlePinzi,
+      mirrorLR: this.data.doodleMirror,
+      mirrorTB: this.data.doodleMirrorTB
+    });
+    if (changed > 0) {
+      app.haptic('medium');
+      this.drawDoodlePadOnly();
+      this.scheduleDoodlePreview();
+      this.scheduleDoodleSave();
+    }
   },
 
   stampDoodleAt(t) {
@@ -1237,7 +1499,7 @@ Page({
       const dx = e.touches[0].x - e.touches[1].x;
       const dy = e.touches[0].y - e.touches[1].y;
       const dist = Math.hypot(dx, dy);
-      const z = Math.max(1, Math.min(8, Math.round(this.doodlePinchStartZoom * (dist / this.doodlePinchDist) * 2) / 2));
+      const z = Math.max(1, Math.min(12, Math.round(this.doodlePinchStartZoom * (dist / this.doodlePinchDist) * 10) / 10));
       const mid = { x: 0.5 * (e.touches[0].x + e.touches[1].x), y: 0.5 * (e.touches[0].y + e.touches[1].y) };
       const maxPanX = (this.doodlePadRect.width * (z - 1)) / 2;
       const maxPanY = (this.doodlePadRect.height * (z - 1)) / 2;
@@ -1246,13 +1508,13 @@ Page({
         this.doodlePanY = Math.max(-maxPanY, Math.min(maxPanY, this.doodlePanY + (mid.y - this.doodleLastPanTouch.y)));
       }
       this.doodleLastPanTouch = mid;
-      if (z !== this.data.doodleZoom) {
-        this.setData({ doodleZoom: z });
+      if (Math.abs(z - this.data.doodleZoom) >= 0.05) {
+        this.setData({ doodleZoom: z, zoomSliderVal: Math.round(z * 10), doodleZoomText: `${z.toFixed(1)}×` });
       }
       this.drawDoodlePadOnly();
       return;
     }
-    if (this.data.doodlePanMode && this.data.doodleZoom > 1) {
+    if ((this.data.doodlePanMode || this.data.editorTool === 'pan') && this.data.doodleZoom > 1) {
       const t = e.touches[0];
       if (this.doodleLastPanTouch) {
         const z = this.data.doodleZoom;
@@ -1265,7 +1527,7 @@ Page({
       }
       return;
     }
-    if (this.data.doodleStampMode) return; // single tap stamps cleanly without smearing
+    if (this.data.doodleStampMode || this.data.editorTool === 'stamp' || this.data.editorTool === 'eyedropper' || this.data.editorTool === 'fill' || this.data.eyeMode === 'cloth') return;
     this.paintDoodleAt(e.touches[0]);
   },
 
@@ -1363,9 +1625,36 @@ Page({
     const z = this.data.doodleZoom || 1;
     const px = this.doodlePanX || 0;
     const py = this.doodlePanY || 0;
+    const eyeMode = this.data.eyeMode || 'grid';
 
     this.withCachedCanvas('#doodlePadCanvas', (ctx, w, h) => {
       this.doodlePadRect = { width: w, height: h };
+
+      // Eye Mode 3: Full-size Live Li Brocade Woven Cloth right inside the main canvas!
+      if (eyeMode === 'cloth') {
+        ctx.fillStyle = '#242427';
+        ctx.fillRect(0, 0, w, h);
+        const lat = pinzi ? 'pinzi' : 'square';
+        const palId = app.globalData.design.palette;
+        const trimmed = trimMotifGrid({ w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, 0);
+        const tile = composeSingleMotif(trimmed, palId, {
+          lattice: lat,
+          technique: pinzi ? 'brocade' : 'warp_jacquard',
+          warpJacquardPreset: this.data.doodleWarpPreset || 'festival_dual',
+          pad: 2
+        });
+        const woven = weavePanel(tile, { maxFloat: 5, tiePattern: 'twill' });
+        renderCloth(ctx, woven, w, h, {
+          mode: 'face',
+          zoomLevel: 'full',
+          fringe: false,
+          autoRotateLandscape: false,
+          pad: 12,
+          lighting: true
+        });
+        return;
+      }
+
       ctx.fillStyle = colors[0];
       ctx.fillRect(0, 0, w, h);
 
@@ -1377,7 +1666,8 @@ Page({
       const cw = w / N;
       const ch = h / N;
       const effCell = cw * z;
-      const gap = effCell >= 8 ? 0.65 : (effCell >= 4 ? 0.25 : 0);
+      const showGrid = eyeMode === 'grid';
+      const gap = showGrid ? (effCell >= 8 ? 0.55 : (effCell >= 4 ? 0.2 : 0)) : 0;
 
       // Exact viewport culling so 180x180 (32,400 cells) paints at 60 FPS!
       const vx0 = Math.max(0, (0 - w / 2 - px) / z + w / 2);
@@ -1395,12 +1685,10 @@ Page({
       // Batch painted bricks by yarn color (1..5), or lock strictly to pre-wound dual-layer warp column colors in Warp-Jacquard mode!
       if (!pinzi) {
         const wmap = buildWarpJacquardColumnHexes(N, this.data.doodleWarpPreset || 'festival_dual');
-        // 1. Paint lower-layer warp ground strips per column
         for (let c = cLo; c <= cHi; c++) {
           ctx.fillStyle = wmap.lowerHex[c] || colors[0];
           ctx.fillRect(c * cw, vy0, cw + 0.35, vy1 - vy0);
         }
-        // 2. Paint picked-up upper-layer warp cells per column (any non-zero cell raises that column's locked upper warp!)
         for (let c = cLo; c <= cHi; c++) {
           ctx.fillStyle = wmap.upperHex[c] || colors[1];
           ctx.beginPath();
@@ -1432,72 +1720,98 @@ Page({
         }
       }
 
-      // 1-cell fine grid (shown whenever zoomed enough that cells are >= 3.5px)
-      if (effCell >= 3.5) {
-        ctx.strokeStyle = effCell >= 8 ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.14)';
-        ctx.lineWidth = (effCell >= 8 ? 0.75 : 0.45) / z;
-        ctx.beginPath();
-        for (let r = rLo; r <= rHi + 1; r++) {
-          const y = (N - r) * ch;
-          ctx.moveTo(vx0, y);
-          ctx.lineTo(vx1, y);
-        }
-        if (pinzi) {
-          for (let r = rLo; r <= rHi; r++) {
-            const y0 = (N - 1 - r) * ch;
-            const y1 = y0 + ch;
-            const start = (r & 1) === 1 ? 0.5 : 1;
-            const firstX = Math.max(start, Math.floor(cLo) + ((r & 1) === 1 ? 0.5 : 0));
-            for (let x = firstX; x <= Math.min(N, cHi + 1); x += 1) {
-              ctx.moveTo(x * cw, y0);
-              ctx.lineTo(x * cw, y1);
+      if (showGrid) {
+        // 1-cell fine grid (8bit Painter crisp grid lines)
+        if (effCell >= 3.2) {
+          ctx.strokeStyle = effCell >= 8 ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.16)';
+          ctx.lineWidth = (effCell >= 8 ? 0.8 : 0.45) / z;
+          ctx.beginPath();
+          for (let r = rLo; r <= rHi + 1; r++) {
+            const y = (N - r) * ch;
+            ctx.moveTo(vx0, y);
+            ctx.lineTo(vx1, y);
+          }
+          if (pinzi) {
+            for (let r = rLo; r <= rHi; r++) {
+              const y0 = (N - 1 - r) * ch;
+              const y1 = y0 + ch;
+              const start = (r & 1) === 1 ? 0.5 : 1;
+              const firstX = Math.max(start, Math.floor(cLo) + ((r & 1) === 1 ? 0.5 : 0));
+              for (let x = firstX; x <= Math.min(N, cHi + 1); x += 1) {
+                ctx.moveTo(x * cw, y0);
+                ctx.lineTo(x * cw, y1);
+              }
+            }
+          } else {
+            for (let c = cLo; c <= cHi + 1; c++) {
+              ctx.moveTo(c * cw, vy0);
+              ctx.lineTo(c * cw, vy1);
             }
           }
-        } else {
-          for (let c = cLo; c <= cHi + 1; c++) {
-            ctx.moveTo(c * cw, vy0);
-            ctx.lineTo(c * cw, vy1);
-          }
+          ctx.stroke();
+        }
+
+        // Bold 5-cell / 10-cell loom counting guide lines (graph paper style for Youmei!)
+        const majorStep = N >= 60 ? 10 : 5;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.44)';
+        ctx.lineWidth = 1.05 / z;
+        ctx.beginPath();
+        for (let r = majorStep; r < N; r += majorStep) {
+          const y = (N - r) * ch;
+          if (y >= vy0 && y <= vy1) { ctx.moveTo(vx0, y); ctx.lineTo(vx1, y); }
+        }
+        for (let c = majorStep; c < N; c += majorStep) {
+          const x = c * cw;
+          if (x >= vx0 && x <= vx1) { ctx.moveTo(x, vy0); ctx.lineTo(x, vy1); }
         }
         ctx.stroke();
-      }
 
-      // Bold 5-cell / 10-cell loom counting guide lines (like real weaving graph paper!)
-      const majorStep = N >= 60 ? 10 : 5;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
-      ctx.lineWidth = 1.0 / z;
-      ctx.beginPath();
-      for (let r = majorStep; r < N; r += majorStep) {
-        const y = (N - r) * ch;
-        if (y >= vy0 && y <= vy1) { ctx.moveTo(vx0, y); ctx.lineTo(vx1, y); }
-      }
-      for (let c = majorStep; c < N; c += majorStep) {
-        const x = c * cw;
-        if (x >= vx0 && x <= vx1) { ctx.moveTo(x, vy0); ctx.lineTo(x, vy1); }
-      }
-      ctx.stroke();
-
-      // Gold symmetry axis lines — aligned 100% dead-center with the exact mirror reflection coordinates!
-      if (this.data.doodleMirror || this.data.doodleMirrorTB) {
+        // Crisp 8bit-Painter center crosshair axis (always subtle, gold when mirror active)
         const mirrorAxisX = (N * 0.5) * cw;
         const mirrorMaxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
         const mirrorAxisY = (N - 0.5 - mirrorMaxR * 0.5) * ch;
-        ctx.strokeStyle = 'rgba(217, 154, 28, 0.92)';
-        ctx.lineWidth = 1.6 / z;
-        ctx.setLineDash([4 / z, 4 / z]);
+        ctx.strokeStyle = this.data.doodleMirror ? 'rgba(232, 180, 74, 0.94)' : 'rgba(255, 255, 255, 0.52)';
+        ctx.lineWidth = (this.data.doodleMirror ? 1.6 : 1.0) / z;
+        if (this.data.doodleMirror) ctx.setLineDash([4 / z, 4 / z]);
         ctx.beginPath();
-        if (this.data.doodleMirror) {
-          ctx.moveTo(mirrorAxisX, vy0);
-          ctx.lineTo(mirrorAxisX, vy1);
-        }
-        if (this.data.doodleMirrorTB) {
-          ctx.moveTo(vx0, mirrorAxisY);
-          ctx.lineTo(vx1, mirrorAxisY);
-        }
+        ctx.moveTo(mirrorAxisX, vy0);
+        ctx.lineTo(mirrorAxisX, vy1);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = this.data.doodleMirrorTB ? 'rgba(232, 180, 74, 0.94)' : 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = (this.data.doodleMirrorTB ? 1.6 : 0.9) / z;
+        if (this.data.doodleMirrorTB) ctx.setLineDash([4 / z, 4 / z]);
+        ctx.beginPath();
+        ctx.moveTo(vx0, mirrorAxisY);
+        ctx.lineTo(vx1, mirrorAxisY);
         ctx.stroke();
         ctx.setLineDash([]);
       }
       ctx.restore();
+
+      // Screen-space crisp coordinate counting ruler ticks along top & left edges (when grid visible)
+      if (showGrid) {
+        const majorStep = N >= 60 ? 10 : 5;
+        ctx.fillStyle = 'rgba(255, 248, 236, 0.85)';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (let c = majorStep; c < N; c += majorStep) {
+          const sx = (c * cw - w / 2) * z + w / 2 + px;
+          if (sx > 14 && sx < w - 12) {
+            ctx.fillText(String(c), sx, 2);
+          }
+        }
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        for (let r = majorStep; r < N; r += majorStep) {
+          const sy = ((N - r) * ch - h / 2) * z + h / 2 + py;
+          if (sy > 14 && sy < h - 10) {
+            ctx.fillText(String(r), 3, sy);
+          }
+        }
+      }
     });
   },
 
@@ -1541,64 +1855,67 @@ Page({
    */
   onDownloadDoodleChart() {
     if (this.data.savingChart || !this.doodleRows) return;
-    app.haptic('medium');
-    const zh = this.data.zh;
-    const N = this.data.doodleSize;
-    const pinzi = this.data.doodlePinzi;
-    const outW = N > 100 ? 2880 : 2200;
-    const outH = N > 100 ? 3100 : 2400;
-    this.setData({ savingChart: true });
+    const doDownload = () => {
+      app.haptic('medium');
+      const zh = this.data.zh;
+      const N = this.data.doodleSize;
+      const pinzi = this.data.doodlePinzi;
+      const outW = N > 100 ? 2880 : 2200;
+      const outH = N > 100 ? 3100 : 2400;
+      this.setData({ savingChart: true, showMoreDrawer: false });
 
-    const q = wx.createSelectorQuery().in(this);
-    q.select('#chartExportCanvas').fields({ node: true }).exec((res) => {
-      if (!res || !res[0] || !res[0].node) {
-        this.setData({ savingChart: false });
-        wx.showToast({ title: zh ? '导出画布未就绪' : 'Export canvas not ready', icon: 'none' });
-        return;
-      }
-      try {
-        const canvas = res[0].node;
-        const ctx = canvas.getContext('2d');
-        canvas.width = outW;
-        canvas.height = outH;
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, outW, outH);
+      const q = wx.createSelectorQuery().in(this);
+      q.select('#chartExportCanvas').fields({ node: true }).exec((res) => {
+        if (!res || !res[0] || !res[0].node) {
+          this.setData({ savingChart: false });
+          wx.showToast({ title: zh ? '导出画布未就绪' : 'Export canvas not ready', icon: 'none' });
+          return;
+        }
+        try {
+          const canvas = res[0].node;
+          const ctx = canvas.getContext('2d');
+          canvas.width = outW;
+          canvas.height = outH;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, outW, outH);
 
-        renderArtisanChart(ctx, { w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, outW, outH, {
-          zh,
-          colors: this.data.brushColors
-        });
+          renderArtisanChart(ctx, { w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, outW, outH, {
+            zh,
+            colors: this.data.brushColors
+          });
 
-        wx.canvasToTempFilePath({
-          canvas,
-          x: 0, y: 0, width: outW, height: outH,
-          destWidth: outW, destHeight: outH,
-          fileType: 'png',
-          quality: 1,
-          success: (tmp) => {
-            if (!tmp || !tmp.tempFilePath) {
-              this.setData({ savingChart: false });
-              wx.showToast({ title: zh ? '图纸生成失败' : 'Chart export failed', icon: 'none' });
-              return;
-            }
-            app.saveImageSmart(tmp.tempFilePath, zh, (ok) => {
-              this.setData({ savingChart: false });
-              if (ok && !app.globalData.isDesktop) {
-                wx.showToast({ title: zh ? `${N}×${N} 高清图纸已存相册` : `${N}×${N} chart saved`, icon: 'success' });
+          wx.canvasToTempFilePath({
+            canvas,
+            x: 0, y: 0, width: outW, height: outH,
+            destWidth: outW, destHeight: outH,
+            fileType: 'png',
+            quality: 1,
+            success: (tmp) => {
+              if (!tmp || !tmp.tempFilePath) {
+                this.setData({ savingChart: false });
+                wx.showToast({ title: zh ? '图纸生成失败' : 'Chart export failed', icon: 'none' });
+                return;
               }
-            });
-          },
-          fail: () => {
-            this.setData({ savingChart: false });
-            wx.showToast({ title: zh ? '图纸导出失败' : 'Chart export failed', icon: 'none' });
-          }
-        });
-      } catch (err) {
-        console.error('[librocade] chart download error:', err);
-        this.setData({ savingChart: false });
-        wx.showToast({ title: zh ? '图纸导出失败' : 'Chart export failed', icon: 'none' });
-      }
-    });
+              app.saveImageSmart(tmp.tempFilePath, zh, (ok) => {
+                this.setData({ savingChart: false });
+                if (ok && !app.globalData.isDesktop) {
+                  wx.showToast({ title: zh ? `${N}×${N} 高清图纸已存相册` : `${N}×${N} chart saved`, icon: 'success' });
+                }
+              });
+            },
+            fail: () => {
+              this.setData({ savingChart: false });
+              wx.showToast({ title: zh ? '图纸导出失败' : 'Chart export failed', icon: 'none' });
+            }
+          });
+        } catch (err) {
+          console.error('[librocade] chart download error:', err);
+          this.setData({ savingChart: false });
+          wx.showToast({ title: zh ? '图纸导出失败' : 'Chart export failed', icon: 'none' });
+        }
+      });
+    };
+    app.guideRegistrationIfNeeded(this.data.zh, this.data.zh ? '下载高清图纸' : 'saving chart', doDownload);
   },
 
   onWeaveDoodleIntoCloth() {
@@ -1641,7 +1958,7 @@ Page({
     }
     app.globalData.pendingStudioMode = 'face';
     app.persistState({ recordRecent: true });
-    wx.navigateBack({ delta: 1 });
+    wx.switchTab({ url: '/pages/studio/index' });
   },
 
   onShareAppMessage() {

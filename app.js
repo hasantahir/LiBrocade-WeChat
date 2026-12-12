@@ -7,6 +7,8 @@ const { PALETTES, setPhotoPalette } = require('./engine/palettes');
 const { CENTRE_MODES, FIGURE_META } = require('./engine/motifs');
 const { decodeRemixCode } = require('./engine/remix-qr');
 const storage = require('./engine/storage');
+const terms = require('./engine/terms');
+const auth = require('./engine/auth');
 
 const FORMAT_BASE = {
   heritage_indigo:  { nc: 156, nr: 132, cells: 3, defaultFringe: 'vertical',   nameZh: '鸟鹿多层锦', nameEn: 'Indigo Narrative' },
@@ -89,6 +91,11 @@ App({
       postcard: null
     },
     pendingStudioMode: '',
+    pendingCreateTab: '',
+    pendingOpenAuth: false,
+    exportRegPrompted: false,
+    featureFlags: terms.FEATURE_FLAGS,
+    brand: terms.BRAND,
     launchedFromShare: false,
     sharedBlessingId: '',
     previousDraft: null
@@ -678,11 +685,11 @@ App({
 
     const shareTitle = zh
       ? (customTitle
-        ? `「${customTitle}」我织了一幅${fmt.nameZh}（${pal.nameZh}），点开看看`
-        : `我刚织了一幅「${fmt.nameZh} · ${motifSummaryZh}」，点开就能改色换纹`)
+        ? `「${customTitle}」海岛天书 · ${fmt.nameZh}（${pal.nameZh}）`
+        : `海岛天书 · 我设计了一幅「${fmt.nameZh} · ${motifSummaryZh}」`)
       : (customTitle
-        ? `"${customTitle}" — Handwoven ${fmt.nameEn} (${pal.nameEn})`
-        : `I wove a Hainan Li Brocade: ${fmt.nameEn} · ${motifSummaryEn}`);
+        ? `"${customTitle}" — HAIDAOTIANSHU ${fmt.nameEn} (${pal.nameEn})`
+        : `HAIDAOTIANSHU · Li Brocade Pattern: ${fmt.nameEn} · ${motifSummaryEn}`);
 
     const query = this.getShareQuery(opts);
     return {
@@ -768,12 +775,55 @@ App({
     return false;
   },
 
+  /**
+   * Option A compliance helper: allow frictionless trial of drawing/weaving,
+   * and gently guide unregistered users to complete creator registration (phone + Terms)
+   * on first export/archive without hard-locking the tool.
+   */
+  guideRegistrationIfNeeded(zh, actionLabel, onContinue, opts = {}) {
+    const profile = auth.loadProfile();
+    if (profile) {
+      if (typeof onContinue === 'function') onContinue();
+      return true;
+    }
+    const forcePrompt = !!opts.forcePrompt;
+    if (!forcePrompt && this.globalData.exportRegPrompted) {
+      if (typeof onContinue === 'function') onContinue();
+      return false;
+    }
+    this.globalData.exportRegPrompted = true;
+    if (typeof wx === 'undefined' || typeof wx.showModal !== 'function') {
+      if (typeof onContinue === 'function') onContinue();
+      return false;
+    }
+    wx.showModal({
+      title: zh ? '创作者登记提醒' : 'Creator Registration',
+      content: zh
+        ? `按合规备案要求，建议登记创作者手机号并确认《使用须知》后再${actionLabel || '导出/存档'}作品（登记仅需 20 秒，数据保存在本机）。`
+        : `For compliance and attribution, we recommend registering your phone and agreeing to the Terms of Use before ${actionLabel || 'exporting/archiving'}.`,
+      confirmText: zh ? '去登记' : 'Register',
+      cancelText: zh ? '先继续' : 'Continue',
+      success: (res) => {
+        if (res && res.confirm) {
+          this.globalData.pendingOpenAuth = true;
+          wx.switchTab({ url: '/pages/mine/index' });
+        } else if (typeof onContinue === 'function') {
+          onContinue();
+        }
+      },
+      fail: () => {
+        if (typeof onContinue === 'function') onContinue();
+      }
+    });
+    return false;
+  },
+
   syncTabBarLang() {
     if (typeof wx === 'undefined' || typeof wx.setTabBarItem !== 'function') return;
     const isZh = this.globalData.lang !== 'en';
     const labels = isZh
-      ? ['文化介绍', '织锦学习', '符号及创作', '我的']
-      : ['Culture', 'Learn', 'Studio', 'Mine'];
+      ? ['绘稿', '织布机', '我的']
+      : ['Draw', 'Loom', 'Mine'];
     for (let i = 0; i < labels.length; i++) {
       try { wx.setTabBarItem({ index: i, text: labels[i] }); } catch (e) {}
     }
