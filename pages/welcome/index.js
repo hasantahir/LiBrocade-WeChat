@@ -43,7 +43,9 @@ Page({
     // Login fields
     loginContact: '',
     loginPassword: '',
-    authAgreed: false
+    authAgreed: false,
+    wxPhoneQuickEnabled: !!terms.FEATURE_FLAGS.enableWxPhoneQuickVerify,
+    wxPhoneBusy: false
   },
 
   _codeTimer: null,
@@ -359,6 +361,63 @@ Page({
       return;
     }
     this.finishAuthSuccess(res.profile);
+  },
+
+  onTapQuickPhoneNeedAgree() {
+    app.haptic();
+    wx.showToast({
+      title: this.data.zh ? '请先勾选下方《使用须知与作者权责协议》' : 'Please tick the Terms box below first',
+      icon: 'none'
+    });
+  },
+
+  onWechatPhoneQuickVerify(e) {
+    const zh = this.data.zh;
+    if (this.data.wxPhoneBusy) return;
+    const detail = (e && e.detail) || {};
+    if (!detail.code) {
+      const msg = String(detail.errMsg || '');
+      if (msg.indexOf('deny') >= 0 || msg.indexOf('cancel') >= 0) {
+        wx.showToast({ title: zh ? '你取消了手机号授权' : 'Phone authorization cancelled', icon: 'none' });
+      } else {
+        wx.showToast({
+          title: zh ? '当前暂未开通微信快捷手机号权限，请用下方方式登记' : 'WeChat quick phone unavailable — use form below',
+          icon: 'none',
+          duration: 2400
+        });
+      }
+      return;
+    }
+    if (!wx.cloud || typeof wx.cloud.callFunction !== 'function') {
+      wx.showToast({ title: zh ? '请先在开发者工具开启微信云开发' : 'Enable WeChat CloudBase first', icon: 'none' });
+      return;
+    }
+    this.setData({ wxPhoneBusy: true });
+    wx.cloud.callFunction({
+      name: 'getPhoneNumber',
+      data: { code: detail.code },
+      success: (res) => {
+        this.setData({ wxPhoneBusy: false });
+        const payload = (res && res.result) || {};
+        if (!payload.ok || !payload.phone) {
+          wx.showToast({ title: zh ? '手机号核验失败，请用下方方式登记' : 'Phone verification failed', icon: 'none' });
+          return;
+        }
+        const loginRes = auth.completeWechatPhoneLogin({
+          phone: payload.phone,
+          nickname: this.data.regNickname,
+          role: this.data.regRole,
+          agreedPrivacy: true
+        });
+        if (loginRes.ok && loginRes.profile) {
+          this.finishAuthSuccess(loginRes.profile);
+        }
+      },
+      fail: () => {
+        this.setData({ wxPhoneBusy: false });
+        wx.showToast({ title: zh ? '云端核验暂未就绪，请用下方方式登记' : 'Cloud verify unavailable', icon: 'none' });
+      }
+    });
   },
 
   onSubmitLogin() {

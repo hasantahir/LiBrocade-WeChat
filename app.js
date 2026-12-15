@@ -133,6 +133,14 @@ App({
 
   onLaunch(options) {
     this.computeNavMetrics();
+    if (terms.FEATURE_FLAGS.enableWxPhoneQuickVerify && typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.init === 'function') {
+      try {
+        wx.cloud.init({
+          env: terms.FEATURE_FLAGS.cloudEnvId || undefined,
+          traceUser: true
+        });
+      } catch (e) {}
+    }
     this.globalData.lang = this.detectSystemLang();
     this.globalData.careMode = this.detectCareMode();
     const hadSaved = this.restorePersistedState();

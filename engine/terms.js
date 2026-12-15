@@ -11,7 +11,10 @@ const FEATURE_FLAGS = Object.freeze({
   enableCulture: false,
   enableLearn: false,
   enablePayment: false,
-  enableUgc: false
+  enableUgc: false,
+  // Flip to true after completing non-personal WeChat entity verification + deploying cloudfunctions/getPhoneNumber
+  enableWxPhoneQuickVerify: false,
+  cloudEnvId: ''
 });
 
 const BRAND = Object.freeze({

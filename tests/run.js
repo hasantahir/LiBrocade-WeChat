@@ -2082,6 +2082,21 @@ function recordingCtx() {
       blankSqPdf.startsWith('%PDF-1.4') && blankSqPdf.includes('Blank Square Grid Paper') &&
       beforeBreak.isLR && !afterBreak.isLR && afterBreak.lrDiffPairs === 1 && fixedCnt === 1 && afterFix.isLR,
       `colorPdf=${colorBooklet.length}B, bwPdf=${bwBooklet.length}B, blankPdf=${blankPinziPdf.length}B, symFix=${fixedCnt}`);
+
+    // 10ad. Toggle-Ready WeChat Official Phone Quick-Verify Component + CloudBase Function
+    const cfIdxPath = path.join(ROOT, 'cloudfunctions/getPhoneNumber/index.js');
+    const cfPkgPath = path.join(ROOT, 'cloudfunctions/getPhoneNumber/package.json');
+    const cfCode = fs.readFileSync(cfIdxPath, 'utf8');
+    const quickRes = auth.completeWechatPhoneLogin({ phone: '13912345678', nickname: '黎锦织娘', role: 'artisan', agreedPrivacy: true });
+    const welcomeWxmlNow = fs.readFileSync(path.join(ROOT, 'pages/welcome/index.wxml'), 'utf8');
+    check('WeChat Quick-Phone Verify button, CloudBase function & toggle flag ready for verified entity',
+      terms.FEATURE_FLAGS.enableWxPhoneQuickVerify === false &&
+      fs.existsSync(cfPkgPath) &&
+      cfCode.includes('cloud.openapi.phonenumber.getPhoneNumber') &&
+      welcomeWxmlNow.includes('open-type="getPhoneNumber"') &&
+      welcomeWxmlNow.includes('onWechatPhoneQuickVerify') &&
+      quickRes.ok && quickRes.profile.phone === '13912345678',
+      `defaultEnabled=${terms.FEATURE_FLAGS.enableWxPhoneQuickVerify}, phone=${quickRes.profile && quickRes.profile.phone}`);
   }
 
   setDesign({});

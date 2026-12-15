@@ -123,6 +123,26 @@ function registerAccount(input) {
   return { ok: true, profile };
 }
 
+function completeWechatPhoneLogin(input) {
+  if (!input || !input.agreedPrivacy) return { ok: false, reason: 'terms_required' };
+  const phone = normalizePhone(input.phone);
+  if (!isValidPhone(phone)) return { ok: false, reason: 'invalid_phone' };
+  const key = normalizeAccountKey(phone);
+  const existing = loadAccounts().find((a) => a && a.key === key);
+  const nickname = String(input.nickname || (existing && existing.nickname) || `织友${key.slice(-4)}`).trim().slice(0, 24);
+  const role = input.role || (existing && existing.role) || 'artisan';
+  const profile = saveProfile({
+    nickname,
+    phone,
+    contact: phone,
+    role,
+    agreedPrivacy: true,
+    uid: (existing && existing.uid) || undefined,
+    registeredAt: (existing && existing.createdAt) || Date.now()
+  });
+  return { ok: true, profile };
+}
+
 function loginAccount(input) {
   if (!input) return { ok: false, reason: 'empty' };
   const contact = String(input.contact || input.phone || '').trim();
@@ -320,6 +340,7 @@ module.exports = {
   loadAccounts,
   registerAccount,
   loginAccount,
+  completeWechatPhoneLogin,
   maskPhone,
   evaluateLicenseTier,
   loadProfile,

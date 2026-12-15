@@ -108,6 +108,25 @@
           </text>
         </view>
 
+        <!-- Toggle-ready WeChat Official Phone Quick-Verify Button (activates once entity verified + CloudBase deployed) -->
+        <view wx:if="{{wxPhoneQuickEnabled}}" class="wx-quick-wrap">
+          <button
+            wx:if="{{authAgreed}}"
+            class="wx-quick-btn"
+            open-type="getPhoneNumber"
+            bindgetphonenumber="onWechatPhoneQuickVerify"
+            hover-class="cta-press"
+          >
+            {{wxPhoneBusy ? (zh ? '正在核验微信手机号...' : 'Verifying...') : (zh ? '📱 微信手机号一键快捷登录' : '📱 Quick Sign In with WeChat Phone')}}
+          </button>
+          <view wx:else class="wx-quick-btn wx-quick-btn-need-agree" catchtap="onTapQuickPhoneNeedAgree" hover-class="btn-press">
+            {{zh ? '📱 微信手机号一键快捷登录（请先勾选下方须知）' : '📱 WeChat Quick Phone (tick Terms below first)'}}
+          </view>
+          <view class="wx-quick-divider">
+            <text class="wx-quick-divider-txt">{{zh ? '或使用下方账号密码' : 'or use account below'}}</text>
+          </view>
+        </view>
+
         <!-- Register Form -->
         <block wx:if="{{authMode === 'register'}}">
           <view class="field-group">
