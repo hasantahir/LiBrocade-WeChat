@@ -125,6 +125,13 @@
   white-space: nowrap;
 }
 
+.nav-brand-logo {
+  width: 32rpx;
+  height: 30rpx;
+  margin-right: 8rpx;
+  flex-shrink: 0;
+}
+
 .nav-brand {
   font-size: 12px;
   font-weight: 700;
@@ -1292,6 +1299,12 @@
 .is-landscape .nav-pill {
   padding: 0 12px;
   border-radius: 999px;
+}
+
+.is-landscape .nav-brand-logo {
+  width: 18px;
+  height: 17px;
+  margin-right: 5px;
 }
 
 .is-landscape .nav-brand {

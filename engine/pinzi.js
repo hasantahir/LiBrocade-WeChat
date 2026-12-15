@@ -781,8 +781,14 @@ function composePanel(state, customMotif) {
   const stampFitted = (figId, cx, cy, maxW, maxH, slots, flipX = false) => {
     let m = (figId === 'custom' && customMotif) ? customMotif : getFigure(figId);
     const sc = Math.min(maxW / Math.max(8, m.w), maxH / Math.max(8, m.h));
-    // Preserve exact 1:1 stitches on high-res custom motifs when scale is already near 1.0
-    if (!(figId === 'custom' && Math.abs(sc - 1.0) < 0.14)) {
+    const exactCustom = figId === 'custom' && state.customFitMode !== 'stretch';
+    if (exactCustom) {
+      // Preserve artisan's hand-drawn stitches 1:1 (never inflate/distort strokes!).
+      // Only shrink proportionally if the motif physically overflows the available cloth span.
+      if (m.w > maxW || m.h > maxH) {
+        m = resampleMotif(m, sc);
+      }
+    } else if (!(figId === 'custom' && Math.abs(sc - 1.0) < 0.14)) {
       m = resampleMotif(m, sc);
     }
     stampMotif(grid, nc, nr, m, cx, cy, slots, {
@@ -1736,7 +1742,7 @@ function weavePanel(panel, userOpts = {}) {
   const tiePattern = (isEmbroidery || isWarpJacquard) ? 'none' : (userOpts.tiePattern || 'twill');
   const backCarry = isEmbroidery ? 0 : (userOpts.backCarry !== undefined ? userOpts.backCarry : 10);
   const stitch = userOpts.stitch || 2;
-  const warpAspect = userOpts.warpAspect || (isEmbroidery ? 1.0 : (panel.lattice === 'pinzi' ? 0.80 : 0.92));
+  const warpAspect = userOpts.warpAspect || (isEmbroidery ? 1.0 : (panel.lattice === 'pinzi' ? 0.94 : 0.96));
 
   const { nc, nr, grid, isGround } = panel;
   const runs = [];

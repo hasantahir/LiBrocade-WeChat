@@ -5,7 +5,10 @@
     <view class="topbar-inner" style="height: {{navHeight}}px;">
       <view class="topbar-left">
         <view wx:if="{{activeTab === 'upload'}}" class="tb-back-chip" data-tab="doodle" catchtap="onSwitchTab" hover-class="box-press">‹ {{zh ? '返回绘稿' : 'Pad'}}</view>
-        <text wx:else class="topbar-brand">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</text>
+        <view wx:else class="topbar-brand-wrap">
+          <image class="topbar-logo-ico" src="/assets/brand/logo-light.png" mode="aspectFit" />
+          <text class="topbar-brand">{{zh ? '海岛天书' : 'LIBROCODE'}}</text>
+        </view>
       </view>
       <view wx:if="{{activeTab === 'doodle'}}" class="topbar-actions">
         <view class="tb-icon-btn {{canUndoDoodle ? '' : 'tb-icon-dim'}}" catchtap="onUndoDoodle" hover-class="box-press" aria-label="Undo">↶</view>
@@ -74,6 +77,18 @@
     <!-- Main Workspace (Clean Cream Graph Paper on Calm Charcoal Desk; Split-Pane on Wide MacBook) -->
     <view class="immersive-workspace">
       <view class="canvas-stage">
+        <view wx:if="{{symCheckBanner}}" class="sym-check-bar">
+          <text class="sym-check-txt">{{symCheckBanner}}</text>
+          <view class="sym-check-acts">
+            <view wx:if="{{symDiffCount > 0}}" class="sym-fix-btn" catchtap="onFixLeftRightSymmetry" hover-class="box-press">{{zh ? '一键修对称' : 'Auto-Fix'}}</view>
+            <view class="sym-close-btn" catchtap="onClearSymmetryCheck" hover-class="box-press">✕</view>
+          </view>
+        </view>
+        <view wx:if="{{hasTraceUnderlay}}" class="trace-pill-bar">
+          <text class="trace-pill-lbl">🖼️ {{zh ? '底图临摹' : 'Trace'}}</text>
+          <view class="trace-pill-btn" catchtap="onCycleTraceOpacity" hover-class="box-press">{{traceOpacity < 0.45 ? (zh ? '调浓一点' : 'Darker') : (zh ? '调淡一点' : 'Lighter')}}</view>
+          <view class="trace-pill-btn trace-pill-del" catchtap="onClearTraceUnderlay" hover-class="box-press">{{zh ? '撤掉底图' : 'Clear'}}</view>
+        </view>
         <view wx:if="{{eyeMode !== 'grid'}}" class="eye-mode-pill" catchtap="onCycleEyeMode">
           {{eyeMode === 'cloth' ? (zh ? '🧵 实织效果预览（点画布回到格纸）' : '🧵 Woven Preview (tap to edit)') : (zh ? '👁 无网格纯图预览' : '👁 Clean View')}}
         </view>
@@ -475,12 +490,20 @@
           </view>
           <view class="drawer-act-card" catchtap="onDownloadDoodleChart" hover-class="box-press">
             <text class="drawer-act-ico">📥</text>
-            <view class="drawer-act-txt">{{savingChart ? (zh ? '生成中...' : 'Saving...') : (zh ? '下载高清编号图纸' : 'Save HD Chart')}}</view>
+            <view class="drawer-act-txt">{{savingChart ? (zh ? '生成中...' : 'Saving...') : (zh ? '存高清格纸图' : 'Save HD Chart')}}</view>
+          </view>
+          <view class="drawer-act-card" catchtap="onCheckSymmetry" hover-class="box-press">
+            <text class="drawer-act-ico">🪞</text>
+            <view class="drawer-act-txt">{{zh ? '检查对不对称' : 'Check Symmetry'}}</view>
+          </view>
+          <view class="drawer-act-card" catchtap="onPickTraceUnderlay" hover-class="box-press">
+            <text class="drawer-act-ico">🖼️</text>
+            <view class="drawer-act-txt">{{zh ? '垫底图照着描' : 'Trace Underlay'}}</view>
           </view>
         </view>
         <view class="row" style="gap: 10rpx; margin-top: 12rpx;">
-          <view class="btn-secondary flex-1" style="padding: 14rpx; font-size: 22rpx;" catchtap="onRecognizeDoodleSymbol">🔍 {{zh ? '识别相似传统符号' : 'Match Symbol'}}</view>
-          <view class="btn-secondary flex-1" style="padding: 14rpx; font-size: 22rpx;" catchtap="onCycleEraserSize">🧽 {{zh ? '橡皮大小：' + (eraserSize === 3 ? '3×3' : '1×1') : 'Eraser ' + eraserSize + '×' + eraserSize}}</view>
+          <view class="btn-secondary flex-1" style="padding: 14rpx; font-size: 22rpx;" catchtap="onExportBlankPaperPdf">🖨️ {{zh ? '打印 A4 空白格子纸' : 'Blank A4 Grid PDF'}}</view>
+          <view class="btn-secondary flex-1" style="padding: 14rpx; font-size: 22rpx;" catchtap="onRecognizeDoodleSymbol">🔍 {{zh ? '找相似老纹样' : 'Match Symbol'}}</view>
         </view>
 
         <!-- Recognized Symbols Result inside Drawer -->

@@ -1,0 +1,210 @@
+<view class="welcome-root {{isDesktop ? 'welcome-desktop' : ''}}">
+  <!-- Full-bleed atmospheric Hainan Li boat-house & brocade backdrop (extracted from 首页.psd) -->
+  <image class="hero-bg" src="/assets/brand/hero-bg.jpg" mode="aspectFill" />
+  <view class="hero-scrim"></view>
+
+  <!-- Safe top bar: back button (when gated/sub-view) + 中 | EN toggle -->
+  <view class="top-bar" style="padding-top: {{navTop}}px; padding-right: {{navRightPad}}px;">
+    <view wx:if="{{viewMode !== 'cover'}}" class="top-back-btn" catchtap="onTopBack" hover-class="btn-press">
+      ‹ {{zh ? (returnToCaller && viewMode === 'auth' ? '返回' : '回首页') : (returnToCaller && viewMode === 'auth' ? 'Back' : 'Home')}}
+    </view>
+    <view wx:else class="top-spacer"></view>
+    <view class="lang-toggle" catchtap="onToggleLang" hover-class="btn-press">
+      <text class="lang-opt {{zh ? 'lang-opt-on' : ''}}">中</text>
+      <text class="lang-sep">|</text>
+      <text class="lang-opt {{!zh ? 'lang-opt-on' : ''}}">EN</text>
+    </view>
+  </view>
+
+  <!-- ============================================================ -->
+  <!-- VIEW 1: COVER HOME (首页.psd / 首页-英文.psd)                -->
+  <!-- ============================================================ -->
+  <view wx:if="{{viewMode === 'cover'}}" class="cover-stage">
+    <view class="cover-brand">
+      <image class="cover-logo" src="/assets/brand/logo-light.png" mode="aspectFit" />
+      <view class="cover-sub">{{zh ? brand.subZh : brand.subEn}}</view>
+      <view class="cover-tagline">{{zh ? brand.taglineZh : brand.taglineEn}}</view>
+    </view>
+
+    <view class="cover-actions">
+      <!-- Signed-in friendly badge if already logged in -->
+      <view wx:if="{{profile}}" class="signed-pill">
+        <text class="signed-dot">●</text>
+        <text class="signed-txt">{{zh ? ('欢迎回来，' + profile.nickname) : ('Welcome back, ' + profile.nickname)}}</text>
+      </view>
+
+      <!-- Main Hero CTA: Enter Drawing (frictionless, no login required to try!) -->
+      <view class="cta-enter" catchtap="onEnterDrawing" hover-class="cta-press">
+        <text class="cta-enter-txt">{{zh ? '进入绘图' : 'Enter Drawing'}}</text>
+      </view>
+      <view class="cta-hint">
+        {{zh ? '不用注册也能先画图看效果 · 导图和拍图时再登录签权责' : 'Try drawing freely · Sign in later when exporting or scanning photos'}}
+      </view>
+
+      <!-- Dual Circular Buttons: Log in / Register (UI.pdf exact visual) -->
+      <view class="circle-row">
+        <view class="circle-btn" catchtap="onOpenLogin" hover-class="btn-press">
+          <text class="circle-btn-txt">{{zh ? '登录' : 'Log in'}}</text>
+        </view>
+        <view class="circle-btn" catchtap="onOpenRegister" hover-class="btn-press">
+          <text class="circle-btn-txt">{{zh ? '注册' : 'Register'}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="cover-foot">
+      <text class="cover-foot-link" catchtap="onPeekTerms">{{zh ? '查看《使用须知》' : 'View Terms of Use'}}</text>
+    </view>
+  </view>
+
+  <!-- ============================================================ -->
+  <!-- VIEW 2: TERMS OF USE (使用须知.psd / 使用须知-英文.psd)       -->
+  <!-- ============================================================ -->
+  <view wx:if="{{viewMode === 'terms'}}" class="terms-stage">
+    <view class="terms-card">
+      <view class="terms-title">{{termsData.title}}</view>
+      <scroll-view scroll-y class="terms-scroll">
+        <view wx:for="{{termsData.items}}" wx:key="*this" class="terms-clause">{{item}}</view>
+      </scroll-view>
+      <view class="terms-check-row" catchtap="onToggleTermsCheck" hover-class="btn-press">
+        <view class="terms-box {{termsChecked ? 'terms-box-on' : ''}}">
+          <text wx:if="{{termsChecked}}" class="terms-tick">✓</text>
+        </view>
+        <text class="terms-check-lbl">{{termsData.checkbox}}</text>
+      </view>
+    </view>
+
+    <view class="terms-confirm-wrap">
+      <view class="terms-confirm-circle {{termsChecked ? '' : 'terms-confirm-dim'}}" catchtap="onConfirmTerms" hover-class="cta-press">
+        <text class="terms-confirm-txt">{{zh ? '确认' : 'Confirm'}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ============================================================ -->
+  <!-- VIEW 3: LOGIN / REGISTER CARD (登录页.psd / 登录页-英文.psd)  -->
+  <!-- ============================================================ -->
+  <scroll-view wx:if="{{viewMode === 'auth'}}" scroll-y class="auth-scroll">
+    <view class="auth-stage">
+      <view class="auth-card">
+        <view class="auth-head">
+          <image class="auth-logo" src="/assets/brand/logo-color.png" mode="aspectFit" />
+          <view class="auth-title">
+            {{authMode === 'register' ? (zh ? '注册账号' : 'Register an account') : (zh ? '登录海岛天书' : 'Sign in to LIBROCODE')}}
+          </view>
+          <view class="auth-sub">
+            {{authMode === 'register'
+              ? (zh ? '加入海岛天书，记录并保护你的每一幅原创纹样' : 'Join LIBROCODE and credit every pattern you create')
+              : (zh ? '登录后可放心导出图纸、拍照识纹并存档作品' : 'Sign in to export charts, scan photos & archive works')}}
+          </view>
+        </view>
+
+        <!-- Plain-language notice when redirected from Export / Photo / Save -->
+        <view wx:if="{{gateReason}}" class="gate-banner">
+          <text class="gate-banner-txt">
+            {{zh
+              ? ('使用「' + gateReason + '」前，请先登录或注册并确认作者权责（20秒就能完成，保护你的原创署名）。')
+              : ('Before ' + gateReason + ', please sign in or register to confirm creator attribution (takes 20 seconds).')}}
+          </text>
+        </view>
+
+        <!-- Register Form -->
+        <block wx:if="{{authMode === 'register'}}">
+          <view class="field-group">
+            <view class="field-lbl">{{zh ? '创作者昵称 / 姓名' : 'Creator Name'}}</view>
+            <input class="field-input" value="{{regNickname}}" placeholder="{{zh ? '例如：符阿婆 / 小黎（用于图纸署名）' : 'Your name for pattern credit'}}" maxlength="24" bindinput="onInputField" data-field="regNickname" />
+          </view>
+
+          <view class="field-group">
+            <view class="field-lbl">{{zh ? '手机号或邮箱' : 'Phone or Email'}}</view>
+            <input class="field-input" value="{{regContact}}" placeholder="{{zh ? '请输入手机号或邮箱' : 'Enter phone number or email'}}" maxlength="48" bindinput="onInputField" data-field="regContact" />
+          </view>
+
+          <view class="field-group">
+            <view class="field-lbl">{{zh ? '验证码' : 'Verification Code'}}</view>
+            <view class="code-row">
+              <input class="field-input code-input" value="{{regCode}}" placeholder="{{zh ? '点右侧获取本机验证码' : 'Tap to get code'}}" maxlength="8" bindinput="onInputField" data-field="regCode" />
+              <view class="code-btn {{codeCooldown > 0 ? 'code-btn-dim' : ''}}" catchtap="onGetVerifyCode" hover-class="btn-press">
+                {{codeCooldown > 0 ? (codeCooldown + 's') : (zh ? '获取验证码' : 'Get Code')}}
+              </view>
+            </view>
+          </view>
+
+          <view class="field-group">
+            <view class="field-lbl">{{zh ? '设置密码（至少6位）' : 'Password (min 6 chars)'}}</view>
+            <input class="field-input" password value="{{regPassword}}" placeholder="{{zh ? '请设置密码' : 'Create password'}}" maxlength="32" bindinput="onInputField" data-field="regPassword" />
+          </view>
+
+          <view class="field-group">
+            <view class="field-lbl">{{zh ? '确认密码' : 'Confirm Password'}}</view>
+            <input class="field-input" password value="{{regConfirm}}" placeholder="{{zh ? '请再次输入密码' : 'Re-enter password'}}" maxlength="32" bindinput="onInputField" data-field="regConfirm" />
+          </view>
+
+          <view class="field-group">
+            <view class="field-lbl">{{zh ? '你的身份（方便匹配免费公益说明）' : 'Your Role'}}</view>
+            <view class="role-pills">
+              <view wx:for="{{roleOpts}}" wx:key="id" class="role-pill {{regRole === item.id ? 'role-pill-on' : ''}}" data-role="{{item.id}}" catchtap="onPickRole" hover-class="btn-press">
+                {{zh ? item.zh : item.en}}
+              </view>
+            </view>
+          </view>
+
+          <view class="agree-row" catchtap="onToggleAuthAgree" hover-class="btn-press">
+            <view class="agree-box {{authAgreed ? 'agree-box-on' : ''}}">
+              <text wx:if="{{authAgreed}}" class="agree-tick">✓</text>
+            </view>
+            <view class="agree-txt">
+              {{zh ? '我已阅读并同意' : 'I have read and agree to the '}}
+              <text class="agree-link" catchtap="onPeekTermsFromAuth">{{zh ? '《使用须知与作者权责协议》' : 'Terms of Use & Creator Agreement'}}</text>
+            </view>
+          </view>
+
+          <view class="auth-submit-btn" catchtap="onSubmitRegister" hover-class="cta-press">
+            {{zh ? '注册并签署权责' : 'Register & Agree'}}
+          </view>
+
+          <view class="auth-local-tip">
+            {{zh ? '提示：当前信息仅安全保存在本机，不会上传陌生服务器。' : 'Note: Saved securely on this device only.'}}
+          </view>
+
+          <view class="auth-switch-row">
+            <text class="auth-switch-muted">{{zh ? '已有账号？' : 'Already have an account? '}}</text>
+            <text class="auth-switch-link" catchtap="onSwitchToLogin">{{zh ? '去登录' : 'Log in'}}</text>
+          </view>
+        </block>
+
+        <!-- Login Form -->
+        <block wx:else>
+          <view class="field-group">
+            <view class="field-lbl">{{zh ? '手机号或邮箱' : 'Phone or Email'}}</view>
+            <input class="field-input" value="{{loginContact}}" placeholder="{{zh ? '请输入已注册的手机号或邮箱' : 'Registered phone or email'}}" maxlength="48" bindinput="onInputField" data-field="loginContact" />
+          </view>
+
+          <view class="field-group">
+            <view class="field-lbl">{{zh ? '密码' : 'Password'}}</view>
+            <input class="field-input" password value="{{loginPassword}}" placeholder="{{zh ? '请输入密码' : 'Enter password'}}" maxlength="32" bindinput="onInputField" data-field="loginPassword" />
+          </view>
+
+          <view class="agree-row" catchtap="onToggleAuthAgree" hover-class="btn-press">
+            <view class="agree-box {{authAgreed ? 'agree-box-on' : ''}}">
+              <text wx:if="{{authAgreed}}" class="agree-tick">✓</text>
+            </view>
+            <view class="agree-txt">
+              {{zh ? '确认遵守' : 'I confirm the '}}
+              <text class="agree-link" catchtap="onPeekTermsFromAuth">{{zh ? '《使用须知与作者权责协议》' : 'Terms of Use & Creator Agreement'}}</text>
+            </view>
+          </view>
+
+          <view class="auth-submit-btn" catchtap="onSubmitLogin" hover-class="cta-press">
+            {{zh ? '登录' : 'Log in'}}
+          </view>
+
+          <view class="auth-switch-row">
+            <text class="auth-switch-muted">{{zh ? '还没有账号？' : 'New here? '}}</text>
+            <text class="auth-switch-link" catchtap="onSwitchToRegister">{{zh ? '去注册' : 'Register'}}</text>
+          </view>
+        </block>
+      </view>
+    </view>
+  </scroll-view>
+</view>

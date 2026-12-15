@@ -165,6 +165,11 @@ Page({
   },
 
   // --- Verbatim Bilingual Terms of Use Viewer ---
+  onOpenCoverHome() {
+    app.haptic();
+    wx.reLaunch({ url: '/pages/welcome/index' });
+  },
+
   onOpenTerms() {
     app.haptic();
     this.setData({

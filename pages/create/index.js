@@ -31,8 +31,11 @@ const {
   importMotifToGrid,
   convertGridLattice,
   createCleanDiamondStarter,
-  getStampOffsets
+  getStampOffsets,
+  analyzeGridSymmetry,
+  fixGridLeftRightSymmetry
 } = require('../../engine/pixel-ops');
+const { generateBlankPaperPdf } = require('../../engine/exporters');
 
 const MAX_DOODLE_UNDO = 24;
 const MIN_DOODLE_SIZE = 11;
@@ -165,7 +168,13 @@ Page({
     doodlePanMode: false,
     savingChart: false,
     canUndoDoodle: false,
-    brushColors: ['#203E60', '#EFE2C4', '#D44B3E', '#E3A93C', '#4EA980', '#58B6D6']
+    brushColors: ['#203E60', '#EFE2C4', '#D44B3E', '#E3A93C', '#4EA980', '#58B6D6'],
+    // Symmetry diagnostic banner & red-outline markers
+    symCheckBanner: '',
+    symDiffCount: 0,
+    // Tracing photo underlay (垫底图照着描)
+    hasTraceUnderlay: false,
+    traceOpacity: 0.35
   },
 
   currentRgba: null,
@@ -184,6 +193,9 @@ Page({
   doodleSaveTimer: null,
   doodlePreviewTimer: null,
   cutoffTimer: null,
+  symErrorCells: null,
+  traceImgPath: '',
+  traceImgObj: null,
 
   onLoad(query) {
     if (wx.showShareMenu) {
@@ -453,25 +465,30 @@ Page({
   onRequestCapture(e) {
     app.haptic();
     const source = e.currentTarget.dataset.source || 'camera';
-    if (storage.getFlag('captureGuideSeen', false)) {
-      this.launchMediaPicker(source);
-      return;
-    }
-    this.setData({ showGuideModal: true, guideHelpOnly: false, pendingSource: source });
+    const zh = this.data.zh;
+    app.guideRegistrationIfNeeded(zh, zh ? '拍照识纹' : 'photo scanning', () => {
+      if (storage.getFlag('captureGuideSeen', false)) {
+        this.launchMediaPicker(source);
+        return;
+      }
+      this.setData({ showGuideModal: true, guideHelpOnly: false, pendingSource: source });
+    });
   },
 
   onQuickRetake() {
     app.haptic();
     const zh = this.data.zh;
-    wx.showActionSheet({
-      itemList: zh
-        ? ['📸 拍照识别', '🖼️ 从相册选图', '📄 从微信聊天选织稿文件']
-        : ['📸 Take Photo', '🖼️ Choose from Album', '📄 Pick Chart File from Chat'],
-      success: (res) => {
-        if (res.tapIndex === 0) this.launchMediaPicker('camera');
-        else if (res.tapIndex === 1) this.launchMediaPicker('album');
-        else if (res.tapIndex === 2) this.onChooseFile();
-      }
+    app.guideRegistrationIfNeeded(zh, zh ? '拍照或导入图片' : 'photo import', () => {
+      wx.showActionSheet({
+        itemList: zh
+          ? ['📸 拍照识别', '🖼️ 从相册选图', '📄 从微信聊天选织稿文件']
+          : ['📸 Take Photo', '🖼️ Choose from Album', '📄 Pick Chart File from Chat'],
+        success: (res) => {
+          if (res.tapIndex === 0) this.launchMediaPicker('camera');
+          else if (res.tapIndex === 1) this.launchMediaPicker('album');
+          else if (res.tapIndex === 2) this.onChooseFile();
+        }
+      });
     });
   },
 
@@ -1354,9 +1371,12 @@ Page({
 
   onImportPhotoFromDrawer() {
     app.haptic();
-    this.setData({ showMoreDrawer: false, activeTab: 'upload' }, () => {
-      this.canvasCache = {};
-      setTimeout(() => this.recomputeUpload(), 50);
+    const zh = this.data.zh;
+    app.guideRegistrationIfNeeded(zh, zh ? '拍照识纹' : 'photo scanning', () => {
+      this.setData({ showMoreDrawer: false, activeTab: 'upload' }, () => {
+        this.canvasCache = {};
+        setTimeout(() => this.recomputeUpload(), 50);
+      });
     });
   },
 
@@ -1956,6 +1976,19 @@ Page({
       const rLo = Math.max(0, N - 1 - rFromTopHi);
       const rHi = Math.min(N - 1, N - 1 - rFromTopLo);
 
+      // Optional Tracing Underlay Photo (垫底图照着描 — drawn softly below cells & grid lines!)
+      if (this.traceImgObj && this.data.hasTraceUnderlay && this.data.traceOpacity > 0) {
+        ctx.save();
+        ctx.globalAlpha = this.data.traceOpacity;
+        const iw = this.traceImgObj.width || w;
+        const ih = this.traceImgObj.height || h;
+        const scale = Math.min(w / Math.max(1, iw), h / Math.max(1, ih));
+        const dw = iw * scale;
+        const dh = ih * scale;
+        ctx.drawImage(this.traceImgObj, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+        ctx.restore();
+      }
+
       // Paint cells cleanly on warm cream graph paper:
       // - Square (经线提花): crisp dark indigo ink by default (zero neon stripes cluttering paper!),
       //   or optional column-locked upper-warp colours if user toggles "纸面显彩经".
@@ -2076,6 +2109,21 @@ Page({
         ctx.stroke();
         ctx.setLineDash([]);
       }
+
+      // Symmetry diagnostic red cell outlines (only when user ran "检查对不对称")
+      if (Array.isArray(this.symErrorCells) && this.symErrorCells.length > 0) {
+        ctx.strokeStyle = '#E02D2D';
+        ctx.lineWidth = Math.max(1.4, 2.0 / z);
+        ctx.beginPath();
+        for (let i = 0; i < this.symErrorCells.length; i++) {
+          const cell = this.symErrorCells[i];
+          const off = (pinzi && (cell.r & 1) === 1) ? 0.5 : 0;
+          const x = (cell.c + off) * cw;
+          const y = (N - 1 - cell.r) * ch;
+          ctx.rect(x, y, cw, ch);
+        }
+        ctx.stroke();
+      }
       ctx.restore();
 
       // In Square Warp-Jacquard mode: sleek 10px Dual-Layer Warp Yarn Strip pinned cleanly along top edge!
@@ -2159,6 +2207,140 @@ Page({
    * 1-tap Print-HD Numbered Weaving Chart PNG Download directly from the Chart Designer!
    * Supports up to 180x180 grids (2880x3080 px), Square or Pinzi, zero watermark.
    */
+  onCheckSymmetry() {
+    app.haptic();
+    const zh = this.data.zh;
+    const N = this.data.doodleSize;
+    const pinzi = this.data.doodlePinzi;
+    const report = analyzeGridSymmetry(this.doodleRows, N, pinzi);
+    if (report.filledCount === 0) {
+      wx.showToast({ title: zh ? '画布还是空的，先画几笔吧' : 'Canvas is blank — draw first', icon: 'none' });
+      return;
+    }
+    this.symErrorCells = report.lrDiffCells;
+    let banner = '';
+    if (report.isLR) {
+      const extra = [];
+      if (report.isTB) extra.push(zh ? '上下也对称' : 'T-B too');
+      if (report.isHalfTurn) extra.push(zh ? '倒过来也一样' : 'half-turn too');
+      banner = zh
+        ? `太棒了！你的图案左右完全对称 ✓${extra.length ? '（' + extra.join(' · ') + '）' : ''}`
+        : `Great! Your pattern is 100% left-right symmetric ✓`;
+    } else {
+      const sample = report.lrDiffCells[0];
+      const posTxt = sample ? (zh ? `，如第 ${sample.r + 1} 行第 ${sample.c + 1} 格` : `, e.g. row ${sample.r + 1} col ${sample.c + 1}`) : '';
+      banner = zh
+        ? `发现 ${report.lrDiffPairs} 处左右不太对称（红框已标出${posTxt}）`
+        : `${report.lrDiffPairs} left-right mismatch(es) highlighted in red${posTxt}`;
+    }
+    this.setData({
+      showMoreDrawer: false,
+      eyeMode: 'grid',
+      symCheckBanner: banner,
+      symDiffCount: report.lrDiffPairs
+    }, () => {
+      setTimeout(() => this.drawDoodlePadOnly(), 40);
+    });
+  },
+
+  onFixLeftRightSymmetry() {
+    app.haptic('medium');
+    const zh = this.data.zh;
+    this.pushDoodleUndo();
+    const fixed = fixGridLeftRightSymmetry(this.doodleRows, this.data.doodleSize, this.data.doodlePinzi);
+    this.symErrorCells = null;
+    this.setData({
+      symCheckBanner: '',
+      symDiffCount: 0,
+      canUndoDoodle: this.doodleUndoStack.length > 0
+    }, () => {
+      this.drawDoodleAll();
+      this.scheduleDoodleSave();
+    });
+    wx.showToast({
+      title: zh ? `已按左边修齐 ${fixed} 格 ✓` : `Mirrored ${fixed} cells ✓`,
+      icon: 'success'
+    });
+  },
+
+  onClearSymmetryCheck() {
+    app.haptic();
+    this.symErrorCells = null;
+    this.setData({ symCheckBanner: '', symDiffCount: 0 }, () => this.drawDoodlePadOnly());
+  },
+
+  onPickTraceUnderlay() {
+    app.haptic();
+    const zh = this.data.zh;
+    app.guideRegistrationIfNeeded(zh, zh ? '导入底图照着描' : 'loading a tracing photo', () => {
+      this.setData({ showMoreDrawer: false });
+      app.pickImageSmart('album', (filePath) => {
+        if (!filePath) return;
+        const entry = this.canvasCache && this.canvasCache['#doodlePadCanvas'];
+        const attachWithCanvas = (canvas) => {
+          if (!canvas || typeof canvas.createImage !== 'function') {
+            wx.showToast({ title: zh ? '画布未就绪，请重试' : 'Canvas not ready', icon: 'none' });
+            return;
+          }
+          const img = canvas.createImage();
+          img.onload = () => {
+            this.traceImgPath = filePath;
+            this.traceImgObj = img;
+            this.setData({ hasTraceUnderlay: true, traceOpacity: 0.35, eyeMode: 'grid' }, () => {
+              this.drawDoodlePadOnly();
+            });
+            wx.showToast({ title: zh ? '底图已垫好，照着格子点画吧' : 'Tracing photo ready', icon: 'none' });
+          };
+          img.onerror = () => {
+            wx.showToast({ title: zh ? '图片加载失败，请换一张' : 'Could not load photo', icon: 'none' });
+          };
+          img.src = filePath;
+        };
+        if (entry && entry.canvas) {
+          attachWithCanvas(entry.canvas);
+        } else {
+          const q = wx.createSelectorQuery().in(this);
+          q.select('#doodlePadCanvas').fields({ node: true }).exec((res) => {
+            attachWithCanvas(res && res[0] && res[0].node);
+          });
+        }
+      }, () => {});
+    });
+  },
+
+  onCycleTraceOpacity() {
+    app.haptic();
+    const next = this.data.traceOpacity < 0.45 ? 0.6 : 0.3;
+    this.setData({ traceOpacity: next }, () => this.drawDoodlePadOnly());
+  },
+
+  onClearTraceUnderlay() {
+    app.haptic();
+    this.traceImgPath = '';
+    this.traceImgObj = null;
+    this.setData({ hasTraceUnderlay: false }, () => this.drawDoodlePadOnly());
+  },
+
+  onExportBlankPaperPdf() {
+    app.haptic();
+    const zh = this.data.zh;
+    app.guideRegistrationIfNeeded(zh, zh ? '导出空白格子打印纸' : 'exporting blank grid paper', () => {
+      try {
+        const pinzi = !!this.data.doodlePinzi;
+        const pdfBuf = generateBlankPaperPdf({ lattice: pinzi ? 'pinzi' : 'square', cols: 60, rows: 40 });
+        const fileName = pinzi ? 'librocade-blank-pinzi-paper.pdf' : 'librocade-blank-square-paper.pdf';
+        const fs = wx.getFileSystemManager();
+        const filePath = `${wx.env.USER_DATA_PATH}/${fileName}`;
+        fs.writeFileSync(filePath, pdfBuf);
+        this.setData({ showMoreDrawer: false });
+        app.saveFileSmart(filePath, fileName, { zh, isBinary: true, fmt: 'pdf' });
+      } catch (err) {
+        console.error('[librocade] blank paper export error:', err);
+        wx.showToast({ title: zh ? '空白格子纸生成失败' : 'Blank paper export failed', icon: 'none' });
+      }
+    });
+  },
+
   onDownloadDoodleChart() {
     if (this.data.savingChart || !this.doodleRows) return;
     const doDownload = () => {
@@ -2248,6 +2430,7 @@ Page({
     if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     d.centreMode = 'figures';
     d.customLayout = this.data.weaveLayout || 'hero';
+    d.customFitMode = 'exact';
     if (d.customLayout === 'hero') {
       d.paneSeeds = false;
       if (trimmed.w >= 80) d.threadSize = 0.06;

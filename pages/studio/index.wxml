@@ -28,7 +28,8 @@
   <!-- Floating Top Glass Navigation Bar (strictly bounded left of WeChat capsule — never overflows) -->
   <view class="top-bar" style="top: {{navTop}}px; height: {{navHeight}}px; right: {{navRightPad}}px;">
     <view class="glass nav-pill nav-pill-brand">
-      <text class="nav-brand">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</text>
+      <image class="nav-brand-logo" src="/assets/brand/logo-light.png" mode="aspectFit" />
+      <text class="nav-brand">{{zh ? '海岛天书' : 'LIBROCODE'}}</text>
       <view class="nav-divider"></view>
       <text class="nav-action" catchtap="onToggleLang">{{zh ? '中 | EN' : 'EN | 中'}}</text>
     </view>
@@ -789,6 +790,9 @@
             <view class="chip" style="margin:0 12rpx 12rpx 0;" catchtap="onWeaveAnimate" hover-class="pill-press">
               ▶ {{zh ? '织一遍' : 'Weave Anim'}}
             </view>
+            <view class="chip {{design.customFitMode !== 'stretch' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="customFitMode" catchtap="onToggleOption" hover-class="pill-press">
+              {{design.customFitMode !== 'stretch' ? (zh ? '手绘：按原格 1:1' : 'Sketch: Exact 1:1') : (zh ? '手绘：放大铺满' : 'Sketch: Fill Cloth')}}
+            </view>
             <view class="chip {{careMode ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" catchtap="onToggleCareMode" hover-class="pill-press">
               👁️ {{zh ? '大字关怀模式' : 'Care Large Text'}}
             </view>
@@ -1021,7 +1025,23 @@
             <text class="spec-entry-arrow">›</text>
           </view>
 
-          <view class="sub-label">{{zh ? '矢量与打印（适合放大打印 / AI / CDR 色块编辑）' : 'Vector & Print (Infinite Zoom / AI / CDR)'}}</view>
+          <view class="sub-label">{{zh ? '照着织 · 织娘随身小册子（直接打印拿去织）' : 'Weaver Handbooks (Print & Weave)'}}</view>
+          <view class="export-file-grid" style="margin-bottom: 14rpx;">
+            <view class="file-chip" data-fmt="booklet-color" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">📖 {{zh ? '彩色编织小册子' : 'Color Booklet PDF'}}</view>
+              <view class="file-chip-sub">{{zh ? '配线表 + 横转图 + 逐行打钩' : 'Yarn key + chart + checklist'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="booklet-bw" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">🖨️ {{zh ? '黑白省墨小册子' : 'B&W Symbol Booklet'}}</view>
+              <view class="file-chip-sub">{{zh ? '几何符号分色 · 黑白机直印' : 'Crisp symbols · B&W printer'}}</view>
+            </view>
+            <view class="file-chip" data-fmt="blank-paper" catchtap="onExportFile" hover-class="pill-press">
+              <view class="file-chip-title">📝 {{zh ? '空白格子打印纸' : 'Blank Grid Paper'}}</view>
+              <view class="file-chip-sub">{{zh ? 'A4 横版 · 打印出来手画稿' : 'A4 landscape hand-draw sheet'}}</view>
+            </view>
+          </view>
+
+          <view class="sub-label">{{zh ? '高清图纸与设计稿（放大不糊 / 可用设计软件编辑）' : 'Vector & Print (Infinite Zoom / AI / CDR)'}}</view>
           <view class="export-file-grid">
             <view class="file-chip" data-fmt="pdf" catchtap="onExportFile" hover-class="pill-press">
               <view class="file-chip-title">📕 {{zh ? 'PDF 矢量图纸' : 'Vector PDF'}}</view>

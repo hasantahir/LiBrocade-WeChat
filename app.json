@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/welcome/index",
     "pages/create/index",
     "pages/studio/index",
     "pages/mine/index"

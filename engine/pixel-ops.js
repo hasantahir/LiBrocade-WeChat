@@ -287,6 +287,72 @@ function getStampOffsets(size) {
   return out;
 }
 
+/**
+ * Symmetry diagnostic for hand-drawn Pinzi / Square motif grids (inspired by librocade-loom-paper.pdf p.1).
+ * Checks Left-Right mirror, Top-Bottom mirror, and 180-degree half-turn symmetry and returns
+ * exact offending cell coordinates so the artisan can inspect or auto-fix them in 1 tap.
+ */
+function analyzeGridSymmetry(rows, N, pinzi) {
+  const lrDiff = [];
+  const tbDiff = [];
+  const rotDiff = [];
+  let filledCount = 0;
+
+  const maxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
+  for (let r = 0; r < N; r++) {
+    const w = rowWidth(N, r, pinzi);
+    const row = rows[r];
+    const rFlip = maxR - r;
+    const canTb = rFlip >= 0 && rFlip < N && rowWidth(N, rFlip, pinzi) === w;
+    for (let c = 0; c < w; c++) {
+      const v = row[c] || 0;
+      if (v > 0) filledCount++;
+      const cFlip = w - 1 - c;
+      if (c < cFlip && v !== (row[cFlip] || 0)) {
+        lrDiff.push({ r, c }, { r, c: cFlip });
+      }
+      if (canTb && r < rFlip && v !== (rows[rFlip][c] || 0)) {
+        tbDiff.push({ r, c }, { r: rFlip, c });
+      }
+      if (canTb && (r < rFlip || (r === rFlip && c < cFlip)) && v !== (rows[rFlip][cFlip] || 0)) {
+        rotDiff.push({ r, c }, { r: rFlip, c: cFlip });
+      }
+    }
+  }
+
+  return {
+    filledCount,
+    isLR: filledCount > 0 && lrDiff.length === 0,
+    isTB: filledCount > 0 && tbDiff.length === 0,
+    isHalfTurn: filledCount > 0 && rotDiff.length === 0,
+    lrDiffPairs: Math.round(lrDiff.length / 2),
+    tbDiffPairs: Math.round(tbDiff.length / 2),
+    rotDiffPairs: Math.round(rotDiff.length / 2),
+    lrDiffCells: lrDiff,
+    tbDiffCells: tbDiff,
+    rotDiffCells: rotDiff
+  };
+}
+
+/**
+ * Copy the left half of the grid cleanly onto the right half to heal Left-Right asymmetries.
+ */
+function fixGridLeftRightSymmetry(rows, N, pinzi) {
+  let fixed = 0;
+  for (let r = 0; r < N; r++) {
+    const w = rowWidth(N, r, pinzi);
+    const row = rows[r];
+    for (let c = 0; c < Math.floor(w / 2); c++) {
+      const m = w - 1 - c;
+      if (row[c] !== row[m]) {
+        row[m] = row[c];
+        fixed++;
+      }
+    }
+  }
+  return fixed;
+}
+
 module.exports = {
   rowWidth,
   samplePixelColor,
@@ -295,5 +361,7 @@ module.exports = {
   importMotifToGrid,
   convertGridLattice,
   createCleanDiamondStarter,
-  getStampOffsets
+  getStampOffsets,
+  analyzeGridSymmetry,
+  fixGridLeftRightSymmetry
 };

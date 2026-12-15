@@ -7,7 +7,9 @@ const terms = require('./terms');
 
 const KEY_PROFILE = 'librocade_user_profile_v1';
 const KEY_LICENSES = 'librocade_license_reqs_v1';
+const KEY_ACCOUNTS = 'librocade_local_accounts_v1';
 const MAX_LICENSES = 20;
+const MAX_ACCOUNTS = 12;
 
 const CERT_OPTIONS = [
   { id: 'none', nameZh: '暂不上传', nameEn: 'None' },
@@ -25,6 +27,123 @@ function normalizePhone(raw) {
 function isValidPhone(raw) {
   const digits = String(raw || '').replace(/\D/g, '');
   return digits.length >= 7 && digits.length <= 15;
+}
+
+function isValidEmail(raw) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(raw || '').trim());
+}
+
+function isValidContact(raw) {
+  const s = String(raw || '').trim();
+  return isValidPhone(s) || isValidEmail(s);
+}
+
+function normalizeAccountKey(raw) {
+  const s = String(raw || '').trim();
+  if (isValidEmail(s)) return s.toLowerCase();
+  const digits = s.replace(/\D/g, '');
+  return digits.length >= 7 ? digits : s.toLowerCase();
+}
+
+function hashSecret(secret, salt = 'librocode-local-2026') {
+  const str = `${salt}::${String(secret || '')}`;
+  let h1 = 0x811C9DC5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ (ch + i * 31), 2246822519) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+let _pendingCode = null;
+function requestVerifyCode(contact) {
+  if (!isValidContact(contact)) return { ok: false, code: '', reason: 'invalid_contact' };
+  const key = normalizeAccountKey(contact);
+  const code = String(100000 + Math.floor(Math.random() * 900000));
+  _pendingCode = { key, code, expiresAt: Date.now() + 5 * 60 * 1000 };
+  return { ok: true, code, expiresInSec: 300, isLocalPreview: true };
+}
+
+function verifyCode(contact, inputCode) {
+  const entered = String(inputCode || '').trim();
+  if (!entered) return false;
+  if (!_pendingCode) return false;
+  if (Date.now() > _pendingCode.expiresAt) return false;
+  return _pendingCode.key === normalizeAccountKey(contact) && _pendingCode.code === entered;
+}
+
+function loadAccounts() {
+  const raw = safeGet(KEY_ACCOUNTS);
+  return Array.isArray(raw) ? raw : [];
+}
+
+function saveAccounts(list) {
+  safeSet(KEY_ACCOUNTS, Array.isArray(list) ? list.slice(0, MAX_ACCOUNTS) : []);
+}
+
+function registerAccount(input) {
+  if (!input || !input.agreedPrivacy) return { ok: false, reason: 'terms_required' };
+  const contact = String(input.contact || input.phone || '').trim();
+  if (!isValidContact(contact)) return { ok: false, reason: 'invalid_contact' };
+  const pwd = String(input.password || '');
+  if (pwd.length < 6) return { ok: false, reason: 'weak_password' };
+  if (input.confirmPassword !== undefined && pwd !== String(input.confirmPassword)) {
+    return { ok: false, reason: 'password_mismatch' };
+  }
+  const key = normalizeAccountKey(contact);
+  const nickname = String(input.nickname || '').trim()
+    || (isValidEmail(contact) ? contact.split('@')[0] : `织友${key.slice(-4)}`);
+  const role = input.role || 'artisan';
+  const now = Date.now();
+  const uid = `LB-${(now % 1000000).toString(36).toUpperCase().padStart(4, '0')}`;
+  const accounts = loadAccounts().filter((a) => a && a.key !== key);
+  accounts.unshift({
+    key,
+    contact,
+    nickname: nickname.slice(0, 24),
+    role,
+    pwdHash: hashSecret(pwd, key),
+    uid,
+    createdAt: now
+  });
+  saveAccounts(accounts);
+  const profile = saveProfile({
+    nickname: nickname.slice(0, 24),
+    phone: isValidPhone(contact) ? contact : '',
+    contact,
+    role,
+    region: input.region || '',
+    certType: input.certType || 'none',
+    certImage: input.certImage || '',
+    agreedPrivacy: true,
+    uid
+  });
+  return { ok: true, profile };
+}
+
+function loginAccount(input) {
+  if (!input) return { ok: false, reason: 'empty' };
+  const contact = String(input.contact || input.phone || '').trim();
+  const pwd = String(input.password || '');
+  if (!isValidContact(contact)) return { ok: false, reason: 'invalid_contact' };
+  if (!pwd) return { ok: false, reason: 'empty_password' };
+  const key = normalizeAccountKey(contact);
+  const accounts = loadAccounts();
+  const found = accounts.find((a) => a && a.key === key);
+  if (!found) return { ok: false, reason: 'not_found' };
+  if (found.pwdHash !== hashSecret(pwd, key)) return { ok: false, reason: 'wrong_password' };
+  const profile = saveProfile({
+    nickname: found.nickname,
+    phone: isValidPhone(found.contact) ? found.contact : '',
+    contact: found.contact,
+    role: found.role || 'artisan',
+    agreedPrivacy: true,
+    uid: found.uid,
+    registeredAt: found.createdAt
+  });
+  return { ok: true, profile };
 }
 
 function maskPhone(raw) {
@@ -92,6 +211,7 @@ function loadProfile() {
   return {
     nickname: String(raw.nickname).slice(0, 24),
     phone: normalizePhone(raw.phone),
+    contact: String(raw.contact || raw.phone || '').slice(0, 48),
     role: raw.role || 'artisan', // 'artisan' | 'designer' | 'enthusiast' | 'enterprise'
     region: String(raw.region || '').slice(0, 24),
     certType,
@@ -114,6 +234,7 @@ function saveProfile(input) {
   const profile = {
     nickname,
     phone: normalizePhone(input.phone),
+    contact: String(input.contact || input.phone || '').trim().slice(0, 48),
     role: input.role || 'artisan',
     region: String(input.region || '').trim().slice(0, 24),
     certType,
@@ -186,9 +307,19 @@ function formatLicenseSummary(rec, zh = true) {
 module.exports = {
   KEY_PROFILE,
   KEY_LICENSES,
+  KEY_ACCOUNTS,
   CERT_OPTIONS,
   normalizePhone,
   isValidPhone,
+  isValidEmail,
+  isValidContact,
+  normalizeAccountKey,
+  hashSecret,
+  requestVerifyCode,
+  verifyCode,
+  loadAccounts,
+  registerAccount,
+  loginAccount,
   maskPhone,
   evaluateLicenseTier,
   loadProfile,

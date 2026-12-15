@@ -14,7 +14,8 @@ const {
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
 const {
-  generatePdf, generateVectorChartSvg, generateBmp, generateTiff1Bit,
+  generatePdf, generateWeavingBookletPdf, generateBlankPaperPdf,
+  generateVectorChartSvg, generateBmp, generateTiff1Bit,
   generateDst, generateExp, generatePes, generateJef, generateVp3,
   generateEp, generateWea, generateS01, generateDat
 } = require('../../engine/exporters');
@@ -2207,6 +2208,11 @@ Page({
       if (d.lattice === 'pinzi' && d.technique === 'warp_jacquard') {
         d.technique = 'brocade';
       }
+    } else if (key === 'customFitMode') {
+      d.customFitMode = d.customFitMode === 'stretch' ? 'exact' : 'stretch';
+      switchedMsg = d.customFitMode === 'exact'
+        ? (this.data.zh ? '已切回按你画的格子一比一原样织出' : 'Exact 1:1 stitch-for-stitch mode')
+        : (this.data.zh ? '已切换为自动放大铺满织面' : 'Auto-stretch to fill cloth');
     } else {
       d[key] = !d[key];
       if (key === 'paneSeeds' && (String(d.format || '').startsWith('heritage_') || d.centreMode !== 'figures')) {
@@ -2284,10 +2290,13 @@ Page({
 
   onGoPhoto() {
     app.haptic();
-    this.flushPersist(false);
-    this.setData({ activeSheet: '' });
-    app.globalData.pendingCreateTab = 'upload';
-    wx.switchTab({ url: '/pages/create/index' });
+    const zh = this.data.zh;
+    app.guideRegistrationIfNeeded(zh, zh ? '拍照换纹' : 'photo scanning', () => {
+      this.flushPersist(false);
+      this.setData({ activeSheet: '' });
+      app.globalData.pendingCreateTab = 'upload';
+      wx.switchTab({ url: '/pages/create/index' });
+    });
   },
 
   // -------------------- EXPORT & ZERO-TYPING SHARE SUITE --------------------
@@ -2673,7 +2682,20 @@ Page({
       let isBinary = false;
       let fileName = `librocade-pinzi.${fmt}`;
 
-      if (fmt === 'pdf') {
+      if (fmt === 'booklet-color') {
+        content = generateWeavingBookletPdf(woven, { title: `${title} - Weaving Booklet`, monochrome: false });
+        isBinary = true;
+        fileName = 'librocade-weaving-booklet-color.pdf';
+      } else if (fmt === 'booklet-bw') {
+        content = generateWeavingBookletPdf(woven, { title: `${title} - B&W Symbol Booklet`, monochrome: true });
+        isBinary = true;
+        fileName = 'librocade-weaving-booklet-bw.pdf';
+      } else if (fmt === 'blank-paper') {
+        const lat = (woven && woven.panel && woven.panel.lattice) || 'pinzi';
+        content = generateBlankPaperPdf({ lattice: lat, cols: 60, rows: 40 });
+        isBinary = true;
+        fileName = lat === 'pinzi' ? 'librocade-blank-pinzi-paper.pdf' : 'librocade-blank-square-paper.pdf';
+      } else if (fmt === 'pdf') {
         content = generatePdf(woven, { title: `${title} - Vector Chart`, showGrid: true });
         isBinary = true;
       } else if (fmt === 'svg-cad') {
@@ -2748,7 +2770,7 @@ Page({
         zh: this.data.zh,
         isBinary,
         textContent: isBinary ? null : content,
-        fmt
+        fmt: (fmt === 'booklet-color' || fmt === 'booklet-bw' || fmt === 'blank-paper') ? 'pdf' : fmt
       });
     } catch (err) {
       console.error('[librocade] export file error:', err);

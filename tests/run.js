@@ -1089,9 +1089,9 @@ function recordingCtx() {
   {
     const createWxml = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
     const createJs = fs.readFileSync(path.join(ROOT, 'pages/create/index.js'), 'utf8');
-    check('Pinzi Draw exposes explicit Eraser tool (1x1 / 3x3) with dedicated active canvas border',
+    check('Pinzi Draw exposes explicit Eraser tool (1/2/3/5 cells) with dedicated active canvas border',
       createWxml.indexOf('onToggleEraser') >= 0 &&
-      createWxml.indexOf('onCycleEraserSize') >= 0 &&
+      (createWxml.indexOf('onSetEraserSize') >= 0 || createWxml.indexOf('onCycleEraserSize') >= 0) &&
       createWxml.indexOf('doodle-canvas-erasing') >= 0 &&
       createJs.indexOf('lastPaintBrush') >= 0 &&
       createJs.indexOf('eraserSize') >= 0);
@@ -1970,6 +1970,118 @@ function recordingCtx() {
       studioWxmlLatest.includes('canvas-right-cta') &&
       studioWxmlLatest.includes('onSaveToMine'),
       `jargonFree=${jargonFree}, seenTracking=${seenAfter}`);
+
+    // 10z. Hand-drawn 1:1 Custom Motif Fidelity (Zero unintended inflation distortion on Loom!)
+    const figW = 17, figH = 37;
+    const figRows = Array.from({ length: figH }, () => new Uint8Array(figW));
+    let expectedBricks = 0;
+    for (let r = 0; r < figH; r++) {
+      const isOdd = (r & 1) === 1;
+      const wRow = isOdd ? (figW - 1) : figW;
+      const mid = Math.floor(wRow / 2);
+      figRows[r][mid] = 1;
+      expectedBricks++;
+      if (isOdd) {
+        const partner = wRow - 1 - mid;
+        if (partner !== mid) { figRows[r][partner] = 1; expectedBricks++; }
+      }
+      if (r === 10 || r === 26) {
+        figRows[r][2] = 1;
+        figRows[r][wRow - 1 - 2] = 1;
+        expectedBricks += 2;
+      }
+    }
+    const exactPanel = pinzi.composePanel({
+      format: 'panel',
+      palette: 'hainan_indigo',
+      centreMode: 'figures',
+      customLayout: 'hero',
+      customFitMode: 'exact',
+      figure: 'custom',
+      figureSequence: ['custom'],
+      band: 'none',
+      paneSeeds: false,
+      lattice: 'pinzi',
+      technique: 'brocade',
+      nc: 44,
+      nr: 99
+    }, { w: figW, h: figH, rows: figRows, nativePinzi: true });
+    // Count pattern bricks strictly inside center motif pane (figureCells[0])
+    const fc0 = exactPanel.figureCells[0];
+    let wovenMotifBricks = 0;
+    for (let r = fc0.r0; r <= fc0.r1; r++) {
+      for (let c = fc0.c0; c <= fc0.c1; c++) {
+        const ci = exactPanel.grid[c * exactPanel.nr + r];
+        if (ci > 0 && !exactPanel.isGround[ci]) wovenMotifBricks++;
+      }
+    }
+    check('Hand-drawn Pinzi custom motif weaves 1:1 stitch-for-stitch without inflation distortion',
+      wovenMotifBricks === expectedBricks,
+      `drawn=${expectedBricks}, woven=${wovenMotifBricks}`);
+
+    // 10aa. Official LIBROCODE Brand Assets, Welcome Cover Launch & Auth-Gating for Export/Photo
+    const brandDir = path.join(ROOT, 'assets/brand');
+    const heroStat = fs.statSync(path.join(brandDir, 'hero-bg.jpg'));
+    const lightStat = fs.statSync(path.join(brandDir, 'logo-light.png'));
+    const colorStat = fs.statSync(path.join(brandDir, 'logo-color.png'));
+    const brandBytes = heroStat.size + lightStat.size + colorStat.size;
+    const welcomeJs = fs.readFileSync(path.join(ROOT, 'pages/welcome/index.js'), 'utf8');
+    const welcomeWxml = fs.readFileSync(path.join(ROOT, 'pages/welcome/index.wxml'), 'utf8');
+    const createJsLatest = fs.readFileSync(path.join(ROOT, 'pages/create/index.js'), 'utf8');
+    const studioJsLatest = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    const appJsonLatest = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+    check('Official LIBROCODE brand assets (<110KB), Welcome launch cover & photo/export auth-gating verified',
+      terms.BRAND.nameEn === 'LIBROCODE' &&
+      appJsonLatest.pages[0] === 'pages/welcome/index' &&
+      brandBytes > 10000 && brandBytes < 115000 &&
+      welcomeWxml.includes('logo-light.png') &&
+      welcomeWxml.includes('hero-bg.jpg') &&
+      welcomeWxml.includes('进入绘图') &&
+      welcomeJs.includes('onSubmitRegister') &&
+      createJsLatest.includes("guideRegistrationIfNeeded(zh, zh ? '拍照识纹'") &&
+      studioJsLatest.includes("guideRegistrationIfNeeded(zh, zh ? '拍照换纹'"),
+      `brandBytes=${brandBytes}, launch=${appJsonLatest.pages[0]}`);
+
+    // 10ab. Local Account Register / VerifyCode / Login Flow
+    const vc = auth.requestVerifyCode('13800138000');
+    const vcOk = vc.ok && auth.verifyCode('13800138000', vc.code);
+    const regRes = auth.registerAccount({
+      nickname: '王阿妹',
+      contact: '13800138000',
+      password: 'li2026pass',
+      confirmPassword: 'li2026pass',
+      role: 'artisan',
+      agreedPrivacy: true
+    });
+    auth.logoutProfile();
+    const badLogin = auth.loginAccount({ contact: '13800138000', password: 'wrong' });
+    const goodLogin = auth.loginAccount({ contact: '13800138000', password: 'li2026pass' });
+    check('Local account verify-code, register & password login flow works cleanly',
+      vcOk && regRes.ok && !badLogin.ok && badLogin.reason === 'wrong_password' && goodLogin.ok && goodLogin.profile.nickname === '王阿妹',
+      `code=${vc.code}, loggedIn=${goodLogin.ok && goodLogin.profile.nickname}`);
+
+    // 10ac. Hasan Weaving Booklet PDFs (Color & B&W Symbols), Blank A4 Brick Paper & Symmetry Diagnostic
+    const exportersMod = require('../engine/exporters');
+    const sampleWoven = pinzi.weavePanel(exactPanel, { maxFloat: 6, tiePattern: 'twill' });
+    const colorBooklet = Buffer.from(exportersMod.generateWeavingBookletPdf(sampleWoven, { monochrome: false })).toString('latin1');
+    const bwBooklet = Buffer.from(exportersMod.generateWeavingBookletPdf(sampleWoven, { monochrome: true })).toString('latin1');
+    const blankPinziPdf = Buffer.from(exportersMod.generateBlankPaperPdf({ lattice: 'pinzi', cols: 60, rows: 40 })).toString('latin1');
+    const blankSqPdf = Buffer.from(exportersMod.generateBlankPaperPdf({ lattice: 'square', cols: 60, rows: 40 })).toString('latin1');
+
+    const symGrid = pixelOps.createCleanDiamondStarter(15, true);
+    const beforeBreak = pixelOps.analyzeGridSymmetry(symGrid, 15, true);
+    symGrid[4][1] = 2; // inject asymmetric cell on left
+    const afterBreak = pixelOps.analyzeGridSymmetry(symGrid, 15, true);
+    const fixedCnt = pixelOps.fixGridLeftRightSymmetry(symGrid, 15, true);
+    const afterFix = pixelOps.analyzeGridSymmetry(symGrid, 15, true);
+
+    check('Weaving Booklet PDFs (Color & B&W Symbols), Blank A4 Grid Paper & Symmetry Diagnostic work cleanly',
+      colorBooklet.startsWith('%PDF-1.4') && colorBooklet.includes('Before You Weave') && colorBooklet.includes('Quarter-Turned Chart') && colorBooklet.includes('Pass-by-Pass Checklist') && colorBooklet.includes('%%EOF') &&
+      bwBooklet.startsWith('%PDF-1.4') && bwBooklet.includes('Black & White Symbol Edition') && bwBooklet.includes('%%EOF') &&
+      blankPinziPdf.startsWith('%PDF-1.4') && blankPinziPdf.includes('Blank Pinzi Brick Paper') &&
+      blankSqPdf.startsWith('%PDF-1.4') && blankSqPdf.includes('Blank Square Grid Paper') &&
+      beforeBreak.isLR && !afterBreak.isLR && afterBreak.lrDiffPairs === 1 && fixedCnt === 1 && afterFix.isLR,
+      `colorPdf=${colorBooklet.length}B, bwPdf=${bwBooklet.length}B, blankPdf=${blankPinziPdf.length}B, symFix=${fixedCnt}`);
   }
 
   setDesign({});

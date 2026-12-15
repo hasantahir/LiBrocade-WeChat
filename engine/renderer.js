@@ -1298,7 +1298,7 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const availW = Math.max(10, localW - rightMargin);
   const availH = Math.max(10, localH - topMargin);
 
-  const yFactor = isStaggered ? 0.66 : 1.0;
+  const yFactor = isStaggered ? 0.92 : 1.0;
   const cellW = Math.min(availW / nc, availH / (nr * yFactor));
   const cellH = cellW * yFactor;
   const chartW = nc * cellW;

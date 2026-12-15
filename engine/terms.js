@@ -16,11 +16,11 @@ const FEATURE_FLAGS = Object.freeze({
 
 const BRAND = Object.freeze({
   nameZh: '海岛天书',
-  nameEn: 'HAIDAOTIANSHU',
-  subZh: '纹样设计工具',
-  subEn: 'Pattern Design Tool',
-  taglineZh: '传承 · 分享 · 创作',
-  taglineEn: 'Heritage · Share · Create'
+  nameEn: 'LIBROCODE',
+  subZh: '织锦绘图工具',
+  subEn: 'Brocade Drawing Tool',
+  taglineZh: '传承 · 创作 · 分享',
+  taglineEn: 'Heritage · Create · Share'
 });
 
 // Verbatim bilingual Terms of Use approved by the team (RequestDialogs_04.docx)

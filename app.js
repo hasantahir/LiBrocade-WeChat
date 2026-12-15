@@ -57,6 +57,8 @@ function makeDefaultDesign() {
     band: 'zigzag',
     format: 'heritage_indigo',
     weaveDir: 'auto', // 'auto' (belt->vertical, others->horizontal) | 'horizontal' | 'vertical'
+    customLayout: 'hero',
+    customFitMode: 'exact', // 'exact' (1:1 逐格保真) | 'stretch' (铺满织面)
     fringeDir: 'auto', // 'auto' | 'vertical' | 'horizontal' | 'none'
     seed: 15,
     symmetryLR: true,
@@ -688,8 +690,8 @@ App({
         ? `「${customTitle}」海岛天书 · ${fmt.nameZh}（${pal.nameZh}）`
         : `海岛天书 · 我设计了一幅「${fmt.nameZh} · ${motifSummaryZh}」`)
       : (customTitle
-        ? `"${customTitle}" — HAIDAOTIANSHU ${fmt.nameEn} (${pal.nameEn})`
-        : `HAIDAOTIANSHU · Li Brocade Pattern: ${fmt.nameEn} · ${motifSummaryEn}`);
+        ? `"${customTitle}" — LIBROCODE ${fmt.nameEn} (${pal.nameEn})`
+        : `LIBROCODE · Li Brocade Pattern: ${fmt.nameEn} · ${motifSummaryEn}`);
 
     const query = this.getShareQuery(opts);
     return {
@@ -722,11 +724,32 @@ App({
     const pal = PALETTES[d.palette];
     const c = this._wovenCache;
     if (c && c.key === key && c.motif === motif && c.pal === pal) return c.woven;
-    const nr = d.nr || spec.nr;
+    const isHeroCustom = d.centreMode === 'figures'
+      && d.customLayout === 'hero'
+      && (d.figure === 'custom' || (Array.isArray(d.figureSequence) && d.figureSequence[0] === 'custom'))
+      && motif
+      && motif.w > 0
+      && motif.h > 0;
+    const exactCustom = isHeroCustom && d.customFitMode !== 'stretch';
+
+    let finalNc = d.nc || spec.nc;
+    let finalNr = d.nr || spec.nr;
+    if (exactCustom) {
+      // Auto-fit cloth around the artisan's 1:1 motif accounting for top/bottom heading & band margins,
+      // so every drawn brick maps 1:1 onto the woven cloth (never stretched or shrunk!).
+      const fmt = d.format || 'panel';
+      const overheadRows = fmt === 'scarf' ? 76 : (fmt === 'panel' ? 60 : 28);
+      const overheadCols = Math.max(18, Math.round(motif.w * 0.45));
+      const idealNc = Math.max(40, Math.min(220, Math.round((motif.w + overheadCols) / 2) * 2));
+      const idealNr = Math.max(55, Math.min(225, Math.round((motif.h + overheadRows) / 2) * 2 + 1));
+      finalNc = Math.max(d.nc || 0, idealNc);
+      finalNr = Math.max(d.nr || 0, idealNr);
+    }
+
     const panel = composePanel({
       ...d,
-      nc: d.nc || spec.nc,
-      nr: d.lattice === 'square' ? nr : (nr | 1),
+      nc: finalNc,
+      nr: d.lattice === 'square' ? finalNr : (finalNr | 1),
       weaveDir: effectiveWeaveDir,
       motifScale: spec.ratio,
       fringeDir: effectiveFringeDir
@@ -735,7 +758,7 @@ App({
       technique: d.technique || 'brocade',
       fiberProfile: d.fiberProfile || 'handspun',
       stitch: spec.stitch,
-      maxFloat: spec.maxFloat,
+      maxFloat: exactCustom ? Math.max(spec.maxFloat, 6) : spec.maxFloat,
       tiePattern: 'twill',
       backCarry: Math.round(10 * spec.ratio),
       threadSize: spec.threadSize,
@@ -775,10 +798,26 @@ App({
     return false;
   },
 
+  _pendingAuthAction: null,
+
+  completePendingAuthAction() {
+    const fn = this._pendingAuthAction;
+    this._pendingAuthAction = null;
+    if (typeof fn === 'function') {
+      try { fn(); } catch (e) { console.error('[librocade] pending auth resume error:', e); }
+    }
+  },
+
+  clearPendingAuthAction() {
+    this._pendingAuthAction = null;
+  },
+
   /**
-   * Option A compliance helper: allow frictionless trial of drawing/weaving,
-   * and gently guide unregistered users to complete creator registration (phone + Terms)
-   * on first export/archive without hard-locking the tool.
+   * Compliance & creator-attribution gate (RequestDialogs_05):
+   * - Drawing & live weaving preview work freely without login.
+   * - Risk actions (exporting files/charts, photo scanning, saving works) automatically
+   *   guide unregistered users to the official Login/Register page to sign creator rights
+   *   & Terms of Use, then seamlessly resume the requested action once signed in.
    */
   guideRegistrationIfNeeded(zh, actionLabel, onContinue, opts = {}) {
     const profile = auth.loadProfile();
@@ -786,33 +825,29 @@ App({
       if (typeof onContinue === 'function') onContinue();
       return true;
     }
-    const forcePrompt = !!opts.forcePrompt;
-    if (!forcePrompt && this.globalData.exportRegPrompted) {
-      if (typeof onContinue === 'function') onContinue();
-      return false;
-    }
-    this.globalData.exportRegPrompted = true;
     if (typeof wx === 'undefined' || typeof wx.showModal !== 'function') {
       if (typeof onContinue === 'function') onContinue();
       return false;
     }
+    const label = actionLabel || (zh ? '导图或拍图' : 'this action');
     wx.showModal({
-      title: zh ? '创作者登记提醒' : 'Creator Registration',
+      title: zh ? '请先登录并确认作者权责' : 'Sign In & Confirm Rights',
       content: zh
-        ? `按合规备案要求，建议登记创作者手机号并确认《使用须知》后再${actionLabel || '导出/存档'}作品（登记仅需 20 秒，数据保存在本机）。`
-        : `For compliance and attribution, we recommend registering your phone and agreeing to the Terms of Use before ${actionLabel || 'exporting/archiving'}.`,
-      confirmText: zh ? '去登记' : 'Register',
-      cancelText: zh ? '先继续' : 'Continue',
+        ? `画图和看成品都不用登录；但使用「${label}」前，需要先简单登录或注册并确认作者权责（保护你的原创署名，20 秒搞定）。`
+        : `Drawing is free without login, but ${label} requires signing in and confirming creator attribution (takes 20s).`,
+      confirmText: zh ? '去登录/注册' : 'Sign In',
+      cancelText: zh ? '先回去画图' : 'Back to Draw',
       success: (res) => {
         if (res && res.confirm) {
-          this.globalData.pendingOpenAuth = true;
-          wx.switchTab({ url: '/pages/mine/index' });
-        } else if (typeof onContinue === 'function') {
-          onContinue();
+          this._pendingAuthAction = typeof onContinue === 'function' ? onContinue : null;
+          wx.navigateTo({
+            url: `/pages/welcome/index?mode=auth&return=1&reason=${encodeURIComponent(label)}`,
+            fail: () => {
+              this.globalData.pendingOpenAuth = true;
+              wx.switchTab({ url: '/pages/mine/index' });
+            }
+          });
         }
-      },
-      fail: () => {
-        if (typeof onContinue === 'function') onContinue();
       }
     });
     return false;

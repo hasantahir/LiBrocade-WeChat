@@ -1291,8 +1291,621 @@ function generateDat(woven, title = 'LiBrocade') {
   return buf;
 }
 
+/**
+ * Internal helper: assemble a multi-page PDF 1.4 binary ArrayBuffer from page descriptors
+ * `{ width, height, stream }`. Supports mixed Portrait & Landscape A4 pages in one booklet.
+ */
+function assembleMultiPagePdf(pages, title = 'LIBROCODE Weaving Booklet') {
+  const f = (v) => v.toFixed(2);
+  const objects = [];
+  // Obj 1: Catalog, Obj 2: Pages, Obj 3: Helvetica Regular, Obj 4: Helvetica Bold
+  const kidRefs = [];
+  const baseObj = 5;
+  for (let i = 0; i < pages.length; i++) {
+    kidRefs.push(`${baseObj + i * 2} 0 R`);
+  }
+  const infoObjNum = baseObj + pages.length * 2;
+  objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  objects.push(`2 0 obj\n<< /Type /Pages /Kids [${kidRefs.join(' ')}] /Count ${pages.length} >>\nendobj\n`);
+  objects.push('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n');
+  objects.push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n');
+
+  for (let i = 0; i < pages.length; i++) {
+    const pg = pages[i];
+    const pageObj = baseObj + i * 2;
+    const contentObj = pageObj + 1;
+    const stream = pg.stream || '';
+    objects.push(
+      `${pageObj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(pg.width)} ${f(pg.height)}] `
+      + `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObj} 0 R >>\nendobj\n`
+    );
+    objects.push(`${contentObj} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}endstream\nendobj\n`);
+  }
+  objects.push(
+    `${infoObjNum} 0 obj\n<< /Title (${pdfEscape(title)}) /Creator (${pdfEscape('LIBROCODE Studio')}) `
+    + `/Author (${pdfEscape(ATTRIBUTION_ASCII)}) >>\nendobj\n`
+  );
+
+  const chunks = [];
+  const header = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  chunks.push(header);
+  let bytePos = header.length;
+  const offsets = [0];
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(bytePos);
+    chunks.push(objects[i]);
+    bytePos += objects[i].length;
+  }
+  const xrefPos = bytePos;
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info ${infoObjNum} 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  chunks.push(xref, trailer);
+
+  const full = chunks.join('');
+  const out = new Uint8Array(full.length);
+  for (let i = 0; i < full.length; i++) out[i] = full.charCodeAt(i) & 0xFF;
+  return out.buffer;
+}
+
+/**
+ * Draw one crisp monochrome vector print symbol inside rect (x, y, w, h) for B&W Booklet printing.
+ * idx 0..6 -> Solid Box, X-Box, Filled Dot, Half-Box, Triangle, Plus-Box, Diamond.
+ */
+function pdfMonoSymbolCmds(idx, x, y, w, h) {
+  const f = (v) => v.toFixed(2);
+  const pad = Math.min(w, h) * 0.18;
+  const ix = x + pad, iy = y + pad, iw = Math.max(0.6, w - pad * 2), ih = Math.max(0.6, h - pad * 2);
+  const cx = x + w * 0.5, cy = y + h * 0.5;
+  const sym = idx % 7;
+  const lw = Math.max(0.45, Math.min(0.95, Math.min(w, h) * 0.14)).toFixed(2);
+  if (sym === 0) {
+    // Solid dark square
+    return `0.10 0.10 0.10 rg ${f(ix)} ${f(iy)} ${f(iw)} ${f(ih)} re f`;
+  }
+  if (sym === 1) {
+    // Crossed box (X)
+    return `0.08 0.08 0.08 RG ${lw} w ${f(ix)} ${f(iy)} m ${f(ix + iw)} ${f(iy + ih)} l ${f(ix + iw)} ${f(iy)} m ${f(ix)} ${f(iy + ih)} l S`;
+  }
+  if (sym === 2) {
+    // Filled circle / dot (8-gon approximation)
+    const rx = iw * 0.42, ry = ih * 0.42;
+    const pts = [];
+    for (let k = 0; k < 8; k++) {
+      const ang = (k / 8) * Math.PI * 2;
+      pts.push(`${f(cx + Math.cos(ang) * rx)} ${f(cy + Math.sin(ang) * ry)} ${k === 0 ? 'm' : 'l'}`);
+    }
+    return `0.08 0.08 0.08 rg ${pts.join(' ')} h f`;
+  }
+  if (sym === 3) {
+    // Left-half filled box
+    return `0.10 0.10 0.10 rg ${f(ix)} ${f(iy)} ${f(iw * 0.52)} ${f(ih)} re f 0.10 0.10 0.10 RG ${lw} w ${f(ix)} ${f(iy)} ${f(iw)} ${f(ih)} re S`;
+  }
+  if (sym === 4) {
+    // Solid upward triangle
+    return `0.08 0.08 0.08 rg ${f(cx)} ${f(iy + ih)} m ${f(ix)} ${f(iy)} l ${f(ix + iw)} ${f(iy)} l h f`;
+  }
+  if (sym === 5) {
+    // Plus inside box
+    return `0.08 0.08 0.08 RG ${lw} w ${f(cx)} ${f(iy)} m ${f(cx)} ${f(iy + ih)} l ${f(ix)} ${f(cy)} m ${f(ix + iw)} ${f(cy)} l S`;
+  }
+  // Diamond outline + center
+  return `0.08 0.08 0.08 RG ${lw} w ${f(cx)} ${f(iy + ih)} m ${f(ix + iw)} ${f(cy)} l ${f(cx)} ${f(iy)} l ${f(ix)} ${f(cy)} l h S`;
+}
+
+/**
+ * 14. Artisan Weaving Booklet PDF (.pdf) — Hasan's librocade-booklet-guide.pdf spec!
+ * Produces a complete multi-page printable handbook for backstrap loom weavers:
+ *   Page 1: "Before You Weave" dimensions, warp ends, colour legend & estimated yarn lengths
+ *   Pages 2..K: Quarter-turned (90 deg) visual chart where each column is 1 weft pass
+ *               (Column 1 on left = weaver's start end; blue 10x10 counting lines; auto-paginated)
+ *   Final Pages: Column-by-column counted run-length checklist with tick-off checkboxes [ ]
+ *                (merges consecutive ground-only passes & cross-references repeating sheds/rods).
+ * Set `opts.monochrome = true` for the Black-and-White Symbol Edition (zero color ink required!).
+ */
+function generateWeavingBookletPdf(woven, opts = {}) {
+  const { panel, rodOfRow, threadSize } = woven;
+  const { nc, nr, colours, isGround, lattice } = panel;
+  const pinzi = lattice === 'pinzi';
+  const mono = !!opts.monochrome;
+  const ts = Math.max(0.05, Number(threadSize) || 0.08); // cm per stitch height
+  const brickWcm = ts * (pinzi ? 1.85 : 1.0);
+  const brickHcm = ts;
+  const widthCm = (nc * brickWcm).toFixed(1);
+  const lengthCm = (nr * brickHcm).toFixed(1);
+  const warpEnds = pinzi ? nc * 2 : nc;
+  const spacingMm = ((nc * brickWcm * 10) / Math.max(1, warpEnds)).toFixed(2);
+  const title = sanitizeAscii(
+    opts.title || (mono ? 'LIBROCODE Weaving Booklet (B&W Symbols)' : 'LIBROCODE Weaving Booklet (Color)'),
+    'LIBROCODE Weaving Booklet'
+  );
+  const f = (v) => v.toFixed(2);
+
+  // Collect pattern yarn palette & brick counts
+  const brickCounts = {};
+  let groundBricks = 0;
+  for (let r = 0; r < nr; r++) {
+    for (let c = 0; c < nc; c++) {
+      const ci = cellColorIndex(panel, c, r);
+      if (isGround[ci]) groundBricks++;
+      else brickCounts[ci] = (brickCounts[ci] || 0) + 1;
+    }
+  }
+  const patternIds = Object.keys(brickCounts).map(Number).sort((a, b) => (brickCounts[b] || 0) - (brickCounts[a] || 0));
+  const yarnNumOf = {};
+  patternIds.forEach((ci, i) => { yarnNumOf[ci] = i + 1; }); // 1-based yarn number for weaver
+
+  const pages = [];
+  const A4_PW = 595.28, A4_PH = 841.89; // Portrait
+  const A4_LW = 841.89, A4_LH = 595.28; // Landscape
+
+  // =========================================================================
+  // PAGE 1: "BEFORE YOU WEAVE" PREPARATION & YARN GUIDE (A4 Portrait)
+  // =========================================================================
+  {
+    const m = 42;
+    const cmds = [];
+    cmds.push('1 1 1 rg 0 0 595.28 841.89 re f');
+    // Header bar
+    cmds.push(mono ? '0.12 0.12 0.12 rg' : '0.35 0.20 0.12 rg');
+    cmds.push(`0 ${f(A4_PH - 72)} ${f(A4_PW)} 72 re f`);
+    cmds.push('1 1 1 rg');
+    cmds.push(`BT /F2 16 Tf ${f(m)} ${f(A4_PH - 36)} Td (${pdfEscape(title)}) Tj ET`);
+    cmds.push(`BT /F1 9.5 Tf ${f(m)} ${f(A4_PH - 56)} Td (${pdfEscape(mono ? 'Black & White Symbol Edition - Prints crisply on any B&W printer' : 'Full-Color Artisan Edition - Quarter-Turned Chart & Pass Checklist')}) Tj ET`);
+
+    let y = A4_PH - 106;
+    cmds.push('0.12 0.12 0.14 rg');
+    cmds.push(`BT /F2 12 Tf ${f(m)} ${f(y)} Td (1. Before You Weave - Cloth & Loom Setup) Tj ET`);
+    y -= 10;
+    cmds.push(`0.75 0.72 0.68 RG 0.8 w ${f(m)} ${f(y)} m ${f(A4_PW - m)} ${f(y)} l S`);
+    y -= 20;
+
+    const specs = [
+      `Cloth Size: ${nc} bricks wide x ${nr} weft passes long (approx. ${widthCm} x ${lengthCm} cm)`,
+      `Grid Structure: ${pinzi ? 'Pinzi Brick Lattice (even passes shifted half a brick down)' : 'Square Lattice (Warp Pick-Up / General Grid)'}`,
+      `Warp Setup: ${warpEnds} warp ends (${pinzi ? '2 ends per brick' : '1 end per cell'}, approx. ${spacingMm} mm apart)`,
+      `Ground Yarn: ${rgbToHex(colours[1] || [0.12, 0.2, 0.32])}  (${groundBricks} ground cells)`
+    ];
+    cmds.push('0.18 0.18 0.20 rg');
+    for (let i = 0; i < specs.length; i++) {
+      cmds.push(`BT /F1 9.5 Tf ${f(m)} ${f(y)} Td (${pdfEscape(specs[i])}) Tj ET`);
+      y -= 16;
+    }
+
+    y -= 14;
+    cmds.push('0.12 0.12 0.14 rg');
+    cmds.push(`BT /F2 12 Tf ${f(m)} ${f(y)} Td (2. Yarn Key & Estimated Face Yarn Length) Tj ET`);
+    y -= 10;
+    cmds.push(`0.75 0.72 0.68 RG 0.8 w ${f(m)} ${f(y)} m ${f(A4_PW - m)} ${f(y)} l S`);
+    y -= 22;
+
+    // Table header
+    cmds.push('0.94 0.92 0.89 rg');
+    cmds.push(`${f(m)} ${f(y - 5)} ${f(A4_PW - m * 2)} 18 re f`);
+    cmds.push('0.20 0.18 0.16 rg');
+    cmds.push(`BT /F2 9 Tf ${f(m + 6)} ${f(y)} Td (Key) Tj ET`);
+    cmds.push(`BT /F2 9 Tf ${f(m + 58)} ${f(y)} Td (Color Hex) Tj ET`);
+    cmds.push(`BT /F2 9 Tf ${f(m + 150)} ${f(y)} Td (Pattern Bricks) Tj ET`);
+    cmds.push(`BT /F2 9 Tf ${f(m + 255)} ${f(y)} Td (Est. Face Yarn) Tj ET`);
+    cmds.push(`BT /F2 9 Tf ${f(m + 370)} ${f(y)} Td (Notes) Tj ET`);
+    y -= 24;
+
+    const symLabels = ['Solid Box', 'X-Cross', 'Dot', 'Half Box', 'Triangle', 'Plus', 'Diamond'];
+    for (let i = 0; i < patternIds.length && y > 170; i++) {
+      const ci = patternIds[i];
+      const num = yarnNumOf[ci];
+      const col = colours[ci] || [0.6, 0.2, 0.2];
+      const cnt = brickCounts[ci] || 0;
+      const faceCm = Math.max(1, Math.round(cnt * brickWcm));
+      const boxY = y - 3;
+      if (mono) {
+        cmds.push(`1 1 1 rg ${f(m + 6)} ${f(boxY)} 13 13 re f`);
+        cmds.push(`0.15 0.15 0.15 RG 0.6 w ${f(m + 6)} ${f(boxY)} 13 13 re S`);
+        cmds.push(pdfMonoSymbolCmds(num - 1, m + 6, boxY, 13, 13));
+      } else {
+        cmds.push(`${col[0].toFixed(3)} ${col[1].toFixed(3)} ${col[2].toFixed(3)} rg ${f(m + 6)} ${f(boxY)} 13 13 re f`);
+        cmds.push(`0.15 0.15 0.15 RG 0.6 w ${f(m + 6)} ${f(boxY)} 13 13 re S`);
+      }
+      cmds.push('0.14 0.14 0.16 rg');
+      cmds.push(`BT /F2 9 Tf ${f(m + 24)} ${f(y)} Td ([${num}]) Tj ET`);
+      cmds.push(`BT /F1 9 Tf ${f(m + 58)} ${f(y)} Td (${pdfEscape(rgbToHex(col))}) Tj ET`);
+      cmds.push(`BT /F1 9 Tf ${f(m + 150)} ${f(y)} Td (${cnt} bricks) Tj ET`);
+      cmds.push(`BT /F1 9 Tf ${f(m + 255)} ${f(y)} Td (~${faceCm} cm) Tj ET`);
+      cmds.push(`BT /F1 8.5 Tf ${f(m + 370)} ${f(y)} Td (${pdfEscape(mono ? symLabels[(num - 1) % 7] : 'Add extra for turns & ends')}) Tj ET`);
+      y -= 20;
+    }
+
+    // Reading Guide Box at bottom
+    const boxTop = Math.min(y - 16, 170);
+    cmds.push('0.96 0.95 0.93 rg');
+    cmds.push(`${f(m)} ${f(58)} ${f(A4_PW - m * 2)} ${f(Math.max(82, boxTop - 58))} re f`);
+    cmds.push(`0.76 0.72 0.66 RG 0.7 w ${f(m)} ${f(58)} ${f(A4_PW - m * 2)} ${f(Math.max(82, boxTop - 58))} re S`);
+    let gy = Math.max(122, boxTop - 18);
+    cmds.push('0.20 0.16 0.14 rg');
+    cmds.push(`BT /F2 9.5 Tf ${f(m + 12)} ${f(gy)} Td (How to Read This Booklet at the Loom) Tj ET`);
+    gy -= 15;
+    const tips = [
+      '- Next pages show the pattern turned 90 degrees so each COLUMN is 1 pass of the weft.',
+      '- Start at Pass 1 on the far left and work rightward; blue lines mark every 10 passes and 10 bricks.',
+      '- The final pages give a tick-off Pass Checklist: count bricks from top to bottom and tick [ ] as you weave.'
+    ];
+    cmds.push('0.28 0.25 0.22 rg');
+    for (let i = 0; i < tips.length; i++) {
+      cmds.push(`BT /F1 8.5 Tf ${f(m + 12)} ${f(gy)} Td (${pdfEscape(tips[i])}) Tj ET`);
+      gy -= 14;
+    }
+    cmds.push('0.45 0.45 0.48 rg');
+    cmds.push(`BT /F1 7.5 Tf ${f(m)} 32 Td (${pdfEscape(ATTRIBUTION_ASCII)}) Tj ET`);
+
+    pages.push({ width: A4_PW, height: A4_PH, stream: cmds.join('\n') + '\n' });
+  }
+
+  // =========================================================================
+  // PAGES 2..K: QUARTER-TURNED WEAVING CHART (A4 Landscape, 1 column = 1 pass)
+  // =========================================================================
+  const PASSES_PER_PAGE = 90;
+  const chartPages = Math.max(1, Math.ceil(nr / PASSES_PER_PAGE));
+  for (let pIdx = 0; pIdx < chartPages; pIdx++) {
+    const rStart = pIdx * PASSES_PER_PAGE;
+    const rEnd = Math.min(nr, rStart + PASSES_PER_PAGE); // exclusive
+    const colCount = rEnd - rStart; // horizontal columns on page = weft passes
+    const rowCount = nc;            // vertical rows on page = cloth width bricks
+
+    const m = 34;
+    const headerH = 34;
+    const footerH = 26;
+    const rulerPad = 22;
+    const availW = A4_LW - m * 2 - rulerPad;
+    const availH = A4_LH - m * 2 - headerH - footerH - rulerPad;
+
+    // Each column is 1 pass (width = cellW), each brick vertically has height = cellH
+    // Match authentic Pinzi brick proportions when quarter-turned (brick taller vertically than pass width)
+    const brickTallRatio = pinzi ? 1.35 : 1.0;
+    const cellW = Math.min(availW / Math.max(1, colCount), availH / Math.max(1, (rowCount + (pinzi ? 0.5 : 0)) * brickTallRatio));
+    const cellH = cellW * brickTallRatio;
+    const drawW = colCount * cellW;
+    const drawH = (rowCount + (pinzi ? 0.5 : 0)) * cellH;
+    const ox = m + rulerPad + (availW - drawW) * 0.5;
+    const oy = m + footerH + (availH - drawH) * 0.5;
+
+    const cmds = [];
+    cmds.push('1 1 1 rg 0 0 841.89 595.28 re f');
+    cmds.push('0.14 0.14 0.16 rg');
+    const subTitle = `Quarter-Turned Chart (Page ${pIdx + 1} of ${chartPages}: Passes ${rStart + 1} to ${rEnd}) - Column 1 on left = start end`;
+    cmds.push(`BT /F2 11 Tf ${f(m)} ${f(A4_LH - m - 10)} Td (${pdfEscape(title)}) Tj ET`);
+    cmds.push(`BT /F1 8.5 Tf ${f(m)} ${f(A4_LH - m - 23)} Td (${pdfEscape(subTitle)}) Tj ET`);
+
+    // Cream paper fill inside chart frame
+    cmds.push(mono ? '1 1 1 rg' : '0.985 0.975 0.955 rg');
+    cmds.push(`${f(ox)} ${f(oy)} ${f(drawW)} ${f(drawH)} re f`);
+
+    // Paint pattern bricks (colored or monochrome symbols)
+    if (mono) {
+      for (let r = rStart; r < rEnd; r++) {
+        const colIdx = r - rStart;
+        const x = ox + colIdx * cellW;
+        const yShift = (pinzi && (r & 1) === 1) ? 0.5 : 0;
+        for (let c = 0; c < nc; c++) {
+          const ci = cellColorIndex(panel, c, r);
+          if (isGround[ci]) continue;
+          const y = oy + (c + yShift) * cellH;
+          const symIdx = (yarnNumOf[ci] || 1) - 1;
+          cmds.push(pdfMonoSymbolCmds(symIdx, x, y, cellW, cellH));
+        }
+      }
+    } else {
+      const byCol = {};
+      for (let r = rStart; r < rEnd; r++) {
+        const colIdx = r - rStart;
+        const x = ox + colIdx * cellW;
+        const yShift = (pinzi && (r & 1) === 1) ? 0.5 : 0;
+        for (let c = 0; c < nc; c++) {
+          const ci = cellColorIndex(panel, c, r);
+          if (isGround[ci]) continue;
+          const y = oy + (c + yShift) * cellH;
+          if (!byCol[ci]) byCol[ci] = [];
+          byCol[ci].push(`${f(x)} ${f(y)} ${f(cellW)} ${f(cellH)} re`);
+        }
+      }
+      const keys = Object.keys(byCol);
+      for (let k = 0; k < keys.length; k++) {
+        const ci = Number(keys[k]);
+        const rgb = colours[ci] || [0.5, 0.2, 0.2];
+        cmds.push(`${rgb[0].toFixed(3)} ${rgb[1].toFixed(3)} ${rgb[2].toFixed(3)} rg`);
+        const arr = byCol[ci];
+        for (let i = 0; i < arr.length; i += 140) {
+          cmds.push(arr.slice(i, i + 140).join(' ') + ' f');
+        }
+      }
+    }
+
+    // Fine brick grid lines
+    const fineLw = Math.max(0.22, Math.min(0.45, cellW * 0.08));
+    cmds.push(`0.62 0.60 0.58 RG ${fineLw.toFixed(2)} w`);
+    const vLines = [];
+    for (let k = 0; k <= colCount; k++) {
+      const x = ox + k * cellW;
+      vLines.push(`${f(x)} ${f(oy)} m ${f(x)} ${f(oy + drawH)} l`);
+    }
+    cmds.push(vLines.join(' ') + ' S');
+    const hLines = [];
+    if (pinzi) {
+      for (let r = rStart; r < rEnd; r++) {
+        const colIdx = r - rStart;
+        const x0 = ox + colIdx * cellW;
+        const x1 = x0 + cellW;
+        const yOff = (r & 1) === 1 ? 0.5 : 0;
+        for (let c = 0; c <= nc; c++) {
+          const y = oy + (c + yOff) * cellH;
+          if (y >= oy - 0.01 && y <= oy + drawH + 0.01) {
+            hLines.push(`${f(x0)} ${f(y)} m ${f(x1)} ${f(y)} l`);
+          }
+        }
+      }
+    } else {
+      for (let c = 0; c <= nc; c++) {
+        const y = oy + c * cellH;
+        hLines.push(`${f(ox)} ${f(y)} m ${f(ox + drawW)} ${f(y)} l`);
+      }
+    }
+    for (let i = 0; i < hLines.length; i += 180) {
+      cmds.push(hLines.slice(i, i + 180).join(' ') + ' S');
+    }
+
+    // Hasan's Blue 10x10 Counting Lines + Pass / Brick Numbers!
+    cmds.push('0.14 0.34 0.72 RG 0.85 w');
+    const blueLines = [];
+    const labels = [];
+    for (let r = rStart; r <= rEnd; r++) {
+      if (r === rStart || r === rEnd || r % 10 === 0) {
+        const x = ox + (r - rStart) * cellW;
+        blueLines.push(`${f(x)} ${f(oy)} m ${f(x)} ${f(oy + drawH)} l`);
+        if (r > rStart || r === 0) {
+          labels.push(`BT /F1 7 Tf ${f(x - 4)} ${f(oy + drawH + 5)} Td (${r === 0 ? 1 : r}) Tj ET`);
+          labels.push(`BT /F1 7 Tf ${f(x - 4)} ${f(oy - 10)} Td (${r === 0 ? 1 : r}) Tj ET`);
+        }
+      }
+    }
+    for (let c = 0; c <= nc; c += 10) {
+      const y = oy + c * cellH;
+      blueLines.push(`${f(ox)} ${f(y)} m ${f(ox + drawW)} ${f(y)} l`);
+      labels.push(`BT /F1 7 Tf ${f(ox - 16)} ${f(y - 2)} Td (${c}) Tj ET`);
+    }
+    cmds.push(blueLines.join(' ') + ' S');
+    cmds.push(`0.12 0.14 0.18 RG 1.0 w ${f(ox)} ${f(oy)} ${f(drawW)} ${f(drawH)} re S`);
+    cmds.push('0.14 0.28 0.56 rg');
+    cmds.push(labels.join('\n'));
+    cmds.push('0.45 0.45 0.48 rg');
+    cmds.push(`BT /F1 7 Tf ${f(m)} ${f(m - 8)} Td (${pdfEscape(ATTRIBUTION_ASCII)}) Tj ET`);
+
+    pages.push({ width: A4_LW, height: A4_LH, stream: cmds.join('\n') + '\n' });
+  }
+
+  // =========================================================================
+  // FINAL PAGES: COLUMN-BY-COLUMN RUN-LENGTH CHECKLIST (A4 Portrait)
+  // =========================================================================
+  {
+    const rowsData = [];
+    const seenPassSig = new Map();
+    let r = 0;
+    while (r < nr) {
+      // Build run-length segments from top brick (nc-1) down to 0
+      const segs = [];
+      let hasPat = false;
+      for (let c = nc - 1; c >= 0; c--) {
+        const ci = cellColorIndex(panel, c, r);
+        const tok = isGround[ci] ? 0 : (yarnNumOf[ci] || 1);
+        if (tok > 0) hasPat = true;
+        if (segs.length > 0 && segs[segs.length - 1].tok === tok) {
+          segs[segs.length - 1].len++;
+        } else {
+          segs.push({ tok, len: 1, ci });
+        }
+      }
+      if (!hasPat) {
+        let r2 = r;
+        while (r2 + 1 < nr) {
+          let nextPat = false;
+          for (let c = 0; c < nc; c++) {
+            if (!isGround[cellColorIndex(panel, c, r2 + 1)]) { nextPat = true; break; }
+          }
+          if (nextPat) break;
+          r2++;
+        }
+        const label = r === r2 ? `Pass ${r + 1}` : `Passes ${r + 1}-${r2 + 1}`;
+        rowsData.push({ kind: 'ground', label, text: 'ground only (plain weave)' });
+        r = r2 + 1;
+      } else {
+        const sig = segs.map((s) => `${s.tok}:${s.len}`).join(',');
+        const rod = (rodOfRow && rodOfRow[r] > 0) ? rodOfRow[r] : 0;
+        const shiftNote = (pinzi && (r & 1) === 1) ? 'half-brick down' : '';
+        if (seenPassSig.has(sig)) {
+          const prevPass = seenPassSig.get(sig);
+          const extra = [shiftNote, rod ? `rod ${rod}` : ''].filter(Boolean).join('; ');
+          rowsData.push({
+            kind: 'repeat',
+            label: `Pass ${r + 1}`,
+            text: `same as Pass ${prevPass}${extra ? ` (${extra})` : ''}`
+          });
+        } else {
+          seenPassSig.set(sig, r + 1);
+          const extra = [shiftNote, rod ? `rod ${rod}` : ''].filter(Boolean).join('; ');
+          rowsData.push({
+            kind: 'runs',
+            label: `Pass ${r + 1}`,
+            segs,
+            extra
+          });
+        }
+        r++;
+      }
+    }
+
+    const LINES_PER_PAGE = 44;
+    const totalCheckPages = Math.max(1, Math.ceil(rowsData.length / LINES_PER_PAGE));
+    for (let cp = 0; cp < totalCheckPages; cp++) {
+      const m = 38;
+      const cmds = [];
+      cmds.push('1 1 1 rg 0 0 595.28 841.89 re f');
+      cmds.push('0.14 0.14 0.16 rg');
+      cmds.push(`BT /F2 11.5 Tf ${f(m)} ${f(A4_PH - 38)} Td (${pdfEscape(`Pass-by-Pass Checklist (${cp + 1}/${totalCheckPages})`)}) Tj ET`);
+      cmds.push(`BT /F1 8 Tf ${f(m)} ${f(A4_PH - 52)} Td (Count from top brick to bottom brick. Tick the box as you finish each weft pass.) Tj ET`);
+      cmds.push(`0.75 0.72 0.68 RG 0.7 w ${f(m)} ${f(A4_PH - 58)} m ${f(A4_PW - m)} ${f(A4_PH - 58)} l S`);
+
+      let y = A4_PH - 76;
+      const slice = rowsData.slice(cp * LINES_PER_PAGE, (cp + 1) * LINES_PER_PAGE);
+      for (let i = 0; i < slice.length; i++) {
+        const item = slice[i];
+        // Crisp tick-off checkbox [ ]
+        cmds.push(`0.22 0.22 0.24 RG 0.65 w ${f(m)} ${f(y - 1)} 8.5 8.5 re S`);
+        cmds.push('0.12 0.12 0.14 rg');
+        cmds.push(`BT /F2 8.5 Tf ${f(m + 14)} ${f(y)} Td (${pdfEscape(item.label)}) Tj ET`);
+
+        if (item.kind === 'ground' || item.kind === 'repeat') {
+          cmds.push(item.kind === 'ground' ? '0.45 0.45 0.48 rg' : '0.22 0.34 0.56 rg');
+          cmds.push(`BT /F1 8.2 Tf ${f(m + 84)} ${f(y)} Td (${pdfEscape(item.text)}) Tj ET`);
+        } else {
+          let rx = m + 84;
+          const maxRx = A4_PW - m - 96;
+          for (let sIdx = 0; sIdx < item.segs.length; sIdx++) {
+            const sg = item.segs[sIdx];
+            if (rx > maxRx) {
+              cmds.push('0.45 0.45 0.48 rg');
+              cmds.push(`BT /F1 7.5 Tf ${f(rx)} ${f(y)} Td (...) Tj ET`);
+              rx += 14;
+              break;
+            }
+            if (sg.tok === 0) {
+              cmds.push(`0.93 0.92 0.90 rg ${f(rx)} ${f(y - 1.5)} 10 9.5 re f`);
+              cmds.push(`0.55 0.53 0.50 RG 0.4 w ${f(rx)} ${f(y - 1.5)} 10 9.5 re S`);
+              cmds.push('0.30 0.30 0.32 rg');
+              cmds.push(`BT /F1 7 Tf ${f(rx + 2.8)} ${f(y + 0.5)} Td (g) Tj ET`);
+            } else if (mono) {
+              cmds.push(`1 1 1 rg ${f(rx)} ${f(y - 1.5)} 10 9.5 re f`);
+              cmds.push(`0.18 0.18 0.18 RG 0.5 w ${f(rx)} ${f(y - 1.5)} 10 9.5 re S`);
+              cmds.push(pdfMonoSymbolCmds(sg.tok - 1, rx, y - 1.5, 10, 9.5));
+            } else {
+              const rgb = colours[sg.ci] || [0.6, 0.2, 0.2];
+              cmds.push(`${rgb[0].toFixed(3)} ${rgb[1].toFixed(3)} ${rgb[2].toFixed(3)} rg ${f(rx)} ${f(y - 1.5)} 10 9.5 re f`);
+              cmds.push(`0.18 0.18 0.18 RG 0.4 w ${f(rx)} ${f(y - 1.5)} 10 9.5 re S`);
+            }
+            cmds.push('0.14 0.14 0.16 rg');
+            const numTxt = String(sg.len);
+            cmds.push(`BT /F1 8 Tf ${f(rx + 12)} ${f(y)} Td (${numTxt}) Tj ET`);
+            rx += 16 + numTxt.length * 5.2;
+          }
+          if (item.extra) {
+            cmds.push('0.42 0.40 0.38 rg');
+            cmds.push(`BT /F1 7.2 Tf ${f(Math.min(rx + 4, A4_PW - m - 90))} ${f(y + 0.2)} Td (${pdfEscape(`(${item.extra})`)}) Tj ET`);
+          }
+        }
+        y -= 16.5;
+      }
+      cmds.push('0.45 0.45 0.48 rg');
+      cmds.push(`BT /F1 7 Tf ${f(m)} 26 Td (${pdfEscape(ATTRIBUTION_ASCII)}) Tj ET`);
+      pages.push({ width: A4_PW, height: A4_PH, stream: cmds.join('\n') + '\n' });
+    }
+  }
+
+  return assembleMultiPagePdf(pages, title);
+}
+
+/**
+ * 15. Printable Blank A4 Landscape Brick Paper / Square Paper PDF (.pdf)
+ * Matches Hasan's librocade-loom-paper.pdf p.18: 60x40 staggered Pinzi bricks
+ * (or 60x40 Square cells) with crisp blue 10x10 counting guides for hand sketching.
+ */
+function generateBlankPaperPdf(opts = {}) {
+  const pinzi = opts.lattice !== 'square';
+  const cols = Math.max(20, Math.min(80, Math.round(Number(opts.cols) || 60)));
+  const rows = Math.max(20, Math.min(60, Math.round(Number(opts.rows) || 40)));
+  const pageW = 841.89, pageH = 595.28; // A4 Landscape
+  const m = 36;
+  const headerH = 34;
+  const footerH = 26;
+  const rulerPad = 20;
+  const availW = pageW - m * 2 - rulerPad;
+  const availH = pageH - m * 2 - headerH - footerH - rulerPad;
+  const aspect = pinzi ? 0.56 : 1.0; // Pinzi brick height / width ratio (classic flat brick paper!)
+  const cellW = Math.min(availW / (cols + (pinzi ? 0.5 : 0)), availH / (rows * aspect));
+  const cellH = cellW * aspect;
+  const drawW = (cols + (pinzi ? 0.5 : 0)) * cellW;
+  const drawH = rows * cellH;
+  const ox = m + rulerPad + (availW - drawW) * 0.5;
+  const oy = m + footerH + (availH - drawH) * 0.5;
+  const f = (v) => v.toFixed(2);
+  const title = pinzi
+    ? `LIBROCODE Blank Pinzi Brick Paper (${cols} x ${rows} bricks, A4 Landscape)`
+    : `LIBROCODE Blank Square Grid Paper (${cols} x ${rows} cells, A4 Landscape)`;
+
+  const cmds = [];
+  cmds.push('1 1 1 rg 0 0 841.89 595.28 re f');
+  cmds.push('0.14 0.14 0.16 rg');
+  cmds.push(`BT /F2 11.5 Tf ${f(m)} ${f(pageH - m - 10)} Td (${pdfEscape(title)}) Tj ET`);
+  cmds.push(`BT /F1 8.5 Tf ${f(m)} ${f(pageH - m - 23)} Td (Row 1 at bottom = weaver start end. Blue lines mark every 10 cells for easy counting.) Tj ET`);
+
+  // Fine gray brick/square grid
+  cmds.push('0.70 0.68 0.65 RG 0.40 w');
+  const hLines = [];
+  for (let r = 0; r <= rows; r++) {
+    const y = oy + r * cellH;
+    hLines.push(`${f(ox)} ${f(y)} m ${f(ox + drawW)} ${f(y)} l`);
+  }
+  cmds.push(hLines.join(' ') + ' S');
+
+  const vLines = [];
+  if (pinzi) {
+    for (let r = 0; r < rows; r++) {
+      const y0 = oy + r * cellH;
+      const y1 = y0 + cellH;
+      const startC = (r & 1) === 1 ? 0.5 : 1;
+      for (let cx = startC; cx < cols + 0.49; cx += 1) {
+        const x = ox + cx * cellW;
+        if (x > ox + 0.05 && x < ox + drawW - 0.05) {
+          vLines.push(`${f(x)} ${f(y0)} m ${f(x)} ${f(y1)} l`);
+        }
+      }
+    }
+  } else {
+    for (let c = 1; c < cols; c++) {
+      const x = ox + c * cellW;
+      vLines.push(`${f(x)} ${f(oy)} m ${f(x)} ${f(oy + drawH)} l`);
+    }
+  }
+  for (let i = 0; i < vLines.length; i += 180) {
+    cmds.push(vLines.slice(i, i + 180).join(' ') + ' S');
+  }
+
+  // Blue 10x10 counting guide lines + axis numbers
+  cmds.push('0.14 0.36 0.74 RG 0.90 w');
+  const blues = [];
+  const nums = [];
+  for (let c = 0; c <= cols; c += 10) {
+    const x = ox + c * cellW;
+    blues.push(`${f(x)} ${f(oy)} m ${f(x)} ${f(oy + drawH)} l`);
+    nums.push(`BT /F1 7.5 Tf ${f(x - 4)} ${f(oy - 11)} Td (${c}) Tj ET`);
+  }
+  for (let r = 0; r <= rows; r += 10) {
+    const y = oy + r * cellH;
+    blues.push(`${f(ox)} ${f(y)} m ${f(ox + drawW)} ${f(y)} l`);
+    nums.push(`BT /F1 7.5 Tf ${f(ox - 16)} ${f(y - 2.5)} Td (${r}) Tj ET`);
+  }
+  cmds.push(blues.join(' ') + ' S');
+  cmds.push(`0.14 0.14 0.16 RG 1.1 w ${f(ox)} ${f(oy)} ${f(drawW)} ${f(drawH)} re S`);
+  cmds.push('0.14 0.30 0.62 rg');
+  cmds.push(nums.join('\n'));
+  cmds.push('0.45 0.45 0.48 rg');
+  cmds.push(`BT /F1 7.5 Tf ${f(m)} ${f(m - 10)} Td (${pdfEscape(ATTRIBUTION_ASCII)}) Tj ET`);
+
+  return assembleMultiPagePdf([{ width: pageW, height: pageH, stream: cmds.join('\n') + '\n' }], title);
+}
+
 module.exports = {
   generatePdf,
+  generateWeavingBookletPdf,
+  generateBlankPaperPdf,
   generateVectorChartSvg,
   generateBmp,
   generateTiff1Bit,

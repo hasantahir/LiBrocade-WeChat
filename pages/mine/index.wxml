@@ -3,8 +3,8 @@
   <view class="mine-hero" style="padding-top: {{navTop}}px;">
     <view class="hero-top-row" style="height: {{navHeight}}px; padding-right: {{navRightPad}}px;">
       <view class="hero-brand-col">
-        <text class="hero-brand-title">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</text>
-        <text class="hero-brand-sub">{{zh ? '纹样设计工具' : 'Pattern Design Tool'}}</text>
+        <text class="hero-brand-title">{{zh ? '海岛天书' : 'LIBROCODE'}}</text>
+        <text class="hero-brand-sub">{{zh ? '织锦绘图工具' : 'Brocade Drawing Tool'}}</text>
       </view>
       <view class="hero-lang-pill" catchtap="onToggleLang" hover-class="btn-press">
         {{zh ? '中 | EN' : 'EN | 中'}}
@@ -13,7 +13,9 @@
 
     <!-- Profile Summary inside Espresso Banner (UI.pdf style) -->
     <view class="hero-profile-row">
-      <view class="hero-avatar">{{profile ? '🧵' : '👤'}}</view>
+      <view class="hero-avatar">
+        <image class="hero-avatar-logo" src="/assets/brand/logo-color.png" mode="aspectFit" />
+      </view>
       <view class="hero-profile-info">
         <view class="hero-profile-name">{{profile ? profile.nickname : (zh ? '未登记 · 点击创作者登记' : 'Guest · Tap to Register')}}</view>
         <view class="hero-profile-sub">
@@ -71,12 +73,24 @@
         <text class="menu-status {{termsAccepted ? 'menu-ok' : 'menu-warn'}}">{{termsAccepted ? (zh ? '已确认' : 'Agreed') : (zh ? '待确认' : 'Review')}}</text>
       </view>
       <view class="menu-divider"></view>
+      <view class="menu-divider"></view>
       <view class="menu-row" data-usage="public_welfare" catchtap="onOpenLicense" hover-class="btn-press">
         <view class="menu-left">
           <text class="menu-icon">🛡️</text>
           <view>
-            <view class="menu-title">{{zh ? '开源署名与商业授权溯源' : 'Open-Source & Commercial Attribution'}}</view>
-            <view class="menu-sub">{{zh ? '工具免费开源（AGPLv3）· 工业量产或引用可生成溯源单' : 'Free open-source tool (AGPLv3) · Generate traceable credit voucher'}}</view>
+            <view class="menu-title">{{zh ? '原创署名与商用备案' : 'Attribution & Commercial Request'}}</view>
+            <view class="menu-sub">{{zh ? '个人手工织造永久免费 · 工厂量产或对外引用可在此一键留底' : 'Free for personal hand-weaving · Generate credit voucher for commercial use'}}</view>
+          </view>
+        </view>
+        <text class="recent-arrow">›</text>
+      </view>
+      <view class="menu-divider"></view>
+      <view class="menu-row" catchtap="onOpenCoverHome" hover-class="btn-press">
+        <view class="menu-left">
+          <text class="menu-icon">🏠</text>
+          <view>
+            <view class="menu-title">{{zh ? '回到封面首页' : 'Visit Cover Home'}}</view>
+            <view class="menu-sub">{{zh ? '查看海岛天书封面、切换账号或重读使用须知' : 'View LIBROCODE cover, switch account or read Terms'}}</view>
           </view>
         </view>
         <text class="recent-arrow">›</text>
