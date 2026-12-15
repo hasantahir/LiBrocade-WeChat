@@ -2097,6 +2097,28 @@ function recordingCtx() {
       welcomeWxmlNow.includes('onWechatPhoneQuickVerify') &&
       quickRes.ok && quickRes.profile.phone === '13912345678',
       `defaultEnabled=${terms.FEATURE_FLAGS.enableWxPhoneQuickVerify}, phone=${quickRes.profile && quickRes.profile.phone}`);
+
+    // 10ae. Guard WeChat wx.showModal 4-Chinese-character limit on confirmText/cancelText across all pages
+    const modalFiles = ['app.js', 'pages/welcome/index.js', 'pages/create/index.js', 'pages/studio/index.js', 'pages/mine/index.js'];
+    const badModalBtns = [];
+    for (const rel of modalFiles) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      const re = /(confirmText|cancelText)\s*:\s*[^,\n]+/g;
+      let m;
+      while ((m = re.exec(src))) {
+        const lits = m[0].match(/'([^']*)'/g) || [];
+        for (const lit of lits) {
+          const txt = lit.slice(1, -1);
+          const hasCjk = /[\u4e00-\u9fff]/.test(txt);
+          if ((hasCjk && txt.length > 4) || (!hasCjk && txt.length > 8)) {
+            badModalBtns.push(`${rel}:${txt}`);
+          }
+        }
+      }
+    }
+    check('All wx.showModal confirmText/cancelText labels obey WeChat <=4 CJK / <=8 ASCII char limit',
+      badModalBtns.length === 0,
+      badModalBtns.length === 0 ? 'all modal buttons <=4 CJK' : `too long: ${badModalBtns.join(', ')}`);
   }
 
   setDesign({});

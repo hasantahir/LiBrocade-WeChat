@@ -575,7 +575,7 @@ Page({
                   title: zh ? '照片不太清晰，建议重拍' : 'Photo Needs Retake',
                   content: (zh ? quality.issuesZh : quality.issuesEn).join('\n'),
                   confirmText: zh ? '重新拍摄' : 'Retake',
-                  cancelText: zh ? '仍要查看' : 'Inspect Anyway',
+                  cancelText: zh ? '仍要查看' : 'View',
                   success: (m) => {
                     if (m.confirm) {
                       this.launchMediaPicker('camera');

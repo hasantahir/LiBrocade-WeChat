@@ -838,24 +838,31 @@ App({
       return false;
     }
     const label = actionLabel || (zh ? '导图或拍图' : 'this action');
+    const goAuth = () => {
+      this._pendingAuthAction = typeof onContinue === 'function' ? onContinue : null;
+      wx.navigateTo({
+        url: `/pages/welcome/index?mode=auth&return=1&reason=${encodeURIComponent(label)}`,
+        fail: () => {
+          this.globalData.pendingOpenAuth = true;
+          wx.switchTab({ url: '/pages/mine/index' });
+        }
+      });
+    };
     wx.showModal({
-      title: zh ? '请先登录并确认作者权责' : 'Sign In & Confirm Rights',
+      title: zh ? '请先登录并确认权责' : 'Sign In Required',
       content: zh
         ? `画图和看成品都不用登录；但使用「${label}」前，需要先简单登录或注册并确认作者权责（保护你的原创署名，20 秒搞定）。`
         : `Drawing is free without login, but ${label} requires signing in and confirming creator attribution (takes 20s).`,
-      confirmText: zh ? '去登录/注册' : 'Sign In',
-      cancelText: zh ? '先回去画图' : 'Back to Draw',
+      confirmText: zh ? '去登录' : 'Sign In',
+      cancelText: zh ? '先画图' : 'Cancel',
       success: (res) => {
         if (res && res.confirm) {
-          this._pendingAuthAction = typeof onContinue === 'function' ? onContinue : null;
-          wx.navigateTo({
-            url: `/pages/welcome/index?mode=auth&return=1&reason=${encodeURIComponent(label)}`,
-            fail: () => {
-              this.globalData.pendingOpenAuth = true;
-              wx.switchTab({ url: '/pages/mine/index' });
-            }
-          });
+          goAuth();
         }
+      },
+      fail: () => {
+        // Fallback: never silently swallow the user's tap if showModal fails
+        goAuth();
       }
     });
     return false;
