@@ -13,7 +13,7 @@ const MAX_ACCOUNTS = 12;
 
 // Built-in developer test account for quick QA on Experience builds (works on fresh devices)
 const DEV_TEST_ACCOUNT = Object.freeze({
-  nickname: '唐劭岩（开发测试）',
+  nickname: '硕糖（开发测试）',
   phone: '13800000000',
   email: 'dev@librocode.cn',
   password: 'librocode2026',

@@ -2132,7 +2132,7 @@ function recordingCtx() {
       !devBad.ok &&
       devByPhone.ok && devByPhone.profile.uid === 'LB-DEV01' &&
       devByEmail.ok && devByEmail.profile.uid === 'LB-DEV01' &&
-      devOneTap.ok && devOneTap.profile.nickname.includes('唐劭岩'),
+      devOneTap.ok && devOneTap.profile.nickname.includes('硕糖'),
       `uid=${devOneTap.profile && devOneTap.profile.uid}, name=${devOneTap.profile && devOneTap.profile.nickname}`);
   }
 
