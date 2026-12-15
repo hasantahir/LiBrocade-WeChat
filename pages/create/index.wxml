@@ -86,7 +86,7 @@
         </view>
         <view wx:if="{{hasTraceUnderlay}}" class="trace-pill-bar">
           <text class="trace-pill-lbl">🖼️ {{zh ? '底图临摹' : 'Trace'}}</text>
-          <view class="trace-pill-btn" catchtap="onCycleTraceOpacity" hover-class="box-press">{{traceOpacity < 0.45 ? (zh ? '调浓一点' : 'Darker') : (zh ? '调淡一点' : 'Lighter')}}</view>
+          <view class="trace-pill-btn" catchtap="onCycleTraceOpacity" hover-class="box-press">{{traceOpacity == 0.35 || traceOpacity == 0.3 ? (zh ? '调浓一点' : 'Darker') : (zh ? '调淡一点' : 'Lighter')}}</view>
           <view class="trace-pill-btn trace-pill-del" catchtap="onClearTraceUnderlay" hover-class="box-press">{{zh ? '撤掉底图' : 'Clear'}}</view>
         </view>
         <view wx:if="{{eyeMode !== 'grid'}}" class="eye-mode-pill" catchtap="onCycleEyeMode">

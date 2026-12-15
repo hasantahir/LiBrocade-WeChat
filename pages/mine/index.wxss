@@ -79,8 +79,6 @@
   width: 72rpx;
   height: 66rpx;
 }
-  flex-shrink: 0;
-}
 
 .hero-profile-info {
   flex: 1;
