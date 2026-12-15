@@ -604,6 +604,32 @@ page {
   margin-left: 8rpx;
 }
 
+.dev-quick-box {
+  margin-top: 26rpx;
+  padding-top: 20rpx;
+  border-top: 1rpx dashed #DECFC1;
+  text-align: center;
+}
+
+.dev-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14rpx 28rpx;
+  border-radius: 999rpx;
+  background: #EFE7DC;
+  border: 1rpx solid #CBB6A0;
+  color: #5C3A24;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.dev-quick-hint {
+  margin-top: 10rpx;
+  font-size: 20rpx;
+  color: #9A8A7E;
+}
+
 /* ==================== DESKTOP / MAC ADAPTATION ==================== */
 .welcome-desktop .cover-logo {
   width: 220rpx;

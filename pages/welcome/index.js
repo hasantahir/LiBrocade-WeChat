@@ -45,7 +45,8 @@ Page({
     loginPassword: '',
     authAgreed: false,
     wxPhoneQuickEnabled: !!terms.FEATURE_FLAGS.enableWxPhoneQuickVerify,
-    wxPhoneBusy: false
+    wxPhoneBusy: false,
+    devQuickEnabled: !!terms.FEATURE_FLAGS.enableDevQuickLogin
   },
 
   _codeTimer: null,
@@ -418,6 +419,16 @@ Page({
         wx.showToast({ title: zh ? '云端核验暂未就绪，请用下方方式登记' : 'Cloud verify unavailable', icon: 'none' });
       }
     });
+  },
+
+  onQuickDevLogin() {
+    if (!this.data.devQuickEnabled) return;
+    app.haptic('medium');
+    const res = auth.loginDeveloperAccount();
+    if (res && res.ok && res.profile) {
+      this.setData({ authAgreed: true });
+      this.finishAuthSuccess(res.profile);
+    }
   },
 
   onSubmitLogin() {

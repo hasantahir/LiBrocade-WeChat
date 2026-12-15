@@ -11,6 +11,17 @@ const KEY_ACCOUNTS = 'librocade_local_accounts_v1';
 const MAX_LICENSES = 20;
 const MAX_ACCOUNTS = 12;
 
+// Built-in developer test account for quick QA on Experience builds (works on fresh devices)
+const DEV_TEST_ACCOUNT = Object.freeze({
+  nickname: '唐劭岩（开发测试）',
+  phone: '13800000000',
+  email: 'dev@librocode.cn',
+  password: 'librocode2026',
+  role: 'artisan',
+  region: '海南 · 测试环境',
+  uid: 'LB-DEV01'
+});
+
 const CERT_OPTIONS = [
   { id: 'none', nameZh: '暂不上传', nameEn: 'None' },
   { id: 'inheritor', nameZh: '非遗传承人证', nameEn: 'Inheritor Cert' },
@@ -143,6 +154,19 @@ function completeWechatPhoneLogin(input) {
   return { ok: true, profile };
 }
 
+function loginDeveloperAccount() {
+  const profile = saveProfile({
+    nickname: DEV_TEST_ACCOUNT.nickname,
+    phone: DEV_TEST_ACCOUNT.phone,
+    contact: DEV_TEST_ACCOUNT.phone,
+    role: DEV_TEST_ACCOUNT.role,
+    region: DEV_TEST_ACCOUNT.region,
+    agreedPrivacy: true,
+    uid: DEV_TEST_ACCOUNT.uid
+  });
+  return { ok: true, profile };
+}
+
 function loginAccount(input) {
   if (!input) return { ok: false, reason: 'empty' };
   const contact = String(input.contact || input.phone || '').trim();
@@ -150,6 +174,13 @@ function loginAccount(input) {
   if (!isValidContact(contact)) return { ok: false, reason: 'invalid_contact' };
   if (!pwd) return { ok: false, reason: 'empty_password' };
   const key = normalizeAccountKey(contact);
+  if (
+    terms.FEATURE_FLAGS.enableDevQuickLogin &&
+    (key === normalizeAccountKey(DEV_TEST_ACCOUNT.phone) || key === normalizeAccountKey(DEV_TEST_ACCOUNT.email))
+  ) {
+    if (pwd !== DEV_TEST_ACCOUNT.password) return { ok: false, reason: 'wrong_password' };
+    return loginDeveloperAccount();
+  }
   const accounts = loadAccounts();
   const found = accounts.find((a) => a && a.key === key);
   if (!found) return { ok: false, reason: 'not_found' };
@@ -338,8 +369,10 @@ module.exports = {
   requestVerifyCode,
   verifyCode,
   loadAccounts,
+  DEV_TEST_ACCOUNT,
   registerAccount,
   loginAccount,
+  loginDeveloperAccount,
   completeWechatPhoneLogin,
   maskPhone,
   evaluateLicenseTier,

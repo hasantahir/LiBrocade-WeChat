@@ -223,6 +223,16 @@
             <text class="auth-switch-link" catchtap="onSwitchToRegister">{{zh ? '去注册' : 'Register'}}</text>
           </view>
         </block>
+
+        <!-- Internal QA 1-Tap Developer Login (available in both Login & Register tabs during testing) -->
+        <view wx:if="{{devQuickEnabled}}" class="dev-quick-box">
+          <view class="dev-quick-btn" catchtap="onQuickDevLogin" hover-class="btn-press">
+            🛠️ {{zh ? '开发者测试账号 · 一键快速登录' : 'Developer Test Account · 1-Tap Login'}}
+          </view>
+          <view class="dev-quick-hint">
+            {{zh ? '测试账号：13800000000 / 密码：librocode2026（正式发版前可一键关闭）' : 'Test: 13800000000 / librocode2026 (removable before release)'}}
+          </view>
+        </view>
       </view>
     </view>
   </scroll-view>

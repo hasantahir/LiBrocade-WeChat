@@ -2119,6 +2119,21 @@ function recordingCtx() {
     check('All wx.showModal confirmText/cancelText labels obey WeChat <=4 CJK / <=8 ASCII char limit',
       badModalBtns.length === 0,
       badModalBtns.length === 0 ? 'all modal buttons <=4 CJK' : `too long: ${badModalBtns.join(', ')}`);
+
+    // 10af. Built-in Developer Test Account (works on fresh device via 1-tap or credentials)
+    auth.logoutProfile();
+    const devBad = auth.loginAccount({ contact: '13800000000', password: 'wrong' });
+    const devByPhone = auth.loginAccount({ contact: '13800000000', password: auth.DEV_TEST_ACCOUNT.password });
+    auth.logoutProfile();
+    const devByEmail = auth.loginAccount({ contact: 'dev@librocode.cn', password: auth.DEV_TEST_ACCOUNT.password });
+    auth.logoutProfile();
+    const devOneTap = auth.loginDeveloperAccount();
+    check('Built-in developer test account supports 1-tap quick login and phone/email credentials',
+      !devBad.ok &&
+      devByPhone.ok && devByPhone.profile.uid === 'LB-DEV01' &&
+      devByEmail.ok && devByEmail.profile.uid === 'LB-DEV01' &&
+      devOneTap.ok && devOneTap.profile.nickname.includes('唐劭岩'),
+      `uid=${devOneTap.profile && devOneTap.profile.uid}, name=${devOneTap.profile && devOneTap.profile.nickname}`);
   }
 
   setDesign({});

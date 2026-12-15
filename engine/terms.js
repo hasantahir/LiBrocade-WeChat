@@ -14,7 +14,9 @@ const FEATURE_FLAGS = Object.freeze({
   enableUgc: false,
   // Flip to true after completing non-personal WeChat entity verification + deploying cloudfunctions/getPhoneNumber
   enableWxPhoneQuickVerify: false,
-  cloudEnvId: ''
+  cloudEnvId: '',
+  // Internal testing convenience: flip to false before public WeChat App Store submission
+  enableDevQuickLogin: true
 });
 
 const BRAND = Object.freeze({
