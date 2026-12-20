@@ -309,7 +309,11 @@ App({
       const winW = (resizeInfo && resizeInfo.size && resizeInfo.size.windowWidth) || win.windowWidth || 375;
       const winH = (resizeInfo && resizeInfo.size && resizeInfo.size.windowHeight) || win.windowHeight || 667;
       const isMac = platform === 'mac';
-      const isDesktop = isMac || platform === 'windows' || (winW >= 600 && winH >= 520);
+      // WeChat on a computer (Mac or Windows). The app does not declare "resizable", so WeChat
+      // shows it in a phone-sized window and scales the whole page itself when the window is
+      // enlarged (rpx would otherwise grow with the window and magnify every page). An iPad is
+      // not a desktop: it saves to the album and has a camera.
+      const isDesktop = isMac || platform === 'windows';
       const isWideDesktop = isDesktop && winW >= 760;
       // Only treat short rotated phones (<520px tall) as mobile landscape — laptops/MacBooks use desktop layout instead!
       const isLandscape = (winW > winH) && !isDesktop && winH < 520;

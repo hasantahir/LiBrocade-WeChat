@@ -46,7 +46,6 @@
     "backgroundTextStyle": "dark",
     "backgroundColor": "#262629"
   },
-  "resizable": true,
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",
   "sitemapLocation": "sitemap.json"
