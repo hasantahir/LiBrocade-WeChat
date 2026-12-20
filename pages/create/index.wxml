@@ -29,7 +29,7 @@
       <view class="craft-strip-left">
         <view class="lattice-seg">
           <view class="lat-btn {{doodlePinzi ? 'lat-btn-on' : ''}}" data-mode="pinzi" catchtap="onSetLatticeMode">{{zh ? '品字格' : 'Pinzi'}}</view>
-          <view class="lat-btn {{!doodlePinzi ? 'lat-btn-on' : ''}}" data-mode="square" catchtap="onSetLatticeMode">{{zh ? '田字格' : 'Warp'}}</view>
+          <view class="lat-btn {{!doodlePinzi ? 'lat-btn-on' : ''}}" data-mode="square" catchtap="onSetLatticeMode">{{zh ? '田字格' : 'Square'}}</view>
         </view>
         <view class="dark-chip {{showSizePopover ? 'dark-chip-on' : ''}}" catchtap="onToggleSizePopover" hover-class="box-press">
           {{doodleSize}}{{zh ? '格' : ''}} ▾
@@ -155,9 +155,9 @@
           </view>
         </view>
         <view class="tray-header-row" style="margin-top: 12rpx;">
-          <text class="tray-sec-title">🎨 {{doodlePinzi ? (zh ? '画笔颜色' : 'Colour') : (zh ? '落笔墨色' : 'Ink Colour')}}</text>
+          <text class="tray-sec-title">🎨 {{!doodleInk ? (zh ? '画笔颜色' : 'Colour') : (zh ? '落笔墨色' : 'Ink Colour')}}</text>
         </view>
-        <view wx:if="{{doodlePinzi}}" class="classic-color-grid">
+        <view wx:if="{{!doodleInk}}" class="classic-color-grid">
           <view
             class="classic-swatch {{paperColors[doodleBrush] === item.hex ? 'classic-swatch-on' : ''}}"
             wx:for="{{classicPenColors}}"
@@ -207,7 +207,11 @@
 
       <!-- 3. Colour / Warp / Fill / Eyedropper Tray -->
       <view wx:if="{{activeTray === 'color' || showColorTray}}" class="color-tray">
-        <block wx:if="{{doodlePinzi}}">
+        <view wx:if="{{!doodlePinzi}}" class="tray-warp-row">
+          <view class="tray-act {{!doodleWarpPick ? 'tray-act-on' : ''}}" data-pick="0" catchtap="onSetWarpPick">{{zh ? '纬锦（按画色织）' : 'Weft brocade'}}</view>
+          <view class="tray-act {{doodleWarpPick ? 'tray-act-on' : ''}}" data-pick="1" catchtap="onSetWarpPick">{{zh ? '经线提花' : 'Warp patterning'}}</view>
+        </view>
+        <block wx:if="{{!doodleInk}}">
           <view class="tray-swatches">
             <view class="tray-swatch-item" wx:for="{{[1,2,3,4,5]}}" wx:key="*this" data-brush="{{item}}" catchtap="onPickBrush">
               <view class="tray-dot {{doodleBrush === item && editorTool !== 'eraser' ? 'tray-dot-on' : ''}}" style="background:{{paperColors[item]}};"></view>
@@ -221,7 +225,7 @@
           </view>
         </block>
         <block wx:else>
-          <view class="tray-warp-hint">{{zh ? '田字格（经线提花）：顶部细彩条标示每列预绕经线色，纸面默认纯墨绘制更清晰' : 'Warp Pick-Up: top bar shows column warp colours; draw cleanly in ink'}}</view>
+          <view class="tray-warp-hint">{{zh ? '经线提花：顶部细彩条标示每列预绕经线色；所画颜色仍保留，换回纬锦即可看到' : 'Warp patterning: the top bar shows each column\'s warp colours; your colours are kept for weft brocade'}}</view>
           <view class="tray-warp-row">
             <view
               class="tray-act {{doodleWarpPreset === item.id ? 'tray-act-on' : ''}}"
@@ -264,7 +268,7 @@
         <view class="tool-btn {{(editorTool === 'pen' || editorTool === 'fill') && activeTray !== 'color' ? 'tool-btn-active' : ''}}" catchtap="onTapPenTool" hover-class="box-press">
           <view class="tool-ico-wrap">
             <text class="tool-ico">{{editorTool === 'fill' ? '🪣' : '✏️'}}</text>
-            <view class="tool-ink-badge" style="background: {{doodlePinzi ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : warpInkHex}}"></view>
+            <view class="tool-ink-badge" style="background: {{!doodleInk ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : warpInkHex}}"></view>
           </view>
           <text class="tool-lbl">{{editorTool === 'fill' ? (zh ? '填充' : 'Fill') : (zh ? '画笔' + brushSize + '格▾' : 'Pen ' + brushSize + '▾')}}</text>
         </view>
@@ -273,8 +277,8 @@
           <text class="tool-lbl">{{zh ? '橡皮' + eraserSize + '格▾' : 'Erase ' + eraserSize + '▾'}}</text>
         </view>
         <view class="tool-btn {{activeTray === 'color' || editorTool === 'eyedropper' ? 'tool-btn-active' : ''}}" catchtap="onToggleColorTray" hover-class="box-press">
-          <view class="tool-swatch-ring" style="background: {{doodlePinzi ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : '#C47A4B'}}"></view>
-          <text class="tool-lbl">{{doodlePinzi ? (zh ? '配色' : 'Color') : (zh ? '经色' : 'Warp')}}</text>
+          <view class="tool-swatch-ring" style="background: {{!doodleInk ? paperColors[doodleBrush > 0 ? doodleBrush : lastPaintBrush] : '#C47A4B'}}"></view>
+          <text class="tool-lbl">{{!doodleInk ? (zh ? '配色' : 'Color') : (zh ? '经色' : 'Warp')}}</text>
         </view>
         <view class="tool-btn {{editorTool === 'pan' ? 'tool-btn-active' : ''}}" data-tool="pan" catchtap="onSelectEditorTool" hover-class="box-press">
           <text class="tool-ico">🖐</text>

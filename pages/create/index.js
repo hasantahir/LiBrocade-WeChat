@@ -30,6 +30,7 @@ const {
   createHistoryStack,
   importMotifToGrid,
   convertGridLattice,
+  gridSignature,
   createCleanDiamondStarter,
   getStampOffsets,
   analyzeGridSymmetry,
@@ -153,6 +154,11 @@ Page({
     // Artisan Chart Designer state (11..180 cells, Pinzi or Square, L/R + T/B mirror, 1x..8x zoom + chart PNG download)
     doodleSize: 21,
     doodlePinzi: true,
+    // 经线提花 (warp patterning) is a technique chosen on the square grid, not the grid itself:
+    // the drawing keeps its colours on either grid; with warp patterning the paper shows ink
+    // and the woven preview takes each warp column's colour
+    doodleWarpPick: false,
+    doodleInk: false,
     doodleWarpPreset: 'festival_dual',
     warpJacquardPresets: WARP_JACQUARD_PRESETS,
     doodleMirror: true,
@@ -226,6 +232,8 @@ Page({
       activeTab: initialTab,
       doodleSize: initSize,
       doodlePinzi: savedDoodle ? savedDoodle.pinzi : true,
+      doodleWarpPick: !!(savedDoodle && savedDoodle.warpPick && !savedDoodle.pinzi),
+      doodleInk: !!(savedDoodle && savedDoodle.warpPick && !savedDoodle.pinzi),
       doodleWarpPreset: (savedDoodle && savedDoodle.warpPreset) || (app.globalData.design && app.globalData.design.warpJacquardPreset) || 'festival_dual',
       doodleMirror: savedDoodle ? savedDoodle.mirror : true,
       doodleMirrorTB: savedDoodle ? !!savedDoodle.mirrorTB : false,
@@ -399,6 +407,7 @@ Page({
     storage.saveDoodleDraft({
       size: this.data.doodleSize,
       pinzi: this.data.doodlePinzi,
+      warpPick: !!this.data.doodleWarpPick,
       warpPreset: this.data.doodleWarpPreset,
       mirror: this.data.doodleMirror,
       mirrorTB: this.data.doodleMirrorTB,
@@ -1214,8 +1223,8 @@ Page({
     app.haptic();
     const hex = String(e.currentTarget.dataset.hex || '').toUpperCase();
     if (!hex) return;
-    if (!this.data.doodlePinzi) {
-      // Square Warp Pick-Up paper ink color selector
+    if (this.data.doodleInk) {
+      // Warp patterning (经线提花) paper ink colour selector
       this.setData({
         warpInkHex: hex,
         editorTool: 'pen',
@@ -1494,25 +1503,50 @@ Page({
     const nextPinzi = !curPinzi;
     if (this.doodleRows) {
       this.pushDoodleUndo();
-      this.doodleRows = convertGridLattice(this.doodleRows, this.data.doodleSize, curPinzi, nextPinzi);
-    }
-    const patch = { doodlePinzi: nextPinzi, activeTray: '', showColorTray: false };
-    if (!nextPinzi) {
-      if (this.data.doodleBrush === 0) {
-        patch.doodleBrush = 1;
-        patch.lastPaintBrush = 1;
+      const N = this.data.doodleSize;
+      const memo = this._latticeMemo;
+      // Switching back without drawing in between gives back the drawing exactly as it
+      // was; otherwise the drawing is carried across, keeping every colour.
+      if (memo && memo.fromPinzi === nextPinzi && memo.size === N && memo.sig === gridSignature(this.doodleRows)) {
+        this.doodleRows = memo.rows.map((r) => new Uint8Array(r));
+        this._latticeMemo = null;
+      } else {
+        const before = this.doodleRows.map((r) => new Uint8Array(r));
+        this.doodleRows = convertGridLattice(this.doodleRows, N, curPinzi, nextPinzi);
+        this._latticeMemo = { fromPinzi: curPinzi, size: N, rows: before, sig: gridSignature(this.doodleRows) };
       }
-      if (this.data.editorTool === 'eyedropper') {
-        patch.editorTool = 'pen';
-      }
     }
+    const warpPick = nextPinzi ? false : !!this.data.doodleWarpPick;
+    const patch = { doodlePinzi: nextPinzi, doodleWarpPick: warpPick, doodleInk: !nextPinzi && warpPick, activeTray: '', showColorTray: false };
     this.setData(patch, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
       wx.showToast({
         title: nextPinzi
-          ? (this.data.zh ? '品字格：颜色随便挑，画花纹最自由' : 'Pinzi: paint freely in 5 colours')
-          : (this.data.zh ? '田字格：蓝墨点格，点「实织」看彩经效果' : 'Warp: sketch in ink, tap Cloth for colours'),
+          ? (this.data.zh ? '品字格：颜色已保留' : 'Pinzi grid: colours kept')
+          : (this.data.zh ? '田字格：颜色已保留' : 'Square grid: colours kept'),
+        icon: 'none',
+        duration: 1600
+      });
+    });
+  },
+
+  onSetWarpPick(e) {
+    const want = String(e.currentTarget.dataset.pick) === '1';
+    if (want !== !!this.data.doodleWarpPick) this.onToggleWarpPick();
+  },
+
+  onToggleWarpPick() {
+    if (this.data.doodlePinzi) return;
+    app.haptic();
+    const warpPick = !this.data.doodleWarpPick;
+    this.setData({ doodleWarpPick: warpPick, doodleInk: warpPick }, () => {
+      this.drawDoodleAll();
+      this.scheduleDoodleSave();
+      wx.showToast({
+        title: warpPick
+          ? (this.data.zh ? '经线提花：纸面显墨，织物取经线色' : 'Warp patterning: ink on paper, warp colours in the cloth')
+          : (this.data.zh ? '纬锦：按所画颜色织' : 'Weft brocade: woven in the drawn colours'),
         icon: 'none',
         duration: 1800
       });
@@ -1734,9 +1768,7 @@ Page({
   floodFillAt(t) {
     const cell = this.screenToGridCell(t);
     if (!cell || !this.doodleRows) return;
-    const fillVal = this.data.doodlePinzi
-      ? (this.data.doodleBrush > 0 ? this.data.doodleBrush : 0)
-      : (this.data.doodleBrush > 0 ? 1 : 0);
+    const fillVal = this.data.doodleBrush > 0 ? this.data.doodleBrush : 0;
     this.pushDoodleUndo();
     const changed = floodFillGrid(this.doodleRows, this.data.doodleSize, cell.r, cell.c, fillVal, {
       pinzi: this.data.doodlePinzi,
@@ -1929,7 +1961,7 @@ Page({
         const trimmed = trimMotifGrid({ w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, 0);
         const tile = composeSingleMotif(trimmed, palId, {
           lattice: lat,
-          technique: pinzi ? 'brocade' : 'warp_jacquard',
+          technique: this.data.doodleInk ? 'warp_jacquard' : 'brocade',
           warpJacquardPreset: this.data.doodleWarpPreset || 'festival_dual',
           pad: 2
         });
@@ -1993,7 +2025,7 @@ Page({
       // - Square (经线提花): crisp dark indigo ink by default (zero neon stripes cluttering paper!),
       //   or optional column-locked upper-warp colours if user toggles "纸面显彩经".
       // - Pinzi (单面织): 5 distinct high-contrast artisanal ink colours.
-      if (!pinzi) {
+      if (this.data.doodleInk) {
         const wmap = warpColorize ? buildWarpJacquardColumnHexes(N, this.data.doodleWarpPreset || 'festival_dual') : null;
         if (warpColorize && wmap) {
           for (let c = cLo; c <= cHi; c++) {
@@ -2127,7 +2159,7 @@ Page({
       ctx.restore();
 
       // In Square Warp-Jacquard mode: sleek 10px Dual-Layer Warp Yarn Strip pinned cleanly along top edge!
-      if (!pinzi && showGrid) {
+      if (this.data.doodleInk && showGrid) {
         const wmap = buildWarpJacquardColumnHexes(N, this.data.doodleWarpPreset || 'festival_dual');
         const stripH = 10;
         for (let c = 0; c < N; c++) {
@@ -2146,7 +2178,7 @@ Page({
       // Screen-space crisp dark-brown coordinate counting ruler ticks along top & left edges
       if (showGrid) {
         const majorStep = N >= 60 ? 10 : 5;
-        const topTickY = !pinzi ? 13 : 3;
+        const topTickY = this.data.doodleInk ? 13 : 3;
         ctx.fillStyle = 'rgba(59, 35, 20, 0.82)';
         ctx.font = 'bold 9px sans-serif';
         ctx.textAlign = 'center';
@@ -2177,7 +2209,7 @@ Page({
     const trimmed = trimMotifGrid({ w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, 0);
     const tile = composeSingleMotif(trimmed, palId, {
       lattice: lat,
-      technique: pinzi ? 'brocade' : 'warp_jacquard',
+      technique: this.data.doodleInk ? 'warp_jacquard' : 'brocade',
       warpJacquardPreset: this.data.doodleWarpPreset || 'festival_dual',
       pad: 1
     });
@@ -2440,9 +2472,10 @@ Page({
     d.figureSequence = ['custom', 'custom', 'custom', 'custom', 'custom'];
     d.ikat = false;
     // Preserve exact grid type & weaving technique chosen by the artisan (Pinzi Weft Brocade or Square Warp Jacquard)!
+    const warpPick = !nativePinzi && !!this.data.doodleInk;
     d.lattice = nativePinzi ? 'pinzi' : 'square';
-    d.technique = nativePinzi ? 'brocade' : 'warp_jacquard';
-    if (nativePinzi && this.data.customColorsEdited && this.data.paperColors) {
+    d.technique = warpPick ? 'warp_jacquard' : 'brocade';
+    if (!warpPick && this.data.customColorsEdited && this.data.paperColors) {
       setPhotoPalette({
         ground: '#1B3452',
         paneGround: '#162C46',
@@ -2452,7 +2485,7 @@ Page({
       });
       d.palette = 'photo';
     }
-    if (!nativePinzi) {
+    if (warpPick) {
       d.warpJacquardPreset = this.data.doodleWarpPreset || 'festival_dual';
     }
     app.globalData.pendingStudioMode = 'face';

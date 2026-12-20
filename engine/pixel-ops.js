@@ -197,35 +197,49 @@ function convertGridLattice(rows, N, fromPinzi, toPinzi) {
   if (!rows || !N || fromPinzi === toPinzi) {
     return rows ? rows.map((r) => new Uint8Array(r)) : Array.from({ length: N }, () => new Uint8Array(N));
   }
+  // Colours are carried across unchanged: the grid is how the drawing is woven, not
+  // what it shows (as in librocade, where lattice=square and lattice=pinzi weave the
+  // same chart colours). Where two cells meet in one, the lower colour number wins,
+  // which does not depend on left or right, so symmetric drawings stay symmetric.
+  const pick = (a, b) => (a > 0 && b > 0 ? Math.min(a, b) : (a || b));
   const out = Array.from({ length: N }, () => new Uint8Array(N));
   for (let r = 0; r < N; r++) {
     const isOdd = (r & 1) === 1;
     if (!isOdd) {
       // Even rows align 1:1 between Pinzi and Square
-      for (let c = 0; c < N; c++) {
-        const v = rows[r][c] || 0;
-        out[r][c] = toPinzi ? v : (v > 0 ? 1 : 0);
-      }
+      for (let c = 0; c < N; c++) out[r][c] = rows[r][c] || 0;
     } else if (fromPinzi && !toPinzi) {
       // Pinzi odd row brick k spans [k+0.5, k+1.5) -> Square cell c overlaps Pinzi bricks c-1 and c
       for (let c = 0; c < N; c++) {
         const a = (c - 1 >= 0 && c - 1 < N - 1) ? (rows[r][c - 1] || 0) : 0;
         const b = (c >= 0 && c < N - 1) ? (rows[r][c] || 0) : 0;
-        // Center-preserving rule: cell c is active if BOTH flanking Pinzi bricks are active,
-        // or if either is active on a thin 1-brick stem (when the brick's other neighbor is empty)
-        const v = (a > 0 && b > 0) ? 1 : ((a > 0 && (c - 2 < 0 || !rows[r][c - 2])) || (b > 0 && (c + 1 >= N - 1 || !rows[r][c + 1])) ? 1 : 0);
+        // Centre-preserving rule: cell c is taken if both flanking bricks are, or if one is
+        // on a thin one-brick stem (its other neighbour empty)
+        let v = 0;
+        if (a > 0 && b > 0) v = pick(a, b);
+        else if (a > 0 && (c - 2 < 0 || !rows[r][c - 2])) v = a;
+        else if (b > 0 && (c + 1 >= N - 1 || !rows[r][c + 1])) v = b;
         out[r][c] = v;
       }
     } else {
       // Square odd row cell c -> Pinzi brick k spanning [k+0.5, k+1.5) overlaps Square cells k and k+1
-      for (let k = 0; k < N - 1; k++) {
-        const v0 = rows[r][k] || 0;
-        const v1 = rows[r][k + 1] || 0;
-        out[r][k] = (v0 > 0 && v1 > 0) ? Math.min(v0, v1) : (v0 || v1);
-      }
+      for (let k = 0; k < N - 1; k++) out[r][k] = pick(rows[r][k] || 0, rows[r][k + 1] || 0);
     }
   }
   return out;
+}
+
+/** A short fingerprint of a drawing, to tell whether it changed since a grid switch. */
+function gridSignature(rows) {
+  let h = 2166136261 >>> 0;
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (let c = 0; c < row.length; c++) {
+      h ^= row[c] + 31 * c + 7919 * r;
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+  }
+  return h + ':' + rows.length;
 }
 
 /**
@@ -360,6 +374,7 @@ module.exports = {
   createHistoryStack,
   importMotifToGrid,
   convertGridLattice,
+  gridSignature,
   createCleanDiamondStarter,
   getStampOffsets,
   analyzeGridSymmetry,
