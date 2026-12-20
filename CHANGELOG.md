@@ -5,6 +5,25 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.14.0] (2026-12-20)
+
+Brings the loom up to the LaTeX package (`librocade`, branch `artisan-feedback`).
+
+### Changed
+- **Two cloths of known size:** the patch (标准锦片, 12 × 8 cm) and the belt (织锦腰带, 4 × 24 cm, woven lengthwise from the bottom up), as librocade's default cloth and `layout=belt`. The heritage formats, the scarf and the all-over cloth are gone from the picker; designs saved with them open on the patch (`app.js`: `knownFormat`). The weave-direction choice is gone: a belt is always woven lengthwise.
+- **Thread size is librocade's stitch size:** 0.040 to 0.100 cm, with librocade's grids as presets: fine (24 a cm), standard (17.5, the default) and coarse (12). The cloth keeps its size in cm; columns = width / (stitch × brick aspect), an odd number, and rows = height / stitch, as in LaTeX. A 品字 brick is twice as wide as tall (`warpAspect` 2) in the preview, the draft, the booklet and the exports.
+- **Motifs, bands and layout as LaTeX weaves them** (`engine/composer.js`, `engine/loom.js`, `engine/figures-data.js`): the 91 figures are drawn from their librocade geometry by a port of librocade's loom rasteriser, at the unit librocade chooses for the cloth (so a finer thread gives larger, more detailed motifs), with the figure fit of 3.6, mirrored halves, figure colours, separators (diamonds, arrows, stripes, none) and density. The rows follow librocade's layout: margin, dotted or dashed border, chain rows, the five bands (wave, lattice, road, mountain, frogs), dividers, pane edge teeth and seeds; the selvedge is librocade's warp stripes. Belts follow `layout=belt` (unit, number of figures, separators). Checked against LuaLaTeX: the loom gives the same stitches as LaTeX on all 1056 path figure tiles (91 figures, both lattices, units 1 to 6) when given the same geometry; on whole cloths (patch at the standard grid, belt, square patch at the coarse grid) they agree on 88 to 95 % of the pattern stitches; the rest are one-stitch differences along slanted edges, where a coordinate lies half-way between two stitches and TeX's own rounding (pt to cm) decides it. Colours chosen at random differ, as the app does not reproduce TeX's random numbers.
+- The bands list puts librocade's five first; the app's own bands (hex crosses, bead chain, chevrons, flowers) stay. The earlier "zigzag" band is librocade's wave.
+- **LaTeX export** writes the `\librocade` call for the same cloth with librocade's own keys (`width`/`height` or `layout=belt`, `grid` or `stitch size`, `lattice`, `technique`, bands, `figure sequence`, `density`, `separator`); palettes that librocade lacks are declared with `\DeclareLiPalette`. The earlier export used keys that librocade does not have (`dialect`, `structure`). Tested with LuaLaTeX.
+- Remix codes encode the new thread sizes and the frogs band; codes shared before still read.
+- **Computers:** the app no longer declares `"resizable"`, so WeChat on a Mac or Windows PC shows it in a phone-sized window and scales the whole page when the window is enlarged. With `"resizable": true` every rpx size grew with the window and each page was a magnified phone page. Only Mac and Windows count as desktops; an iPad saves to the album and uses the camera.
+
+### Fixed
+- **Drawing keeps its colours when the grid changes** (`pages/create`, `engine/pixel-ops.js`): switching between 品字格 and 田字格 turned the drawing into one colour. The square grid now keeps the colours; warp patterning (经线提花, one colour on a two-layer warp) is a separate choice. Switching back restores the drawing exactly.
+- **Thread size now changes the motifs and the side bands**, which were fixed bitmaps before.
+- The weaving booklet's cloth size uses the brick aspect of the lattice.
+- The JSON record gives the cloth's size in cm and its format.
+
 ## [Unreleased]
 
 ### Fixed

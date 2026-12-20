@@ -13,6 +13,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 
 The weaving engine is a JavaScript port of the librocade LuaLaTeX package
 by the same authors: https://github.com/hasantahir/LiBrocade
+engine/figures-data.js holds the geometry of librocade's figures, exported
+from that package with tests/latex-parity/.
 
 The two characters of the maker's seal 哈桑 (engine/seal.js) are drawn after
 their small seal script forms in Chongxi Seal Script (崇羲篆體), typeface
