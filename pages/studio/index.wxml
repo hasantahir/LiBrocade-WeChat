@@ -645,80 +645,43 @@
           </view>
         </view>
 
-        <!-- Craft Tab 1: Heritage Formats + Custom Formats + Thread Size -->
+        <!-- Craft Tab 1: Cloths of known size (librocade's panel and belt) + Thread Size -->
         <scroll-view wx:if="{{craftTab === 'format'}}" scroll-y class="sheet-body-tabbed">
-          <view class="sub-label">{{zh ? '海南传统织锦形制（传世实物）' : 'Authentic Hainan Heritage Formats'}}</view>
-          <view class="row-between" style="margin-bottom: 12rpx;">
-            <view class="gauge-pill {{design.format === 'heritage_indigo' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_indigo" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '鸟鹿多层' : 'Indigo'}}
-            </view>
-            <view class="gauge-pill {{design.format === 'heritage_diamond' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_diamond" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '回纹大菱' : 'Diamond'}}
-            </view>
-            <view class="gauge-pill {{design.format === 'heritage_loom' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_loom" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '墨绿织机' : 'Loom'}}
-            </view>
-            <view class="gauge-pill {{design.format === 'heritage_skirt' ? 'gauge-pill-active' : ''}}" data-fmt="heritage_skirt" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '彩条筒裙' : 'Skirt'}}
-            </view>
-          </view>
-
-          <view class="sub-label">{{zh ? '自由定制幅面' : 'Custom Cloth Formats'}}</view>
-          <view class="row-between" style="margin-bottom: 16rpx;">
-            <view class="gauge-pill {{design.format === 'panel' ? 'gauge-pill-active' : ''}}" data-fmt="panel" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '标准锦片' : 'Panel'}}
-            </view>
-            <view class="gauge-pill {{design.format === 'scarf' ? 'gauge-pill-active' : ''}}" data-fmt="scarf" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '宽幅围巾' : 'Scarf'}}
-            </view>
-            <view class="gauge-pill {{design.format === 'allover' ? 'gauge-pill-active' : ''}}" data-fmt="allover" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '满地菱格' : 'All-Over'}}
+          <view class="sub-label">{{zh ? '幅面（实际尺寸）' : 'Cloth (actual size)'}}</view>
+          <view class="row-between" style="margin-bottom: 8rpx; gap: 10rpx;">
+            <view class="gauge-pill {{design.format !== 'belt' ? 'gauge-pill-active' : ''}}" data-fmt="panel" catchtap="onSelectFormat" hover-class="pill-press">
+              {{zh ? '标准锦片 12×8 厘米' : 'Patch 12 × 8 cm'}}
             </view>
             <view class="gauge-pill {{design.format === 'belt' ? 'gauge-pill-active' : ''}}" data-fmt="belt" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '织锦腰带' : 'Belt'}}
-            </view>
-          </view>
-
-          <view class="sub-label">{{zh ? '格子与织造方向（窄幅织带默认纵向从下往上织）' : 'Grid & Weave Direction (Belts Weave Vertically)'}}</view>
-          <view class="row-between" style="margin-bottom: 8rpx; gap: 10rpx;">
-            <view class="gauge-pill {{(design.weaveDir || 'auto') === 'auto' ? 'gauge-pill-active' : ''}}" data-wdir="auto" catchtap="onSelectWeaveDir" hover-class="pill-press">
-              {{zh ? '自动' : 'Auto'}}
-            </view>
-            <view class="gauge-pill {{design.weaveDir === 'horizontal' ? 'gauge-pill-active' : ''}}" data-wdir="horizontal" catchtap="onSelectWeaveDir" hover-class="pill-press">
-              ↔ {{zh ? '横向织锦' : 'Horizontal'}}
-            </view>
-            <view class="gauge-pill {{design.weaveDir === 'vertical' ? 'gauge-pill-active' : ''}}" data-wdir="vertical" catchtap="onSelectWeaveDir" hover-class="pill-press">
-              ↕ {{zh ? '纵向织带' : 'Vertical Belt'}}
+              {{zh ? '织锦腰带 4×24 厘米' : 'Belt 4 × 24 cm'}}
             </view>
           </view>
           <view style="font-size: 20rpx; color: #5A6474; margin-bottom: 14rpx; line-height: 1.45;">
-            {{zh ? '窄幅腰带/织带按真实织机从下往上纵向织造（经线沿长边、纹样竖排正立）；也可按织造需要随时切换格子方向。' : 'Narrow belts weave bottom-to-top along vertical warps with upright stacked motifs; switch grid direction anytime.'}}
+            {{zh ? '尺寸固定，与 librocade 相同；纱线越细，同一块布的针数越多，纹样和花带随之重新织出。腰带按织机从下往上纵向织造，纹样竖排正立。' : 'Sizes are fixed, as in librocade; a finer thread gives the same cloth more stitches, and the motifs and bands are woven again for it. A belt is woven lengthwise from the bottom up, its motifs stacked upright.'}}
           </view>
 
           <view class="gauge-box">
             <view class="row-between" style="margin-bottom: 6rpx;">
-              <text class="sub-label" style="margin-bottom:0; color:#161C26;">{{zh ? '纱线粗细与分辨率' : 'Thread Size & Resolution'}}</text>
+              <text class="sub-label" style="margin-bottom:0; color:#161C26;">{{zh ? '纱线粗细（针距）' : 'Thread size (stitch size)'}}</text>
               <text class="gauge-readout">{{threadSizeText}} · {{resolutionText}}</text>
             </view>
             <slider
-              min="6" max="16" step="1" value="{{threadSliderVal}}"
+              min="40" max="100" step="1" value="{{threadSliderVal}}"
               activeColor="#B7473A" backgroundColor="rgba(22,28,38,0.12)" block-size="20"
               bindchanging="onThreadSliderChanging" bindchange="onThreadSliderChange"
             />
-            <view class="row-between" style="margin-top: 4rpx;">
-              <view class="gauge-pill {{threadSliderVal <= 7 ? 'gauge-pill-active' : ''}}" data-ts="6" catchtap="onPickThreadPreset" hover-class="pill-press">
-                {{zh ? '超细丝线' : 'Ultra-Fine'}}
+            <view class="row-between" style="margin-top: 4rpx; gap: 10rpx;">
+              <view class="gauge-pill {{threadSliderVal <= 49 ? 'gauge-pill-active' : ''}}" data-ts="42" catchtap="onPickThreadPreset" hover-class="pill-press">
+                {{zh ? '细 24 针/厘米' : 'Fine 24/cm'}}
               </view>
-              <view class="gauge-pill {{threadSliderVal >= 8 && threadSliderVal <= 10 ? 'gauge-pill-active' : ''}}" data-ts="10" catchtap="onPickThreadPreset" hover-class="pill-press">
-                {{zh ? '标准织锦' : 'Standard'}}
+              <view class="gauge-pill {{threadSliderVal >= 50 && threadSliderVal <= 69 ? 'gauge-pill-active' : ''}}" data-ts="57" catchtap="onPickThreadPreset" hover-class="pill-press">
+                {{zh ? '标准 17.5 针/厘米' : 'Standard 17.5/cm'}}
               </view>
-              <view class="gauge-pill {{threadSliderVal >= 11 && threadSliderVal <= 13 ? 'gauge-pill-active' : ''}}" data-ts="13" catchtap="onPickThreadPreset" hover-class="pill-press">
-                {{zh ? '中粗棉纱' : 'Medium'}}
-              </view>
-              <view class="gauge-pill {{threadSliderVal >= 14 ? 'gauge-pill-active' : ''}}" data-ts="16" catchtap="onPickThreadPreset" hover-class="pill-press">
-                {{zh ? '特粗手纺' : 'Chunky'}}
+              <view class="gauge-pill {{threadSliderVal >= 70 ? 'gauge-pill-active' : ''}}" data-ts="83" catchtap="onPickThreadPreset" hover-class="pill-press">
+                {{zh ? '粗 12 针/厘米' : 'Coarse 12/cm'}}
               </view>
             </view>
+            <view wx:if="{{clothNote}}" style="font-size: 20rpx; color: #9A3B2E; margin-top: 10rpx; line-height: 1.45;">{{clothNote}}</view>
           </view>
         </scroll-view>
 

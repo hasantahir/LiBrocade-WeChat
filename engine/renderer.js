@@ -1298,7 +1298,9 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const availW = Math.max(10, localW - rightMargin);
   const availH = Math.max(10, localH - topMargin);
 
-  const yFactor = isStaggered ? 0.92 : 1.0;
+  // a brick of 品字格 paper is twice as long as it is tall (librocade's brick aspect),
+  // so the chart reads as the artisans' brick paper and has the shape of the cloth
+  const yFactor = isStaggered ? 1 / Math.max(1, woven.warpAspect || 2) : 1.0;
   const cellW = Math.min(availW / nc, availH / (nr * yFactor));
   const cellH = cellW * yFactor;
   const chartW = nc * cellW;

@@ -1410,8 +1410,8 @@ function generateWeavingBookletPdf(woven, opts = {}) {
   const { nc, nr, colours, isGround, lattice } = panel;
   const pinzi = lattice === 'pinzi';
   const mono = !!opts.monochrome;
-  const ts = Math.max(0.05, Number(threadSize) || 0.08); // cm per stitch height
-  const brickWcm = ts * (pinzi ? 1.85 : 1.0);
+  const ts = Number(threadSize) || 1 / 17.5; // cm per stitch height (librocade's stitch size)
+  const brickWcm = ts * (woven.warpAspect || (pinzi ? 2 : 1)); // a pinzi brick is twice as wide as high
   const brickHcm = ts;
   const widthCm = (nc * brickWcm).toFixed(1);
   const lengthCm = (nr * brickHcm).toFixed(1);

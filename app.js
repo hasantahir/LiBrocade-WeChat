@@ -3,23 +3,44 @@
 // app.js — Global state, heritage cloth formats, thread/fringe specs, interruption
 // recovery, dynamic share metadata, and portrait/landscape layout metrics.
 const { composePanel, weavePanel } = require('./engine/pinzi');
+const { clothStitches, exactStitchCm } = require('./engine/composer');
 const { PALETTES, setPhotoPalette } = require('./engine/palettes');
-const { CENTRE_MODES, FIGURE_META } = require('./engine/motifs');
+const { CENTRE_MODES, FIGURE_META, BANDS, BAND_ALIASES } = require('./engine/motifs');
 const { decodeRemixCode } = require('./engine/remix-qr');
 const storage = require('./engine/storage');
 const terms = require('./engine/terms');
 const auth = require('./engine/auth');
 
+// Cloths of known size, as librocade weaves them: the panel (12 x 8 cm, librocade's
+// default) and the belt woven lengthwise on the backstrap loom (4 x 24 cm, layout=belt).
+// The thread size changes how many stitches they have, never their size.
 const FORMAT_BASE = {
-  heritage_indigo:  { nc: 156, nr: 132, cells: 3, defaultFringe: 'vertical',   nameZh: '鸟鹿多层锦', nameEn: 'Indigo Narrative' },
-  heritage_diamond: { nc: 156, nr: 184, cells: 3, defaultFringe: 'vertical',   nameZh: '满地回纹锦', nameEn: 'Meander Diamond' },
-  heritage_loom:    { nc: 132, nr: 164, cells: 2, defaultFringe: 'vertical',   nameZh: '墨绿织机锦', nameEn: 'Forest Loom' },
-  heritage_skirt:   { nc: 176, nr: 124, cells: 5, defaultFringe: 'horizontal', nameZh: '彩条筒裙锦', nameEn: 'Festival Skirt' },
-  panel:            { nc: 148, nr: 98,  cells: 3, defaultFringe: 'vertical',   nameZh: '标准锦片',   nameEn: 'Panel' },
-  scarf:            { nc: 168, nr: 112, cells: 4, defaultFringe: 'vertical',   nameZh: '宽幅围巾',   nameEn: 'Wide Scarf' },
-  allover:          { nc: 144, nr: 136, cells: 3, defaultFringe: 'vertical',   nameZh: '满地菱格',   nameEn: 'All-Over' },
-  belt:             { nc: 56,  nr: 165, cells: 5, defaultFringe: 'vertical',   defaultWeaveDir: 'vertical', nameZh: '织锦腰带', nameEn: 'Belt' }
+  panel: { widthCm: 12, heightCm: 8, cells: 3, defaultFringe: 'vertical', nameZh: '标准锦片', nameEn: 'Patch', sizeText: '12 × 8 cm' },
+  belt: { widthCm: 4, heightCm: 24, cells: 3, defaultFringe: 'vertical', defaultWeaveDir: 'vertical', nameZh: '织锦腰带', nameEn: 'Belt', sizeText: '4 × 24 cm' }
 };
+// formats of earlier versions, and what they now are
+const LEGACY_FORMATS = {
+  heritage_indigo: 'panel', heritage_diamond: 'panel', heritage_loom: 'panel', heritage_skirt: 'panel',
+  scarf: 'panel', allover: 'panel'
+};
+function knownFormat(fmt) {
+  if (FORMAT_BASE[fmt]) return fmt;
+  return LEGACY_FORMATS[fmt] || 'panel';
+}
+// librocade's grid presets (stitches per cm): the stitch size, in cm, is the thread size
+// of the app. Standard is the grain measured on the artisans' cloths (1.14 by 0.57 mm).
+const THREAD_PRESETS = {
+  fine: 1 / 24,
+  standard: 1 / 17.5,
+  coarse: 1 / 12
+};
+const THREAD_MIN = 0.04;
+const THREAD_MAX = 0.10;
+function clampThread(ts) {
+  const v = Number(ts);
+  if (!Number.isFinite(v) || v <= 0) return THREAD_PRESETS.standard;
+  return Math.round(Math.max(THREAD_MIN, Math.min(THREAD_MAX, v)) * 1000) / 1000;
+}
 
 const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'crosses', 'stripes', 'key', 'waves', 'stones', 'ikat'];
 const VALID_FRINGE_DIRS = ['auto', 'vertical', 'horizontal', 'none'];
@@ -54,8 +75,8 @@ function makeDefaultDesign() {
     fieldDensity: 'medium',
     paneSeeds: false,
     separator: 'diamonds',
-    band: 'zigzag',
-    format: 'heritage_indigo',
+    band: 'wave',
+    format: 'panel',
     weaveDir: 'auto', // 'auto' (belt->vertical, others->horizontal) | 'horizontal' | 'vertical'
     customLayout: 'hero',
     customFitMode: 'exact', // 'exact' (1:1 逐格保真) | 'stretch' (铺满织面)
@@ -64,7 +85,7 @@ function makeDefaultDesign() {
     symmetryLR: true,
     symmetryTB: false,
     lattice: 'pinzi',
-    threadSize: 0.08,  // cm: 0.06 (ultra-fine) .. 0.16 (chunky handspun)
+    threadSize: Math.round(THREAD_PRESETS.standard * 1000) / 1000, // cm a stitch (librocade's stitch size), 0.04 .. 0.10
     ikat: false,
     skewTest: false
   };
@@ -178,7 +199,10 @@ App({
       this.globalData.customMotif = saved.customMotif;
     }
     const merged = { ...makeDefaultDesign(), ...saved.design };
-    if (!FORMAT_BASE[merged.format]) merged.format = 'heritage_indigo';
+    merged.format = knownFormat(merged.format);
+    if (BAND_ALIASES[merged.band]) merged.band = BAND_ALIASES[merged.band];
+    if (!BANDS.some((b) => b.id === merged.band) && merged.band !== 'none') merged.band = 'wave';
+    merged.threadSize = clampThread(merged.threadSize);
     if (!PALETTES[merged.palette]) merged.palette = 'hainan_indigo';
     if (VALID_CENTRE_MODES.indexOf(merged.centreMode) < 0) merged.centreMode = 'figures';
     if (VALID_FRINGE_DIRS.indexOf(merged.fringeDir) < 0) merged.fringeDir = 'auto';
@@ -510,24 +534,24 @@ App({
   },
 
   resolveWeaveDir(weaveDir, format) {
-    if (weaveDir === 'vertical' || weaveDir === 'horizontal') return weaveDir;
-    const base = FORMAT_BASE[format] || FORMAT_BASE.panel;
-    return base.defaultWeaveDir || 'horizontal';
+    // the belt is woven lengthwise and the panel across, as librocade lays them out
+    return knownFormat(format) === 'belt' ? 'vertical' : 'horizontal';
   },
 
   resolveFringeDir(fringeDir, format, weaveDir) {
     if (fringeDir && fringeDir !== 'auto' && VALID_FRINGE_DIRS.indexOf(fringeDir) >= 0) {
       return fringeDir;
     }
-    const base = FORMAT_BASE[format] || FORMAT_BASE.panel;
+    const base = FORMAT_BASE[knownFormat(format)];
     const wdir = this.resolveWeaveDir(weaveDir, format);
-    if (format === 'belt') return wdir === 'horizontal' ? 'horizontal' : 'vertical';
+    if (knownFormat(format) === 'belt') return 'vertical';
     if (wdir === 'vertical') return 'vertical';
     return base.defaultFringe || 'vertical';
   },
 
   ensureFigureSequence(d) {
-    const base = FORMAT_BASE[d.format] || FORMAT_BASE.panel;
+    d.format = knownFormat(d.format);
+    const base = FORMAT_BASE[d.format];
     const n = base.cells;
     const fallback = d.figure || 'deer';
     let seq = Array.isArray(d.figureSequence) ? d.figureSequence.slice() : [];
@@ -567,8 +591,8 @@ App({
     if (q.fd === 'sparse' || q.fd === 'medium' || q.fd === 'dense') d.fieldDensity = q.fd;
     if (q.seeds !== undefined) d.paneSeeds = q.seeds === '1' || q.seeds === 'true';
     if (q.sep === 'diamonds' || q.sep === 'stripes' || q.sep === 'none') d.separator = q.sep;
-    if (q.band) d.band = q.band;
-    if (q.fmt && FORMAT_BASE[q.fmt]) d.format = q.fmt;
+    if (q.band) d.band = BAND_ALIASES[q.band] || q.band;
+    if (q.fmt) d.format = knownFormat(q.fmt);
     if (q.wdir && VALID_WEAVE_DIRS.indexOf(q.wdir) >= 0) d.weaveDir = q.wdir;
     if (q.fdir && VALID_FRINGE_DIRS.indexOf(q.fdir) >= 0) d.fringeDir = q.fdir;
     if (q.seed) d.seed = parseInt(q.seed, 10) || 15;
@@ -586,7 +610,7 @@ App({
     if (q.symTB !== undefined) d.symmetryTB = q.symTB !== '0';
     if (q.ts) {
       const ts = parseFloat(q.ts);
-      if (!isNaN(ts) && ts >= 0.05 && ts <= 0.20) d.threadSize = Math.round(ts * 100) / 100;
+      if (!isNaN(ts) && ts > 0) d.threadSize = clampThread(ts);
     }
     if (q.blessing) {
       this.globalData.sharedBlessingId = String(q.blessing);
@@ -594,35 +618,26 @@ App({
     this.ensureFigureSequence(d);
   },
 
+  /** librocade's grid presets (cm a stitch) and the range of the thread size slider. */
+  threadPresets() {
+    return { ...THREAD_PRESETS, min: THREAD_MIN, max: THREAD_MAX };
+  },
+
+  knownFormat(fmt) {
+    return knownFormat(fmt);
+  },
+
   getThreadSpec(threadSize, format, lattice, weaveDir) {
-    const fmt = FORMAT_BASE[format] ? format : 'panel';
+    const fmt = knownFormat(format);
     const base = FORMAT_BASE[fmt];
-    const ts = Math.max(0.06, Math.min(0.16, Number(threadSize) || 0.08));
-    const ratio = 0.08 / ts;
+    const ts = clampThread(threadSize);
     const lat = lattice || (this.globalData && this.globalData.design && this.globalData.design.lattice) || 'pinzi';
     const pinzi = lat !== 'square';
-    const wdir = this.resolveWeaveDir(weaveDir !== undefined ? weaveDir : (this.globalData && this.globalData.design && this.globalData.design.weaveDir), fmt);
-
-    let baseNc = base.nc;
-    let baseNr = base.nr;
-    if (fmt === 'belt') {
-      baseNc = wdir === 'horizontal' ? 164 : 56;
-      baseNr = wdir === 'horizontal' ? 52 : 165;
-    } else if (wdir === 'vertical' && base.nc > base.nr) {
-      baseNc = Math.max(56, Math.min(124, base.nr));
-      baseNr = Math.max(125, base.nc);
-    }
-
-    const minNc = (wdir === 'vertical' && fmt === 'belt') ? 40 : 60;
-    const nc = Math.max(minNc, Math.min(220, Math.round((baseNc * ratio) / 2) * 2));
-    // Odd number of rows, as librocade expects: rows r and nr - 1 - r then lie on the
-    // same offset, so top-bottom mirrored registers (上下对称) match brick for brick.
-    const nr = Math.max(37, Math.min(225, Math.round((baseNr * ratio - 1) / 2) * 2 + 1));
-    // Pinzi: one brick is two warp ends, so the half-brick shift of alternate rows is
-    // exactly one warp end and can be woven. Thread size then changes only the number
-    // of bricks. The square lattice keeps 1 to 3 ends per stitch.
-    const stitch = pinzi ? 2 : (ts >= 0.145 ? 1 : (ts <= 0.07 ? 3 : 2));
-    const maxFloat = ts >= 0.13 ? 2 : (ts >= 0.08 ? 3 : 4);
+    // a belt is woven lengthwise, from the bottom up (layout=belt)
+    const wdir = fmt === 'belt' ? 'vertical' : 'horizontal';
+    // librocade: columns = width / (stitch size x brick aspect), an odd number so that a
+    // stitch lies on the axis; rows = height / stitch size
+    const { nc, nr, aspect } = clothStitches(base.widthCm, base.heightCm, ts, pinzi ? 'pinzi' : 'square');
     return {
       format: fmt,
       weaveDir: wdir,
@@ -630,12 +645,20 @@ App({
       defaultFringe: this.resolveFringeDir('auto', fmt, wdir),
       formatZh: base.nameZh,
       formatEn: base.nameEn,
-      threadSize: Math.round(ts * 100) / 100,
-      ratio,
+      widthCm: base.widthCm,
+      heightCm: base.heightCm,
+      sizeText: base.sizeText,
+      threadSize: ts,
+      // the stitch size the cloth is woven at (librocade's grids exactly: 1/24, 1/17.5, 1/12 cm)
+      stitchCm: exactStitchCm(ts),
+      stitchesPerCm: Math.round(10 / exactStitchCm(ts)) / 10,
+      ratio: THREAD_PRESETS.standard / ts,
       nc,
       nr,
-      stitch,
-      maxFloat
+      // every stitch (a brick on 品字格) is two warp ends; a brick is twice as long as tall
+      stitch: 2,
+      warpAspect: aspect,
+      maxFloat: 3
     };
   },
 
@@ -651,7 +674,7 @@ App({
     const cm = d.centreMode || (d.ikat ? 'ikat' : 'figures');
     const palId = d.palette === 'photo' ? 'hainan_indigo' : d.palette;
     const tech = d.technique || (cm === 'ikat' ? 'ikat' : 'brocade');
-    let query = `palette=${palId}&tech=${tech}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&wdir=${d.weaveDir || 'auto'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
+    let query = `palette=${palId}&tech=${tech}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${knownFormat(d.format)}&wdir=${d.weaveDir || 'auto'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${clampThread(d.threadSize)}`;
     if (keepCustom) query += `&cmotif=${encodedCustom}`;
     if (opts && opts.blessingId) query += `&blessing=${opts.blessingId}`;
     return query;
@@ -663,7 +686,7 @@ App({
   getShareMeta(opts = {}) {
     const zh = this.globalData.lang === 'zh';
     const d = this.globalData.design;
-    const fmt = FORMAT_BASE[d.format] || FORMAT_BASE.panel;
+    const fmt = FORMAT_BASE[knownFormat(d.format)];
     const pal = PALETTES[d.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
     const cmObj = CENTRE_MODES.find((m) => m.id === d.centreMode) || CENTRE_MODES[0];
 
@@ -721,7 +744,9 @@ App({
     const d = { ...this.globalData.design, ...extraOpts };
     this.ensureFigureSequence(d);
     const effectiveWeaveDir = this.resolveWeaveDir(d.weaveDir, d.format);
-    const spec = this.getThreadSpec(d.threadSize, d.format, d.lattice, effectiveWeaveDir);
+    // warp patterning and embroidery are charted on the square lattice
+    const lat = (d.technique === 'warp_jacquard' || d.technique === 'embroidery') ? 'square' : (d.lattice || 'pinzi');
+    const spec = this.getThreadSpec(d.threadSize, d.format, lat, effectiveWeaveDir);
     const effectiveFringeDir = this.resolveFringeDir(d.fringeDir, d.format, effectiveWeaveDir);
     // Composing and weaving a cloth takes tens of milliseconds; pan, pinch and the
     // shuttle animation redraw many times per second without changing the design,
@@ -738,40 +763,31 @@ App({
       && motif
       && motif.w > 0
       && motif.h > 0;
-    const exactCustom = isHeroCustom && d.customFitMode !== 'stretch';
 
-    let finalNc = d.nc || spec.nc;
-    let finalNr = d.nr || spec.nr;
-    if (exactCustom) {
-      // Auto-fit cloth around the artisan's 1:1 motif accounting for top/bottom heading & band margins,
-      // so every drawn brick maps 1:1 onto the woven cloth (never stretched or shrunk!).
-      const fmt = d.format || 'panel';
-      const overheadRows = fmt === 'scarf' ? 76 : (fmt === 'panel' ? 60 : 28);
-      const overheadCols = Math.max(18, Math.round(motif.w * 0.45));
-      const idealNc = Math.max(40, Math.min(220, Math.round((motif.w + overheadCols) / 2) * 2));
-      const idealNr = Math.max(55, Math.min(225, Math.round((motif.h + overheadRows) / 2) * 2 + 1));
-      finalNc = Math.max(d.nc || 0, idealNc);
-      finalNr = Math.max(d.nr || 0, idealNr);
-    }
-
+    // The cloth keeps its size: a chart drawn in the app is woven stitch for stitch when it
+    // fits the pane, and made smaller only when it does not (a finer thread gives it room).
     const panel = composePanel({
       ...d,
-      nc: finalNc,
-      nr: d.lattice === 'square' ? finalNr : (finalNr | 1),
+      lattice: lat,
+      format: spec.format,
+      threadSize: spec.threadSize,
+      nc: spec.nc,
+      nr: spec.nr,
       weaveDir: effectiveWeaveDir,
-      motifScale: spec.ratio,
       fringeDir: effectiveFringeDir
     }, motif);
     const woven = weavePanel(panel, {
       technique: d.technique || 'brocade',
       fiberProfile: d.fiberProfile || 'handspun',
       stitch: spec.stitch,
-      maxFloat: exactCustom ? Math.max(spec.maxFloat, 6) : spec.maxFloat,
+      warpAspect: spec.warpAspect,
+      maxFloat: isHeroCustom ? Math.max(spec.maxFloat, 6) : spec.maxFloat,
       tiePattern: 'twill',
       backCarry: Math.round(10 * spec.ratio),
       threadSize: spec.threadSize,
       fringeDir: effectiveFringeDir
     });
+    woven.spec = spec;
     this._wovenCache = { key, motif, pal, woven };
     return woven;
   },

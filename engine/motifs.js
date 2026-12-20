@@ -644,16 +644,21 @@ const CENTRE_MODES = [
   }
 ];
 
+// Side bands. The first five are librocade's own (wave, lattice, road, mountain, frogs),
+// woven as librocade weaves them (engine/composer.js); the others are the app's own.
 const BANDS = [
+  { id: 'wave',         nameZh: '水波折线', nameEn: 'Wave', librocade: true },
+  { id: 'lattice',      nameZh: '菱格花带', nameEn: 'Lattice', librocade: true },
+  { id: 'road',         nameZh: '回纹之路', nameEn: 'Road (key fret)', librocade: true },
+  { id: 'mountain',     nameZh: '叠山倒影', nameEn: 'Mountains', librocade: true },
+  { id: 'frogs',        nameZh: '蛙纹',     nameEn: 'Frogs', librocade: true },
   { id: 'crosses',      nameZh: '六边十字', nameEn: 'Hex Crosses' },
-  { id: 'lattice',      nameZh: '菱格花带', nameEn: 'Lozenges' },
-  { id: 'road',         nameZh: '吉祥回纹', nameEn: 'Key Fret' },
-  { id: 'zigzag',       nameZh: '水波折线', nameEn: 'Water Wave' },
   { id: 'diamondchain', nameZh: '连珠菱链', nameEn: 'Bead Chain' },
-  { id: 'mountain',     nameZh: '叠山倒影', nameEn: 'Mountains' },
   { id: 'chevrons',     nameZh: '三色折纹', nameEn: 'Chevrons' },
   { id: 'flowers',      nameZh: '珠间小花', nameEn: 'Flowers' }
 ];
+// band names of earlier versions
+const BAND_ALIASES = { zigzag: 'wave' };
 
 const STORIES = [
   {
@@ -666,7 +671,7 @@ const STORIES = [
     badgeEn: 'Registers',
     sourceZh: '依据实物照片重新构图，非原件复制',
     sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
-    config: { palette: 'hainan_indigo', format: 'heritage_indigo', centreMode: 'figures', figure: 'deer', figureSequence: ['bird', 'deer', 'bird'], band: 'zigzag', seed: 15, symmetryLR: true, symmetryTB: false, lattice: 'pinzi', ikat: false, threadSize: 0.08 }
+    config: { palette: 'hainan_indigo', format: 'heritage_indigo', centreMode: 'figures', figure: 'deer', figureSequence: ['bird', 'deer', 'bird'], band: 'wave', seed: 15, symmetryLR: true, symmetryTB: false, lattice: 'pinzi', ikat: false, threadSize: 0.08 }
   },
   {
     id: 'heritage-diamond',
@@ -722,7 +727,7 @@ const STORIES = [
     subEn: 'Bundle-tied warp ikat with feathered dye transitions',
     badgeZh: '美孚扎染',
     badgeEn: 'Meifu Ikat',
-    config: { palette: 'indigo', format: 'panel', centreMode: 'ikat', figure: 'frog', figureSequence: ['frog', 'frog', 'frog'], band: 'zigzag', seed: 5, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: true, threadSize: 0.09 }
+    config: { palette: 'indigo', format: 'panel', centreMode: 'ikat', figure: 'frog', figureSequence: ['frog', 'frog', 'frog'], band: 'wave', seed: 5, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: true, threadSize: 0.09 }
   }
 ];
 
@@ -1128,6 +1133,7 @@ module.exports = {
   getMotifCulture,
   CENTRE_MODES,
   BANDS,
+  BAND_ALIASES,
   STORIES,
   DOODLE_TEMPLATES,
   SAMPLE_TXT_CHART,

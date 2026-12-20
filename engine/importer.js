@@ -479,7 +479,7 @@ function detectBorderBand(rgba, w, h, groundRgb) {
     const hvRatio = hTransitions / Math.max(1, vTransitions);
     const diagRatio = diagTransitions / Math.max(1, (hTransitions + vTransitions) * 0.5);
     if (density > 0.44 && bestLag >= 11) bandId = 'diamondchain';
-    else if (diagRatio > 1.08 && hvRatio > 1.15) bandId = 'zigzag';
+    else if (diagRatio > 1.08 && hvRatio > 1.15) bandId = 'wave';
     else if (diagRatio > 1.04 && density > 0.28) bandId = 'lattice';
     else if (hvRatio < 0.78) bandId = 'road';
     else if (bestLag >= 13 && density > 0.22) bandId = 'mountain';

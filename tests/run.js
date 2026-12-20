@@ -39,8 +39,10 @@ function check(name, ok, detail) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
 }
 
-const FORMATS = ['heritage_indigo', 'heritage_diamond', 'heritage_loom', 'heritage_skirt', 'panel', 'scarf', 'allover', 'belt'];
-const SIZES = [0.06, 0.07, 0.08, 0.10, 0.13, 0.145, 0.16];
+// the cloths of known size (librocade's panel and belt) and thread sizes from librocade's
+// fine grid to coarser than its coarse one
+const FORMATS = ['panel', 'belt'];
+const SIZES = [0.042, 0.05, 0.057, 0.07, 0.083, 0.1];
 const baseDesign = JSON.parse(JSON.stringify(app.globalData.design));
 function setDesign(patch) { app.globalData.design = { ...JSON.parse(JSON.stringify(baseDesign)), ...patch }; }
 
@@ -118,13 +120,18 @@ function bricksPerRow(p) {
     for (const ts of SIZES) {
       const sp = app.getThreadSpec(ts, f, 'pinzi');
       if (sp.stitch !== 2) stitchOk = false;
-      if ((sp.nr & 1) !== 1) oddOk = false;
+      // librocade: an odd number of columns (a stitch on the axis), and the cloth keeps its
+      // size in cm at every thread size, to within a stitch
+      if ((sp.nc & 1) !== 1) oddOk = false;
+      const stc = sp.stitchCm;
+      if (Math.abs(sp.nc * stc * sp.warpAspect - sp.widthCm) > 2 * stc * sp.warpAspect ||
+          Math.abs(sp.nr * stc - sp.heightCm) > stc) oddOk = false;
       const sq = app.getThreadSpec(ts, f, 'square');
-      if ((ts <= 0.07 && sq.stitch !== 3) || (ts >= 0.145 && sq.stitch !== 1)) squareKeeps = false;
+      if (sq.stitch !== 2 || sq.warpAspect !== 1 || sp.warpAspect !== 2) squareKeeps = false;
       try {
         setDesign({ format: f, threadSize: ts, lattice: 'pinzi' });
         const w = app.buildCurrentWoven();
-        if ((w.panel.nr & 1) !== 1 || w.stitch !== 2) oddOk = false;
+        if ((w.panel.nc & 1) !== 1 || w.stitch !== 2) oddOk = false;
         if (w.screening.longest > w.maxFloat) floatOk = false;
         // tie-downs on offset rows fall on a warp end inside the brick (renderer's formula)
         const b = w.stitch;
@@ -143,8 +150,8 @@ function bricksPerRow(p) {
     }
   }
   check('pinzi: two warp ends per brick at every thread size', stitchOk);
-  check('odd number of rows for every format and thread size', oddOk);
-  check('square lattice keeps 1 to 3 ends per stitch', squareKeeps);
+  check('every format keeps its size in cm, with an odd number of columns, at every thread size', oddOk);
+  check('two warp ends a stitch on both lattices; bricks twice as long as tall on pinzi', squareKeeps);
   check('pinzi tie-downs sit on warp ends inside their brick', tieOk);
   check('no free float longer than the limit', floatOk);
   check(`all ${FORMATS.length} formats x ${SIZES.length} thread sizes compose and weave`, errors.length === 0, errors.slice(0, 3).join('; '));
@@ -328,14 +335,14 @@ function recordingCtx() {
 
   // 6g. Dynamic contextual share titles (Chinese & English)
   app.globalData.lang = 'zh';
-  setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', figureSequence: ['bird', 'deer', 'bird'] });
+  setDesign({ format: 'panel', palette: 'hainan_indigo', figureSequence: ['bird', 'deer', 'bird'] });
   const metaZh = app.getShareMeta({ customTitle: '椰风海韵' });
   app.globalData.lang = 'en';
   const metaEn = app.getShareMeta({ customTitle: 'Island Breeze' });
   app.globalData.lang = 'zh';
   check('share card metadata generates dynamic localized titles',
-    metaZh.shareTitle.indexOf('椰风海韵') >= 0 && metaZh.shareTitle.indexOf('鸟鹿多层锦') >= 0 &&
-    metaEn.shareTitle.indexOf('Island Breeze') >= 0 && metaEn.shareTitle.indexOf('Indigo Narrative') >= 0);
+    metaZh.shareTitle.indexOf('椰风海韵') >= 0 && metaZh.shareTitle.indexOf('标准锦片') >= 0 &&
+    metaEn.shareTitle.indexOf('Island Breeze') >= 0 && metaEn.shareTitle.indexOf('Patch') >= 0);
 
   // 6h. 5:4 WeChat chat share card renderer
   const w = app.buildCurrentWoven();
@@ -409,9 +416,10 @@ function recordingCtx() {
     renderer.renderCloth(recordingCtx(), wEmb, 390, 760, { mode: 'back', zoomLevel: 'full' });
   } catch (e) { embErrs.push(e.message); }
   const embTex = pinzi.generateLatex(app.globalData.design, null);
-  check('Run double-face embroidery uses square 1:1 grid, identical front/back & emits dialect=run',
+  check('Run double-face embroidery uses square 1:1 grid, identical front/back & emits technique=embroidery',
     wEmb.technique === 'embroidery' && wEmb.panel.lattice === 'square' && wEmb.warpAspect === 1.0 &&
-    wEmb.backFloats.length === 0 && embErrs.length === 0 && embTex.indexOf('dialect=run') >= 0);
+    wEmb.backFloats.length === 0 && embErrs.length === 0 && embTex.indexOf('technique=embroidery') >= 0 &&
+    embTex.indexOf('lattice=square') >= 0);
 
   // 7d. Provenance & cultural meaning badges
   const cHer = motifs.getMotifCulture('deer');
@@ -442,21 +450,31 @@ function recordingCtx() {
   } catch (e) { draftErrs.push(e.message); }
   check('row-by-row draft stepper and Pinzi-vs-Skew comparison render cleanly', draftErrs.length === 0, draftErrs.join('; '));
 
-  // 7g. librocade v3.1.3 LaTeX & matte SVG compliance (and no caustics)
-  setDesign({ format: 'heritage_skirt', palette: 'hainan_festival', centreMode: 'crosses', symmetryTB: true, threadSize: 0.08 });
+  // 7g. The LaTeX export uses librocade's own keys (artisan-feedback) and weaves the same cloth
+  setDesign({ format: 'heritage_skirt', palette: 'hainan_festival', centreMode: 'crosses', symmetryTB: true, threadSize: 0.057, band: 'zigzag' });
   const tex313 = pinzi.generateLatex(app.globalData.design, null);
   const svg313 = pinzi.generateSvg(app.buildCurrentWoven());
   const json313 = JSON.parse(pinzi.generateJson(app.buildCurrentWoven()));
-  check('LaTeX, SVG and JSON exports match librocade v3.1.3 matte spec',
+  // keys of \librocade (librocade.sty, artisan-feedback)
+  const knownKeys = ['layout', 'width', 'height', 'grid', 'stitch size', 'lattice', 'technique', 'palette',
+    'seed', 'symmetry', 'top-bottom', 'border', 'fringe', 'density', 'dividers', 'lower band', 'upper band',
+    'belt separator', 'figure sequence', 'pane seeds', 'separator', 'figure scale', 'centre', 'field'];
+  const texKeys = (tex313.split('\\librocade[%')[1] || '').split(/,\n/).map((x) => x.split('=')[0].trim());
+  setDesign({ format: 'belt', palette: 'crayon', centreMode: 'figures', symmetryTB: false, threadSize: 0.071, band: 'frogs' });
+  const texBelt = pinzi.generateLatex(app.globalData.design, null);
+  check('LaTeX export uses librocade\'s own keys and sizes (patch 12 x 8 cm, belt layout), SVG and JSON records',
     tex313.indexOf('palette=hainan-festival') >= 0 &&
-    tex313.indexOf('yarn-finish=matte') >= 0 &&
-    tex313.indexOf('border=twined') >= 0 &&
-    tex313.indexOf('selvedge=hainan') >= 0 &&
-    tex313.indexOf('fringe-direction=horizontal') >= 0 &&
+    tex313.indexOf('width=12cm') >= 0 && tex313.indexOf('height=8cm') >= 0 &&
+    tex313.indexOf('grid=standard') >= 0 &&
     tex313.indexOf('top-bottom=structural') >= 0 &&
-    tex313.indexOf('field=field:crosses') >= 0 &&
+    tex313.indexOf('centre=field') >= 0 && tex313.indexOf('field=crosses') >= 0 &&
+    tex313.indexOf('lower band=wave') >= 0 &&
+    texKeys.length > 5 && texKeys.every((k) => knownKeys.indexOf(k) >= 0) &&
+    texBelt.indexOf('layout=belt') >= 0 && texBelt.indexOf('stitch size=0.071cm') >= 0 &&
+    texBelt.indexOf('\\DeclareLiPalette{app}') >= 0 &&
     svg313.indexOf('stroke-linecap="butt"') >= 0 &&
-    json313.version === '3.1.3');
+    json313.width_cm === 12 && json313.height_cm === 8,
+    `keys=${texKeys.join('|')}`);
 
   // 7h. Elder / Artisan Care Mode auto-detection & persistence
   global.wx.getAppBaseInfo = () => ({ language: 'zh_CN', fontSizeScaleFactor: 1.25 });
@@ -546,11 +564,11 @@ function recordingCtx() {
     trimmed.w <= 14 && trimmed.h <= 16 && wHero.panel.figureCells.length === 1);
 
   // 8c. Zero dead controls on heritage_indigo (band & motif edits visibly change the cloth)
-  setDesign({ format: 'heritage_indigo', band: 'zigzag', figureSequence: ['bird', 'deer', 'bird'] });
+  setDesign({ format: 'heritage_indigo', band: 'wave', figureSequence: ['bird', 'deer', 'bird'] });
   const hBase = app.buildCurrentWoven();
   setDesign({ format: 'heritage_indigo', band: 'flowers', figureSequence: ['bird', 'deer', 'bird'] });
   const hBand = app.buildCurrentWoven();
-  setDesign({ format: 'heritage_indigo', band: 'zigzag', figureSequence: ['bird', 'frog', 'bird'] });
+  setDesign({ format: 'heritage_indigo', band: 'wave', figureSequence: ['bird', 'frog', 'bird'] });
   const hFig = app.buildCurrentWoven();
   let bandDiff = 0, figDiff = 0;
   for (let i = 0; i < hBase.panel.grid.length; i++) {
@@ -1008,18 +1026,20 @@ function recordingCtx() {
     const createHandlers = Array.from(createWxml.matchAll(/(?:bind|catch)[a-z]+="([^"]+)"/g)).map((m) => m[1]);
     const missingCreateHandlers = createHandlers.filter((h) => !new RegExp(`\\b${h}\\s*\\(`).test(createJs));
 
-    // Measure main package size (excluding .git, tests, packages/artisan, docs)
+    // Measure main package size as WeChat packs it (project.config.json packOptions: no tests,
+    // cloudfunctions, Dialogs or .md files), without the artisan subpackage
     const dirBytes = (dir, skipNames = new Set()) => {
       let total = 0;
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (skipNames.has(entry.name)) continue;
+        if (!entry.isDirectory() && entry.name.endsWith('.md')) continue; // packOptions: .md files are not packed
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) total += dirBytes(full, skipNames);
         else total += fs.statSync(full).size;
       }
       return total;
     };
-    const mainBytes = dirBytes(ROOT, new Set(['.git', 'tests', 'packages', 'node_modules', 'Dialogs', 'dist', 'README.md', 'CHANGELOG.md', 'LICENSE']));
+    const mainBytes = dirBytes(ROOT, new Set(['.git', 'tests', 'packages', 'node_modules', 'Dialogs', 'dist', 'cloudfunctions', 'LICENSE']));
     const mainKb = Math.round(mainBytes / 1024);
     check('all Studio, Create & Artisan subpackage WXML handlers resolve and main package stays well under 1.5 MB',
       missingSpecHandlers.length === 0 && missingStudioHandlers.length === 0 && missingCreateHandlers.length === 0 && mainBytes < 1500 * 1024,
@@ -1031,7 +1051,7 @@ function recordingCtx() {
 
   // 10a. Bamboo Pick-Up Rod Deduplication (挑花杆清单) & 4-Zone Loom Draft Peg Plan
   {
-    setDesign({ format: 'heritage_diamond', palette: 'hainan_ochre', lattice: 'pinzi', threadSize: 0.08 });
+    setDesign({ format: 'panel', palette: 'hainan_ochre', lattice: 'pinzi', threadSize: 0.057, centreMode: 'figures', figureSequence: ['star', 'star', 'star'] });
     const wRod = app.buildCurrentWoven();
     const plan = pinzi.extractPatternRodPlan(wRod);
     const pegCtx = recordingCtx();
@@ -1768,19 +1788,22 @@ function recordingCtx() {
     setDesign({ format: 'panel', palette: 'cobalt', figure: 'deer', threadSize: 0.09, weaveDir: 'vertical', fringeDir: 'auto', lattice: 'pinzi', technique: 'brocade' });
     const pPanelVert = app.buildCurrentWoven().panel;
 
-    check('Belt defaults to true bottom-to-top vertical weaving (upright stacked motifs) & weaveDir toggles horizontal/vertical cleanly',
+    // librocade's layouts: a belt is always woven lengthwise (4 x 24 cm) with its motifs
+    // stacked along it; the panel (12 x 8 cm) across. A requested direction does not turn
+    // the cloth (the loom view can still be rotated on screen).
+    const beltSpec = app.getThreadSpec(0.09, 'belt', 'pinzi');
+    check('Belt is woven lengthwise (4 x 24 cm) with motifs stacked bottom to top, whatever direction is asked; the patch is 12 x 8 cm',
       pBeltVert.weaveDir === 'vertical' &&
       pBeltVert.nc < pBeltVert.nr &&
       beltVertFDir === 'vertical' &&
       vertMonotonic &&
-      pBeltHoriz.weaveDir === 'horizontal' &&
-      pBeltHoriz.nc > pBeltHoriz.nr &&
-      beltHorizFDir === 'horizontal' &&
-      pPanelVert.weaveDir === 'vertical' &&
-      pPanelVert.nc < pPanelVert.nr &&
-      studioWxml.includes('onSelectWeaveDir') &&
-      /onSelectWeaveDir\s*\(/.test(studioJs),
-      `beltVert=${pBeltVert.nc}x${pBeltVert.nr}(cells=${beltCells.length}), beltHoriz=${pBeltHoriz.nc}x${pBeltHoriz.nr}, panelVert=${pPanelVert.nc}x${pPanelVert.nr}`);
+      pBeltHoriz.weaveDir === 'vertical' &&
+      pBeltHoriz.nc === pBeltVert.nc && pBeltHoriz.nr === pBeltVert.nr &&
+      beltHorizFDir === 'vertical' &&
+      pPanelVert.weaveDir === 'horizontal' &&
+      pPanelVert.nc * 2 > pPanelVert.nr &&
+      beltSpec.widthCm === 4 && beltSpec.heightCm === 24,
+      `belt=${pBeltVert.nc}x${pBeltVert.nr}(cells=${beltCells.length}), asked horizontal=${pBeltHoriz.nc}x${pBeltHoriz.nr}, panel=${pPanelVert.nc}x${pPanelVert.nr}`);
 
     // 10v. macOS / Laptop WeChat Adaptation (Compact 414px Mac, Wide 1280x800 MacBook Split-Pane, Native wx.saveFileToDisk & Top-Bar Safety)
     const prevDevInfo = global.wx.getDeviceInfo;

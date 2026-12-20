@@ -615,9 +615,10 @@ Page({
       customMotifName: cm ? (zh ? (cm.nameZh || '我的纹样') : (cm.nameEn || 'My Motif')) : '',
       formatLabel: zh ? spec.formatZh : spec.formatEn,
       sepLabel: zh ? sepMapZh[sep] : sepMapEn[sep],
-      threadSliderVal: Math.round(spec.threadSize * 100),
-      threadSizeText: `${spec.threadSize.toFixed(2)} cm`,
-      resolutionText: zh ? `${spec.nc}×${spec.nr} 针` : `${spec.nc}×${spec.nr} st`
+      threadSliderVal: Math.round(spec.threadSize * 1000),
+      threadSizeText: zh ? `${spec.threadSize.toFixed(3)} 厘米 · ${spec.stitchesPerCm} 针/厘米` : `${spec.threadSize.toFixed(3)} cm · ${spec.stitchesPerCm}/cm`,
+      resolutionText: zh ? `${spec.sizeText} · ${spec.nc}×${spec.nr} 针` : `${spec.sizeText} · ${spec.nc}×${spec.nr} st`,
+      clothNote: this.clothNote(zh)
     };
 
     // Only compute & transfer motif thumbnails when Motif sheet is actually open and cache key changed
@@ -1793,7 +1794,7 @@ Page({
       centreMode: cfg.ikat ? 'ikat' : 'figures',
       paneSeeds: false,
       separator: 'diamonds',
-      threadSize: 0.10,
+      threadSize: app.threadPresets().standard,
       ...cfg,
       figureSequence: seq,
       skewTest: false
@@ -1865,14 +1866,29 @@ Page({
     });
   },
 
+  /**
+   * What the composer had to do to fit the design (librocade's design check): no room for
+   * the pane at this thread size, or motifs drawn smaller to keep clear of each other.
+   */
+  clothNote(zh) {
+    let woven = null;
+    try { woven = app.buildCurrentWoven(); } catch (e) { return ''; }
+    const L = woven && woven.panel && woven.panel.layout;
+    if (!L) return '';
+    if (L.noPane) {
+      return zh ? '这块布在此纱线粗细下没有放纹样的空间：请选更细的纱线。' : 'At this thread size the cloth has no room for its motifs: choose a finer thread.';
+    }
+    if (L.fit && L.fit.least < L.fit.u0) {
+      return zh ? '为了不碰到花带和隔条，部分纹样织小了一号；更细的纱线或更少的格子可以织大。' : 'Some motifs were woven a size smaller to keep clear of the bands and separators; a finer thread or fewer cells gives them room.';
+    }
+    return '';
+  },
+
   onSelectFigure(e) {
     app.haptic();
     this.pushUndoSnapshot();
     const fid = e.currentTarget.dataset.id;
     const d = app.globalData.design;
-    if (d.format === 'heritage_diamond' || d.format === 'allover') {
-      d.format = 'panel';
-    }
     if (fid !== 'custom') d.customLayout = 'repeat';
     const seq = app.ensureFigureSequence(d);
     d.centreMode = 'figures';
@@ -2089,22 +2105,13 @@ Page({
   onSelectFormat(e) {
     app.haptic();
     this.pushUndoSnapshot();
-    const fmt = e.currentTarget.dataset.fmt;
     const d = app.globalData.design;
-    d.format = fmt;
-    if (fmt === 'heritage_indigo') d.palette = 'hainan_indigo';
-    else if (fmt === 'heritage_diamond') d.palette = 'hainan_ochre';
-    else if (fmt === 'heritage_loom') d.palette = 'hainan_forest';
-    else if (fmt === 'heritage_skirt') d.palette = 'hainan_festival';
-    else if (fmt === 'allover' && d.centreMode === 'figures') {
-      d.centreMode = 'diamonds';
-      d.ikat = false;
-    }
+    d.format = app.knownFormat(e.currentTarget.dataset.fmt);
     app.ensureFigureSequence(d);
     this.panX = 0;
     this.panY = 0;
     this.userScale = 1.0;
-    if (fmt === 'belt') this.manualRotate = false;
+    if (d.format === 'belt') this.manualRotate = false;
     this.syncState();
     this.redraw(1);
     this.queuePersist(true);
@@ -2139,8 +2146,8 @@ Page({
     const d = app.globalData.design;
     d.band = e.currentTarget.dataset.id;
     let switched = false;
-    // Formats without customizable top/bottom border bands switch cleanly to editable panel so the change is immediately visible
-    if (d.format === 'heritage_diamond' || d.format === 'heritage_loom' || d.format === 'heritage_skirt' || d.format === 'allover' || d.format === 'belt') {
+    // a belt has no side bands (librocade's layout=belt): show the band on the patch
+    if (d.format === 'belt') {
       d.format = 'panel';
       switched = true;
     }
@@ -2154,17 +2161,19 @@ Page({
 
   applyThreadGauge(valInt, withHaptic = true, deferredRedraw = false) {
     if (withHaptic) app.haptic();
-    const ts = Math.max(0.06, Math.min(0.16, Number(valInt) / 100));
-    const rounded = Math.round(ts * 100) / 100;
+    // the slider and presets give thousandths of a cm (librocade's stitch size)
+    const tp = app.threadPresets();
+    const ts = Math.max(tp.min, Math.min(tp.max, Number(valInt) / 1000));
+    const rounded = Math.round(ts * 1000) / 1000;
     app.globalData.design.threadSize = rounded;
 
     if (deferredRedraw) {
       const spec = app.getThreadSpec(rounded, app.globalData.design.format, app.globalData.design.lattice, app.globalData.design.weaveDir);
       const zh = this.data.zh;
       this.setData({
-        threadSliderVal: Math.round(spec.threadSize * 100),
-        threadSizeText: `${spec.threadSize.toFixed(2)} cm`,
-        resolutionText: zh ? `${spec.nc}×${spec.nr} 针` : `${spec.nc}×${spec.nr} st`
+        threadSliderVal: Math.round(spec.threadSize * 1000),
+        threadSizeText: zh ? `${spec.threadSize.toFixed(3)} 厘米 · ${spec.stitchesPerCm} 针/厘米` : `${spec.threadSize.toFixed(3)} cm · ${spec.stitchesPerCm}/cm`,
+        resolutionText: zh ? `${spec.sizeText} · ${spec.nc}×${spec.nr} 针` : `${spec.sizeText} · ${spec.nc}×${spec.nr} st`
       });
       if (!this.sliderRedrawTimer) {
         this.sliderRedrawTimer = setTimeout(() => {
@@ -2215,17 +2224,14 @@ Page({
         : (this.data.zh ? '已切换为自动放大铺满织面' : 'Auto-stretch to fill cloth');
     } else {
       d[key] = !d[key];
-      if (key === 'paneSeeds' && (String(d.format || '').startsWith('heritage_') || d.centreMode !== 'figures')) {
+      if (key === 'paneSeeds' && d.centreMode !== 'figures') {
         d.format = 'panel';
         d.centreMode = 'figures';
         d.ikat = false;
         switchedMsg = this.data.zh ? '已切至标准纹样片以显示地纹小花' : 'Switched to Panel Motifs for Pane Seeds';
-      } else if (key === 'symmetryTB' && (String(d.format || '').startsWith('heritage_') || d.format === 'belt' || d.format === 'allover')) {
+      } else if (key === 'symmetryTB' && d.format === 'belt') {
         d.format = 'panel';
-        switchedMsg = this.data.zh ? '已切至标准锦片以对比上下对称' : 'Switched to Panel to show T-B Symmetry';
-      } else if (key === 'symmetryLR' && (d.format === 'heritage_diamond' || d.format === 'heritage_loom')) {
-        d.format = 'panel';
-        switchedMsg = this.data.zh ? '已切至标准锦片以切换左右对称' : 'Switched to Panel for L-R Symmetry';
+        switchedMsg = this.data.zh ? '已切至标准锦片以对比上下对称' : 'Switched to Patch to show T-B Symmetry';
       }
     }
     this.syncState();

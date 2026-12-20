@@ -4,7 +4,7 @@
 // Zero dependencies, 100% on-device. Enables self-propagating postcard remix sharing.
 
 const { PALETTE_LIST } = require('./palettes');
-const { FIGURE_LIST, BANDS } = require('./motifs');
+const { FIGURE_LIST } = require('./motifs');
 const { FIBER_LIST } = require('./fibers');
 const { WARP_STRIPE_PRESETS } = require('./pinzi');
 
@@ -84,8 +84,8 @@ function encodeRemixCode(design = {}) {
   const flagsB = fibIdx * 4 + stripeModeBit * 2 + seedBit; // 0..15
 
   const cmIdx = Math.max(0, CENTRE_IDS.indexOf(design.centreMode || 'figures'));
-  const bandIdx = Math.max(0, BANDS.findIndex((b) => b.id === (design.band || 'zigzag')));
-  const tsVal = Math.max(0, Math.min(10, Math.round((Number(design.threadSize || 0.08) * 100) - 6)));
+  const bandIdx = Math.max(0, CODE_BANDS.indexOf(BAND_FOR_CODE[design.band] || design.band || 'zigzag'));
+  const tsVal = encodeThread(design.threadSize);
   const seedVal = Math.max(0, Math.min(1295, Math.round(Number(design.seed || 15))));
   const permVal = permToRank(design.yarnSlotOrder);
 
@@ -128,6 +128,26 @@ function encodeRemixCode(design = {}) {
  * Decode a Remix Code (accepts grouped or ungrouped, case-insensitive, or embedded in a URL).
  * Returns a clean partial design object, or null if invalid / checksum fails.
  */
+// Band numbers in codes keep the order of earlier versions (codes already shared stay
+// valid); librocade's wave is the earlier zigzag, frogs is new.
+const CODE_BANDS = ['crosses', 'lattice', 'road', 'zigzag', 'diamondchain', 'mountain', 'chevrons', 'flowers', 'frogs'];
+const BAND_FOR_CODE = { wave: 'zigzag' };
+// Thread sizes: 0..10 are the earlier 0.06..0.16 cm; 11, 12, 13 librocade's fine, standard
+// and coarse grids; 14..34 are 0.040..0.100 cm in steps of 0.003 cm.
+const CODE_GRIDS = [1 / 24, 1 / 17.5, 1 / 12];
+function encodeThread(ts) {
+  const v = Number(ts) || 1 / 17.5;
+  for (let i = 0; i < CODE_GRIDS.length; i++) {
+    if (Math.abs(v - Math.round(CODE_GRIDS[i] * 1000) / 1000) < 0.0006) return 11 + i;
+  }
+  return 14 + Math.max(0, Math.min(20, Math.round((v - 0.04) / 0.003)));
+}
+function decodeThread(code) {
+  if (code <= 10) return Math.round((6 + code)) / 100;
+  if (code <= 13) return Math.round(CODE_GRIDS[code - 11] * 1000) / 1000;
+  return Math.round((0.04 + (Math.min(34, code) - 14) * 0.003) * 1000) / 1000;
+}
+
 function decodeRemixCode(input) {
   if (!input || typeof input !== 'string') return null;
   const match = input.toUpperCase().match(/LB3[-_]?([0-9A-Z-]{20,26})/);
@@ -182,8 +202,8 @@ function decodeRemixCode(input) {
     warpStripeSeq: preset ? preset.seq.map((s) => ({ ...s })) : [],
     paneSeeds: !!seedBit,
     centreMode: CENTRE_IDS[cmIdx] || 'figures',
-    band: (BANDS[bandIdx] && BANDS[bandIdx].id) || 'zigzag',
-    threadSize: Math.round((6 + Math.max(0, Math.min(10, tsVal))) * 1) / 100,
+    band: CODE_BANDS[bandIdx] === 'zigzag' ? 'wave' : (CODE_BANDS[bandIdx] || 'wave'),
+    threadSize: decodeThread(tsVal),
     seed: Math.max(1, seedVal),
     yarnSlotOrder: rankToPerm(permVal),
     figure: fig0,
