@@ -8,9 +8,19 @@ const KEY_RECENTS = 'librocade_recents_v1';
 const KEY_RECENT_MOTIFS = 'librocade_recent_motifs_v1';
 const KEY_DOODLE = 'librocade_doodle_v1';
 const KEY_FLAGS = 'librocade_flags_v1';
+const KEY_MOTIF_UNITS = 'librocade_motif_units_v1';
+const KEY_ARCHIVE_WORKS = 'librocade_archive_works_v1';
 
 const MAX_RECENTS = 6;
 const MAX_RECENT_MOTIFS = 8;
+const MAX_MOTIF_UNITS = 12;
+const MAX_ARCHIVE_WORKS = 24;
+
+const VISIBILITY_OPTIONS = [
+  { id: 'private', nameZh: '私密存档', nameEn: 'Private', descZh: '仅自己可见与编辑', descEn: 'Visible only to you' },
+  { id: 'public_free', nameZh: '公益公开', nameEn: 'Public Free', descZh: '公开展示，遵循 AGPLv3 免费溯源共享', descEn: 'Public showcase, free under AGPLv3 attribution' },
+  { id: 'public_paid', nameZh: '付费公开', nameEn: 'Public Paid', descZh: '公开预览，支持按标价申请商业/织造授权', descEn: 'Public preview with listed commercial license fee' }
+];
 const B64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 function safeGet(key) {
@@ -24,11 +34,13 @@ function safeGet(key) {
   return null;
 }
 
+const MAX_GRID_DIM = 181;
+
 function safeSet(key, value) {
   try {
     if (typeof wx !== 'undefined' && typeof wx.setStorageSync === 'function') {
       const json = JSON.stringify(value);
-      if (json.length > 64 * 1024) return false;
+      if (json.length > 256 * 1024) return false;
       wx.setStorageSync(key, json);
       return true;
     }
@@ -36,39 +48,90 @@ function safeSet(key, value) {
   return false;
 }
 
+function encodeRowRle(row) {
+  const n = row.length;
+  let hasFg = false;
+  for (let i = 0; i < n; i++) {
+    if (row[i] > 0) { hasFg = true; break; }
+  }
+  if (!hasFg) return '';
+  const parts = [];
+  let i = 0;
+  while (i < n) {
+    const v = Math.max(0, Math.min(5, row[i] || 0));
+    let j = i + 1;
+    while (j < n && Math.max(0, Math.min(5, row[j] || 0)) === v) j++;
+    parts.push(`${v}:${j - i}`);
+    i = j;
+  }
+  return parts.join(',');
+}
+
+function decodeRowRle(raw, width) {
+  const arr = new Uint8Array(width);
+  if (!raw) return arr;
+  if (typeof raw === 'string') {
+    if (raw.indexOf(':') >= 0) {
+      let col = 0;
+      const parts = raw.split(',');
+      for (let i = 0; i < parts.length && col < width; i++) {
+        const sep = parts[i].indexOf(':');
+        if (sep < 0) continue;
+        const v = Math.max(0, Math.min(5, parseInt(parts[i].slice(0, sep), 10) || 0));
+        const cnt = Math.max(0, parseInt(parts[i].slice(sep + 1), 10) || 0);
+        const end = Math.min(width, col + cnt);
+        if (v > 0) {
+          for (let c = col; c < end; c++) arr[c] = v;
+        }
+        col = end;
+      }
+      return arr;
+    }
+    for (let c = 0; c < width && c < raw.length; c++) {
+      const v = raw.charCodeAt(c) - 48;
+      arr[c] = Math.max(0, Math.min(5, isNaN(v) ? 0 : v));
+    }
+    return arr;
+  }
+  for (let c = 0; c < width && c < raw.length; c++) {
+    const v = Number(raw[c]);
+    arr[c] = Math.max(0, Math.min(5, isNaN(v) ? 0 : v));
+  }
+  return arr;
+}
+
 function serializeMotif(motif) {
   if (!motif || !Array.isArray(motif.rows) || !motif.w || !motif.h) return null;
-  if (motif.w > 64 || motif.h > 64) return null;
+  if (motif.w > MAX_GRID_DIM || motif.h > MAX_GRID_DIM) return null;
   return {
     w: motif.w,
     h: motif.h,
     nativePinzi: !!motif.nativePinzi,
     nameZh: motif.nameZh || '我的纹样',
     nameEn: motif.nameEn || 'My Motif',
-    rows: motif.rows.map((r) => Array.from(r).join(''))
+    creator: motif.creator ? String(motif.creator).slice(0, 24) : '',
+    primaryCat: motif.primaryCat || 'innovative',
+    subCat: motif.subCat || 'innovative_original',
+    rle: true,
+    rows: motif.rows.map((r) => encodeRowRle(r))
   };
 }
 
 function deserializeMotif(raw) {
   if (!raw || !Array.isArray(raw.rows) || !raw.w || !raw.h) return null;
-  const w = Math.max(1, Math.min(64, parseInt(raw.w, 10) || 0));
-  const h = Math.max(1, Math.min(64, parseInt(raw.h, 10) || 0));
+  const w = Math.max(1, Math.min(MAX_GRID_DIM, parseInt(raw.w, 10) || 0));
+  const h = Math.max(1, Math.min(MAX_GRID_DIM, parseInt(raw.h, 10) || 0));
   if (raw.rows.length !== h) return null;
-  const rows = raw.rows.map((r) => {
-    const arr = new Uint8Array(w);
-    const isStr = typeof r === 'string';
-    for (let c = 0; c < w && c < r.length; c++) {
-      const v = isStr ? (r.charCodeAt(c) - 48) : Number(r[c]);
-      arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
-    }
-    return arr;
-  });
+  const rows = raw.rows.map((r) => decodeRowRle(r, w));
   return {
     w,
     h,
     nativePinzi: !!raw.nativePinzi,
     nameZh: raw.nameZh || '我的纹样',
     nameEn: raw.nameEn || 'My Motif',
+    creator: raw.creator ? String(raw.creator).slice(0, 24) : '',
+    primaryCat: raw.primaryCat || 'innovative',
+    subCat: raw.subCat || 'innovative_original',
     rows
   };
 }
@@ -227,35 +290,62 @@ function saveDoodleDraft(draft) {
     size: draft.size || draft.rows.length,
     pinzi: draft.pinzi !== false,
     mirror: draft.mirror !== false,
+    mirrorTB: !!draft.mirrorTB,
     brush: Number(draft.brush) || 1,
     activeTab: draft.activeTab === 'doodle' ? 'doodle' : 'upload',
-    rows: draft.rows.map((r) => Array.from(r).join(''))
+    rle: true,
+    rows: draft.rows.map((r) => encodeRowRle(r))
   });
 }
 
 function loadDoodleDraft() {
   const raw = safeGet(KEY_DOODLE);
   if (!raw || raw.v !== 1 || !Array.isArray(raw.rows) || raw.rows.length < 5) return null;
-  const size = Math.max(5, Math.min(64, parseInt(raw.size, 10) || raw.rows.length));
+  const size = Math.max(5, Math.min(MAX_GRID_DIM, parseInt(raw.size, 10) || raw.rows.length));
   if (raw.rows.length !== size) return null;
-  const rows = raw.rows.map((r) => {
-    const arr = new Uint8Array(size);
-    const isStr = typeof r === 'string';
-    for (let c = 0; c < size && c < r.length; c++) {
-      const v = isStr ? (r.charCodeAt(c) - 48) : Number(r[c]);
-      arr[c] = Math.max(0, Math.min(3, isNaN(v) ? 0 : v));
-    }
-    return arr;
-  });
+  const rows = raw.rows.map((r) => decodeRowRle(r, size));
   return {
     savedAt: raw.savedAt || 0,
     size,
     pinzi: raw.pinzi !== false,
     mirror: raw.mirror !== false,
-    brush: Math.max(0, Math.min(3, Number(raw.brush) || 1)),
+    mirrorTB: !!raw.mirrorTB,
+    brush: Math.max(0, Math.min(5, Number(raw.brush) || 1)),
     activeTab: raw.activeTab === 'doodle' ? 'doodle' : 'upload',
     rows
   };
+}
+
+function saveMotifUnit(motif) {
+  const ser = serializeMotif(motif);
+  if (!ser) return null;
+  const sig = `${ser.w}x${ser.h}:${ser.rows.join('|')}`;
+  const rawList = safeGet(KEY_MOTIF_UNITS);
+  const existing = Array.isArray(rawList) ? rawList : [];
+  const filtered = existing.filter((u) => u && `${u.w}x${u.h}:${(u.rows || []).join('|')}` !== sig);
+  const id = (motif && motif.id) || `unit_${Date.now()}`;
+  const entry = { ...ser, id, savedAt: Date.now() };
+  filtered.unshift(entry);
+  safeSet(KEY_MOTIF_UNITS, filtered.slice(0, MAX_MOTIF_UNITS));
+  return entry;
+}
+
+function loadMotifUnits() {
+  const rawList = safeGet(KEY_MOTIF_UNITS);
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  for (let i = 0; i < rawList.length; i++) {
+    const raw = rawList[i];
+    const m = deserializeMotif(raw);
+    if (m) out.push({ ...m, id: raw.id || `unit_${i}`, savedAt: raw.savedAt || 0 });
+  }
+  return out;
+}
+
+function deleteMotifUnit(id) {
+  const rawList = safeGet(KEY_MOTIF_UNITS);
+  if (!Array.isArray(rawList)) return false;
+  return safeSet(KEY_MOTIF_UNITS, rawList.filter((u) => u && u.id !== id));
 }
 
 function getFlag(name, fallback = false) {
@@ -270,12 +360,95 @@ function setFlag(name, value) {
   return safeSet(KEY_FLAGS, flags);
 }
 
+function normalizeVisibility(v) {
+  if (v === 'public_free' || v === 'public_paid') return v;
+  return 'private';
+}
+
+function loadArchiveWorks(filterVisibility = 'all') {
+  const raw = safeGet(KEY_ARCHIVE_WORKS);
+  const list = Array.isArray(raw) ? raw.filter((w) => w && w.id && w.design) : [];
+  if (filterVisibility === 'private' || filterVisibility === 'public_free' || filterVisibility === 'public_paid') {
+    return list.filter((w) => normalizeVisibility(w.visibility) === filterVisibility);
+  }
+  return list;
+}
+
+function saveArchiveWork(input) {
+  if (!input || !input.design || typeof input.design !== 'object') return null;
+  const vis = normalizeVisibility(input.visibility);
+  const rawPrice = Number(input.priceCny);
+  const priceCny = vis === 'public_paid' && isFinite(rawPrice) && rawPrice > 0
+    ? Math.min(99999, Math.round(rawPrice * 100) / 100)
+    : 0;
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const list = loadArchiveWorks('all');
+  const id = input.id || `WK-${y}${m}${d}-${((Date.now() ^ Math.floor(Math.random() * 0xFFFF)) & 0xFFFF).toString(16).toUpperCase().padStart(4, '0')}`;
+  const entry = {
+    id,
+    titleZh: String(input.titleZh || '我的黎锦存档').trim().slice(0, 36),
+    titleEn: String(input.titleEn || 'Archived Brocade').trim().slice(0, 48),
+    visibility: vis,
+    priceCny,
+    licenseNote: String(input.licenseNote || '').trim().slice(0, 120),
+    creator: String(input.creator || '').trim().slice(0, 24),
+    remixCode: String(input.remixCode || '').trim().slice(0, 40),
+    swatchBg: input.swatchBg || '#164A6C',
+    swatchFg: input.swatchFg || '#E8DFB8',
+    design: { ...input.design },
+    savedAt: Date.now(),
+    dateStr: `${y}-${m}-${d}`
+  };
+  const filtered = list.filter((w) => w.id !== id);
+  filtered.unshift(entry);
+  safeSet(KEY_ARCHIVE_WORKS, filtered.slice(0, MAX_ARCHIVE_WORKS));
+  return entry;
+}
+
+function updateArchiveWorkVisibility(id, visibility, priceCny = 0, licenseNote = '') {
+  const list = loadArchiveWorks('all');
+  const vis = normalizeVisibility(visibility);
+  const rawPrice = Number(priceCny);
+  const cleanPrice = vis === 'public_paid' && isFinite(rawPrice) && rawPrice > 0
+    ? Math.min(99999, Math.round(rawPrice * 100) / 100)
+    : 0;
+  let updated = null;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].id === id) {
+      list[i] = {
+        ...list[i],
+        visibility: vis,
+        priceCny: cleanPrice,
+        licenseNote: licenseNote !== undefined ? String(licenseNote || '').trim().slice(0, 120) : list[i].licenseNote
+      };
+      updated = list[i];
+      break;
+    }
+  }
+  if (updated) safeSet(KEY_ARCHIVE_WORKS, list);
+  return updated;
+}
+
+function deleteArchiveWork(id) {
+  const list = loadArchiveWorks('all');
+  const next = list.filter((w) => w.id !== id);
+  if (next.length === list.length) return false;
+  safeSet(KEY_ARCHIVE_WORKS, next);
+  return true;
+}
+
 module.exports = {
   KEY_STUDIO,
   KEY_RECENTS,
   KEY_RECENT_MOTIFS,
   KEY_DOODLE,
   KEY_FLAGS,
+  KEY_MOTIF_UNITS,
+  KEY_ARCHIVE_WORKS,
+  VISIBILITY_OPTIONS,
   serializeMotif,
   deserializeMotif,
   encodeCustomMotif,
@@ -288,6 +461,13 @@ module.exports = {
   loadRecentMotifs,
   saveDoodleDraft,
   loadDoodleDraft,
+  saveMotifUnit,
+  loadMotifUnits,
+  deleteMotifUnit,
+  loadArchiveWorks,
+  saveArchiveWork,
+  updateArchiveWorkVisibility,
+  deleteArchiveWork,
   getFlag,
   setFlag
 };

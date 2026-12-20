@@ -10,7 +10,7 @@
 //   * Weavability screening + WIF 1.1 export + LaTeX snippet generator
 
 const {
-  PALETTES, mod, hash, makeRng, hexToRgb, rgbToHex, mixScalar, scaleRgb, selectFigureThreads
+  PALETTES, mod, hash, makeRng, hexToRgb, rgbToHex, mixScalar, scaleRgb, selectFigureThreads, getPaletteBrushHexes, applyYarnSlotOrder
 } = require('./palettes');
 const { getFigure } = require('./motifs');
 const { ATTRIBUTION_EN, SEAL_NAME, SEAL_ASPECT, sealSvg } = require('./seal');
@@ -63,11 +63,33 @@ function stampMotif(grid, nc, nr, motif, cx, cy, slotMap, opts = {}) {
     if (lattice !== 'pinzi' || skewTest) {
       // Direct column copy (on pinzi with skewTest=true, odd rows visibly lean!)
       const cStart = Math.floor(cx) - Math.floor(w / 2);
-      for (let mc = 0; mc < w; mc++) {
-        const s = srcRow[flipX ? (w - 1 - mc) : mc];
-        if (s > 0) {
-          const c = cStart + mc;
-          if (c >= 0 && c < nc) grid[c * nr + r] = slotMap[(s - 1) % slotMap.length];
+      if (motif.nativePinzi && !skewTest && (mr & 1) === 1) {
+        // Symmetric inverse 1-2-1 mapping from Pinzi odd-row bricks [0..w-2] onto Square cells [0..w-1]
+        const midSq = (w - 1) / 2;
+        for (let mc = 0; mc < w; mc++) {
+          const m = flipX ? (w - 1 - mc) : mc;
+          const vL = (m > 0) ? srcRow[m - 1] : 0;
+          const vR = (m < w - 1) ? srcRow[m] : 0;
+          let s = 0;
+          if (vL > 0 && vR > 0) {
+            s = Math.min(vL, vR);
+          } else if (vR > 0 && m < midSq && (m === 0 || srcRow[m - 1] === 0) && (m + 1 >= w - 1 || srcRow[m + 1] === 0)) {
+            s = vR;
+          } else if (vL > 0 && m > midSq && (m - 1 === 0 || srcRow[m - 2] === 0) && (m >= w - 1 || srcRow[m] === 0)) {
+            s = vL;
+          }
+          if (s > 0) {
+            const c = cStart + mc;
+            if (c >= 0 && c < nc) grid[c * nr + r] = slotMap[(s - 1) % slotMap.length];
+          }
+        }
+      } else {
+        for (let mc = 0; mc < w; mc++) {
+          const s = srcRow[flipX ? (w - 1 - mc) : mc];
+          if (s > 0) {
+            const c = cStart + mc;
+            if (c >= 0 && c < nc) grid[c * nr + r] = slotMap[(s - 1) % slotMap.length];
+          }
         }
       }
     } else {
@@ -112,18 +134,34 @@ function resampleMotif(motif, factor) {
   if ((w & 1) === 0) w += (factor >= 1 ? 1 : -1);
   const h = Math.max(9, Math.round(motif.h * factor));
 
+  // Symmetric half-away-from-zero rounding so mirror-partner offsets dx and -dx
+  // always map to exact mirror-partner source columns (JS Math.round(-0.5)===0 is asymmetric!).
+  const symRound = (v) => (v >= 0 ? Math.floor(v + 0.5) : -Math.floor(-v + 0.5));
+
   if (motif.nativePinzi) {
     const rows = Array.from({ length: h }, () => new Uint8Array(w));
+    const srcMidX = motif.w / 2;
+    const dstMidX = w / 2;
+    const scaleX = w / motif.w;
     for (let r = 0; r < h; r++) {
-      const sr = Math.min(motif.h - 1, Math.floor((r / h) * motif.h));
+      const sr = Math.min(motif.h - 1, Math.floor(((r + 0.5) / h) * motif.h));
       const soff = 0.5 * (sr & 1);
       const doff = 0.5 * (r & 1);
       const maxC = (r & 1) === 1 ? (w - 1) : w;
       const smax = (sr & 1) === 1 ? (motif.w - 1) : motif.w;
+      const srcCenterIdx = (smax - 1) / 2;
       for (let c = 0; c < maxC; c++) {
-        const u = (c + 0.5 + doff) / w;
-        const sc = Math.max(0, Math.min(smax - 1, Math.floor(u * motif.w - soff)));
-        rows[r][c] = motif.rows[sr][sc];
+        const dx = (c + 0.5 + doff) - dstMidX;
+        const srcX = srcMidX + dx / scaleX;
+        const scDelta = (srcX - 0.5 - soff) - srcCenterIdx;
+        const sc = Math.max(0, Math.min(smax - 1, Math.round(srcCenterIdx + symRound(scDelta * 2) / 2)));
+        // Exact mirror pairing for symmetric tie-breaking on half-integer center indices
+        const scSym = (dx < 0)
+          ? Math.max(0, Math.min(smax - 1, Math.floor(srcX - soff + 1e-9)))
+          : (dx > 0
+            ? Math.max(0, Math.min(smax - 1, (smax - 1) - Math.floor((motif.w - srcX) - soff + 1e-9)))
+            : Math.floor(srcCenterIdx));
+        rows[r][c] = motif.rows[sr][scSym];
       }
     }
     return { w, h, rows, nativePinzi: true };
@@ -133,12 +171,12 @@ function resampleMotif(motif, factor) {
   const halfNew = (w - 1) / 2;
   const halfOld = (motif.w - 1) / 2;
   for (let r = 0; r < h; r++) {
-    const sr = Math.min(motif.h - 1, Math.floor((r + 0.5) / h * motif.h));
+    const sr = Math.min(motif.h - 1, Math.floor(((r + 0.5) / h) * motif.h));
     const srcRow = motif.rows[sr];
     const row = new Uint8Array(w);
     for (let c = 0; c < w; c++) {
       const dx = (c - halfNew) / factor;
-      const sc = Math.max(0, Math.min(motif.w - 1, Math.round(halfOld + dx)));
+      const sc = Math.max(0, Math.min(motif.w - 1, Math.round(halfOld + symRound(dx))));
       row[c] = srcRow[sc];
     }
     rows.push(row);
@@ -147,37 +185,57 @@ function resampleMotif(motif, factor) {
 }
 
 /**
- * Draw one decorative side band (height 9 rows, centred on yMid).
+/**
+ * Wrap a continuous value into [-p/2, +p/2), preserving exact mirror symmetry
+ * for both even-row integer brick centres and odd-row half-integer Pinzi centres.
  */
-function drawBand(grid, nc, nr, bandId, yMid, colStart, colEnd, threadSlots, offset, mirrorLR) {
+function wrapSym(val, p) {
+  const m = ((val % p) + p) % p;
+  return m >= p * 0.5 ? m - p : m;
+}
+
+/**
+ * Draw one decorative side band (height 9 rows, centred on yMid) aligned cleanly
+ * to the active lattice (Pinzi 1-2-1 or Square) with zero half-brick skew.
+ */
+function drawBand(grid, nc, nr, bandId, yMid, colStart, colEnd, threadSlots, offset, mirrorLR, lattice = 'pinzi') {
   const half = 4;
+  const pinzi = lattice === 'pinzi';
+  const yCenter = pinzi ? (yMid & ~1) : yMid;
   const pick = (k) => threadSlots[mod(offset + k, threadSlots.length)];
   const put = (c, r, ci) => {
     if (c >= colStart && c < colEnd && r >= 0 && r < nr) grid[c * nr + r] = ci;
   };
-  const width = colEnd - colStart;
-  const centerX = colStart + (width - 1) / 2;
+  const cAxis = Math.floor((colStart + colEnd) / 2);
 
   for (let dr = -half; dr <= half; dr++) {
-    const r = yMid + dr;
+    const r = yCenter + dr;
     const ay = Math.abs(dr);
+    const xOff = pinzi ? 0.5 * (r & 1) : 0;
     for (let c = colStart; c < colEnd; c++) {
-      const cx = mirrorLR ? Math.round(Math.abs(c - centerX)) : (c - colStart);
+      const xReal = c + xOff;
+      const rx = mirrorLR ? Math.abs(xReal - cAxis) : (xReal - colStart);
       if (bandId === 'crosses') {
-        const p = 10;
-        const u = mod(cx, p) - 5;
+        const p = pinzi ? 6 : 10;
+        const u = wrapSym(rx, p);
         const au = Math.abs(u);
-        if (ay === 4 && au <= 3) put(c, r, pick(0));
-        else if (ay + au === 7 && ay <= 3) put(c, r, pick(0));
-        else if (ay <= 2 && au === ay) put(c, r, pick(1 + (Math.floor(cx / p) & 1)));
+        const d = pinzi ? (Math.round(2 * au) + ay) : (au + ay);
+        const tileIdx = Math.floor((rx + p * 0.5) / p);
+        if (ay === 4 && au <= (pinzi ? 2 : 3)) put(c, r, pick(0));
+        else if (d === (pinzi ? 6 : 7) && ay <= 3) put(c, r, pick(0));
+        else if (ay <= 2 && (pinzi ? Math.round(2 * au) === ay : au === ay)) put(c, r, pick(1 + (tileIdx & 1)));
       } else if (bandId === 'lattice') {
-        const p = 10;
-        const u = mod(cx, p) - 5;
-        const d = Math.abs(u) + ay;
+        const p = pinzi ? 6 : 10;
+        const u = wrapSym(rx, p);
+        const d = pinzi ? (Math.round(2 * Math.abs(u)) + ay) : (Math.abs(u) + ay);
+        const u2 = wrapSym(rx + p * 0.5, p);
+        const d2 = pinzi ? (Math.round(2 * Math.abs(u2)) + (4 - ay)) : (Math.abs(u2) + (4 - ay));
+        const tileIdx = Math.floor((rx + p * 0.5) / p);
         if (d === 4) put(c, r, pick(0));
-        else if (d <= 2) put(c, r, d === 0 ? pick(2) : pick(1 + (Math.floor(cx / p) & 1)));
-        else if (Math.abs(mod(cx + 5, p) - 5) + (4 - ay) <= 2) put(c, r, pick(3));
+        else if (d <= 2) put(c, r, d === 0 ? pick(2) : pick(1 + (tileIdx & 1)));
+        else if (d2 <= 2) put(c, r, pick(3));
       } else if (bandId === 'road') {
+        const cx = Math.floor(rx);
         if (dr === -4) put(c, r, pick(0));
         else {
           const p = 10;
@@ -195,45 +253,52 @@ function drawBand(grid, nc, nr, bandId, yMid, colStart, colEnd, threadSlots, off
           if (inSpiral) put(c, r, col);
         }
       } else if (bandId === 'zigzag') {
-        const p = 8;
-        const tri = Math.abs(mod(cx, p) - 4) - 2; // -2..+2
-        if (dr === tri + 2) put(c, r, pick(0));
-        else if (dr === tri) put(c, r, pick(1));
-        else if (dr === tri - 2) put(c, r, pick(2));
-        else if (ay === 4 && mod(cx, p) === 4) put(c, r, pick(3));
+        const p = pinzi ? 6 : 8;
+        const u = Math.abs(wrapSym(rx, p)); // 0..p/2
+        const tri = pinzi ? (Math.round(2 * u) - 3) : (u - 2); // -3..+3 or -2..+2
+        const wave = dr - tri;
+        if (wave === 2 || (pinzi && wave === 3)) put(c, r, pick(0));
+        else if (wave === 0 || (pinzi && wave === 1)) put(c, r, pick(1));
+        else if (wave === -2 || (pinzi && wave === -1)) put(c, r, pick(2));
+        else if (ay === 4 && u < 0.01) put(c, r, pick(3));
       } else if (bandId === 'mountain') {
-        const p = 12;
-        const u = Math.abs(mod(cx, p) - 6);
-        const h1 = 4 - u;
+        const p = pinzi ? 8 : 12;
+        const u1 = Math.abs(wrapSym(rx, p));
+        const h1 = 4 - (pinzi ? Math.round(2 * u1) : u1);
         if (dr === h1 && dr >= -4) put(c, r, pick(0));
         else if (dr === h1 - 2 && dr >= -4) put(c, r, pick(1));
         else if (dr <= h1 - 4 && dr >= -4) put(c, r, pick(2));
-        const u2 = Math.abs(mod(cx + 6, p) - 6);
-        const h2 = -4 + u2;
+        const u2 = Math.abs(wrapSym(rx + p * 0.5, p));
+        const h2 = -4 + (pinzi ? Math.round(2 * u2) : u2);
         if (dr === h2 && dr <= 4) put(c, r, pick(0));
         else if (dr === h2 + 2 && dr <= 4) put(c, r, pick(1));
         else if (dr >= h2 + 4 && dr <= 4) put(c, r, pick(3));
       } else if (bandId === 'chevrons') {
-        const p = 10;
-        const u = Math.abs(mod(cx, p) - 5);
+        const p = pinzi ? 6 : 10;
+        const u = Math.abs(wrapSym(rx, p));
+        const step = pinzi ? Math.round(2 * u) : u;
         for (let k = 0; k < 3; k++) {
-          if (dr === (3 * k - 4) + (2 - Math.min(4, u))) put(c, r, pick(k));
+          if (dr === (3 * k - 4) + (2 - Math.min(4, step))) put(c, r, pick(k));
         }
       } else if (bandId === 'flowers') {
-        const p = 8;
-        const u = mod(cx, p) - 4;
-        if (ay === 4 && (cx & 1) === 0) put(c, r, pick(2));
-        else if ((u === 0 && ay <= 2) || (dr === 0 && Math.abs(u) <= 2)) {
-          put(c, r, (u === 0 && dr === 0) ? pick(2) : pick(Math.floor(cx / p) & 1));
+        const p = pinzi ? 6 : 8;
+        const u = Math.abs(wrapSym(rx, p));
+        const tileIdx = Math.floor((rx + p * 0.5) / p);
+        const d = pinzi ? (Math.round(2 * u) + ay) : (u + ay);
+        if (ay === 4 && (Math.round(rx) & 1) === 0) put(c, r, pick(2));
+        else if (d === 0) put(c, r, pick(2));
+        else if (d === 2 || (ay === 0 && u <= 2) || (u <= 0.5 && ay <= 2)) {
+          put(c, r, pick(tileIdx & 1));
         }
       } else {
         // diamondchain
-        const p = 8;
-        const u = mod(cx, p) - 4;
-        const d = Math.abs(u) + ay;
-        if (d === 3) put(c, r, pick(Math.floor(cx / p) & 1));
-        else if (d <= 1) put(c, r, d === 0 ? pick(2) : pick(3));
-        else if (ay === 4 && mod(cx, 2) === 0) put(c, r, pick(2));
+        const p = pinzi ? 6 : 8;
+        const u = Math.abs(wrapSym(rx, p));
+        const d = pinzi ? (Math.round(2 * u) + ay) : (u + ay);
+        const tileIdx = Math.floor((rx + p * 0.5) / p);
+        if (d === (pinzi ? 4 : 3)) put(c, r, pick(tileIdx & 1));
+        else if (d <= (pinzi ? 2 : 1)) put(c, r, d === 0 ? pick(2) : pick(3));
+        else if (ay === 4 && (Math.round(rx) & 1) === 0) put(c, r, pick(2));
       }
     }
   }
@@ -293,21 +358,37 @@ function applyMultiStripeSelvedge(warpCol, warpDyed, nc, nr, selSlots, widthCols
 }
 
 /**
- * Draw a classic Li brocade open diamond-X lattice band (Photo 17 style).
+ * Draw a classic Li brocade open diamond-X lattice band (Photo 17 / 鸟鹿多层锦 style).
+ * Uses exact Pinzi 1-2-1 lattice distance (2*|u| + |dy|) so every diamond is 100%
+ * left-right and top-bottom mirror-symmetric with zero half-brick lean.
  */
-function drawOpenDiamondBand(grid, nc, nr, rMid, halfH, cLo, cHi, cMain, cDot) {
-  const period = Math.max(8, halfH * 2);
-  const hp = Math.floor(period / 2);
-  for (let dr = -halfH; dr <= halfH; dr++) {
-    const r = rMid + dr;
+function drawOpenDiamondBand(grid, nc, nr, rMid, halfH, cLo, cHi, cMain, cDot, lattice = 'pinzi') {
+  const pinzi = lattice === 'pinzi';
+  const rCenter = pinzi ? (rMid & ~1) : rMid;
+  const hh = pinzi ? Math.max(4, halfH & ~1) : Math.max(4, halfH);
+  // Pinzi half-brick diagonal reaches |u| = hh/2 at ay = 0, so period = hh gives tangent symmetric diamonds
+  const period = pinzi ? Math.max(6, hh + 2) : Math.max(8, hh * 2);
+  const cAxis = Math.floor((cLo + cHi) / 2);
+
+  for (let dr = -hh; dr <= hh; dr++) {
+    const r = rCenter + dr;
     if (r < 0 || r >= nr) continue;
     const ay = Math.abs(dr);
+    const xOff = pinzi ? 0.5 * (r & 1) : 0;
     for (let c = cLo; c < cHi; c++) {
-      const u = Math.abs(mod(c - cLo, period) - hp);
-      const d = u + ay;
-      if (d === hp || d === hp - 1) grid[c * nr + r] = cMain;
-      else if (d === 0 || (ay === 0 && u === hp)) grid[c * nr + r] = cDot;
-      else if (d === 2 && halfH >= 6) grid[c * nr + r] = cMain;
+      const u = Math.abs(wrapSym((c + xOff) - cAxis, period));
+      if (pinzi) {
+        const d = Math.round(2 * u) + ay; // ALWAYS even on Pinzi!
+        if (d === hh || d === hh - 2) grid[c * nr + r] = cMain;
+        else if (d === 0) grid[c * nr + r] = cDot;
+        else if (d === 2 && hh >= 8) grid[c * nr + r] = cMain;
+      } else {
+        const hp = Math.floor(period / 2);
+        const d = Math.round(u) + ay;
+        if (d === hp || d === hp - 1) grid[c * nr + r] = cMain;
+        else if (d === 0 || (ay === 0 && Math.round(u) === hp)) grid[c * nr + r] = cDot;
+        else if (d === 2 && hh >= 6) grid[c * nr + r] = cMain;
+      }
     }
   }
 }
@@ -315,15 +396,21 @@ function drawOpenDiamondBand(grid, nc, nr, rMid, halfH, cLo, cHi, cMain, cDot) {
 /**
  * Draw a classic serrated multi-colour zigzag chevron band (Photo 15 lower band).
  */
-function drawSerratedZigzagBand(grid, nc, nr, rMid, halfH, cLo, cHi, cA, cB, cC) {
-  const period = Math.max(8, halfH * 2);
-  const hp = Math.floor(period / 2);
-  for (let dr = -halfH; dr <= halfH; dr++) {
-    const r = rMid + dr;
+function drawSerratedZigzagBand(grid, nc, nr, rMid, halfH, cLo, cHi, cA, cB, cC, lattice = 'pinzi') {
+  const pinzi = lattice === 'pinzi';
+  const rCenter = pinzi ? (rMid & ~1) : rMid;
+  const hh = Math.max(3, halfH);
+  const period = pinzi ? Math.max(6, (hh & ~1) + 2) : Math.max(8, hh * 2);
+  const hp = period * 0.5;
+  const cAxis = Math.floor((cLo + cHi) / 2);
+  for (let dr = -hh; dr <= hh; dr++) {
+    const r = rCenter + dr;
     if (r < 0 || r >= nr) continue;
+    const xOff = pinzi ? 0.5 * (r & 1) : 0;
     for (let c = cLo; c < cHi; c++) {
-      const u = Math.abs(mod(c - cLo, period) - hp) - Math.floor(hp / 2);
-      const wave = dr - u;
+      const u = Math.abs(wrapSym((c + xOff) - cAxis, period));
+      const tri = pinzi ? (Math.round(2 * u) - Math.round(hp)) : (Math.round(u) - Math.floor(hp / 2));
+      const wave = dr - tri;
       if (wave === 0 || wave === 1) grid[c * nr + r] = cA;
       else if (wave === 2 || wave === -1) grid[c * nr + r] = cB;
       else if (wave === -2 || wave === 3) grid[c * nr + r] = cC;
@@ -454,10 +541,11 @@ function drawMountainWaveRegister(grid, nc, nr, rLo, rHi, cLo, cHi, cCream, cRed
 
 /**
  * Draw Photo 16 style: High-density interlocking indigo & golden-ochre concentric stepped diamonds
- * filled with square meander spirals (回纹), serrated sawtooth hooks (锯齿边), and vertical
- * 8-pointed red-and-gold star-flower side borders!
+ * filled with symmetric nested diamond lattices, serrated sawtooth borders, and vertical
+ * 8-pointed red-and-gold star-flower side borders — 100% lattice-aligned (zero half-brick gaps!).
  */
-function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, bandSlots) {
+function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, bandSlots, lattice = 'pinzi') {
+  const pinzi = lattice === 'pinzi';
   const cOchre = figSlots[0];
   const cRose = figSlots[1 % figSlots.length];
   const cSand = figSlots[2 % figSlots.length];
@@ -465,93 +553,117 @@ function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, band
   const fLo = cLo + sideW + 1;
   const fHi = cHi - sideW - 1;
 
-  // 1. Vertical side borders: framed octagonal star-flowers (alternating rose-red & golden-ochre)
+  // 1. Vertical side borders: framed symmetric star-flowers (alternating rose-red & golden-ochre)
   const drawSideBorder = (xStart) => {
     const cx = xStart + Math.floor(sideW / 2);
-    const period = 14;
+    const period = 12;
+    const rBase = pinzi ? (rLo & ~1) : rLo;
     for (let r = rLo; r <= rHi; r++) {
-      // Twin crisp vertical framing lines
       grid[xStart * nr + r] = cOchre;
       grid[(xStart + sideW - 1) * nr + r] = cOchre;
-      const cellIdx = Math.floor((r - rLo) / period);
-      const ly = mod(r - rLo, period) - Math.floor(period / 2);
+      const cellIdx = Math.floor((r - rBase) / period);
+      const ly = wrapSym(r - rBase - period * 0.5, period);
       const starCol = (cellIdx & 1) === 0 ? cRose : cOchre;
       const eyeCol = (cellIdx & 1) === 0 ? cOchre : cRose;
+      const xOff = pinzi ? 0.5 * (r & 1) : 0;
       for (let x = xStart + 1; x < xStart + sideW - 1; x++) {
-        const lx = x - cx;
-        const ax = Math.abs(lx), ay = Math.abs(ly);
-        const d1 = ax + ay;
-        if (d1 === 5) grid[x * nr + r] = cOchre;
-        else if (d1 <= 1) grid[x * nr + r] = eyeCol;
-        else if (d1 <= 4 && (ax === 0 || ay === 0 || ax === ay)) grid[x * nr + r] = starCol;
+        const ax = Math.abs((x + xOff) - cx);
+        const ay = Math.abs(ly);
+        const d1 = pinzi ? (Math.round(2 * ax) + ay) : (Math.round(ax) + ay);
+        if (pinzi) {
+          if (d1 === 6) grid[x * nr + r] = cOchre;
+          else if (d1 === 0) grid[x * nr + r] = eyeCol;
+          else if (d1 <= 4 && (d1 === 2 || ax <= 0.5 || ay === 0)) grid[x * nr + r] = starCol;
+        } else {
+          if (d1 === 5) grid[x * nr + r] = cOchre;
+          else if (d1 <= 1) grid[x * nr + r] = eyeCol;
+          else if (d1 <= 4 && (ax === 0 || ay === 0 || ax === ay)) grid[x * nr + r] = starCol;
+        }
       }
     }
   };
   drawSideBorder(cLo);
   drawSideBorder(cHi - sideW);
 
-  // 2. Central edge-to-edge dense concentric stepped meander diamonds (Photo 16)
-  const pX = 64;
+  // 2. Central edge-to-edge dense concentric stepped diamonds (100% Pinzi/Square symmetric!)
+  const pX = pinzi ? 32 : 64;
   const pY = 64;
-  const hpX = 32;
-  const hpY = 32;
   const cMid = Math.floor((fLo + fHi) / 2);
-  const rMid = Math.floor((rLo + rHi) / 2);
+  const rMid = pinzi ? (Math.floor((rLo + rHi) / 2) & ~1) : Math.floor((rLo + rHi) / 2);
 
   for (let r = rLo; r <= rHi; r++) {
     const y = r - rMid;
+    const xOff = pinzi ? 0.5 * (r & 1) : 0;
     for (let c = fLo; c < fHi; c++) {
-      const x = c - cMid;
-      // Primary diamond cell (offset half-period diagonally for checkerboard tessellation)
-      const u1 = mod(x + hpX, pX) - hpX;
-      const v1 = mod(y + hpY, pY) - hpY;
-      const d1 = Math.abs(u1) + Math.abs(v1);
+      const x = (c + xOff) - cMid;
+      // Primary & checkerboard-offset diamond cells
+      const u1 = wrapSym(x, pX);
+      const v1 = wrapSym(y, pY);
+      const d1 = pinzi ? (Math.round(2 * Math.abs(u1)) + Math.abs(v1)) : (Math.abs(Math.round(u1)) + Math.abs(v1));
 
-      const u2 = mod(x, pX) - hpX;
-      const v2 = mod(y, pY) - hpY;
-      const d2 = Math.abs(u2) + Math.abs(v2);
+      const u2 = wrapSym(x + pX * 0.5, pX);
+      const v2 = wrapSym(y + pY * 0.5, pY);
+      const d2 = pinzi ? (Math.round(2 * Math.abs(u2)) + Math.abs(v2)) : (Math.abs(Math.round(u2)) + Math.abs(v2));
 
-      // Select whichever diamond centre is closer
       const use1 = d1 <= d2;
       const u = use1 ? u1 : u2;
       const v = use1 ? v1 : v2;
       const d = use1 ? d1 : d2;
-      const ax = Math.abs(u), ay = Math.abs(v);
+      const ax = Math.abs(u);
+      const ay = Math.abs(v);
 
-      // Concentric stepped diagonal frame lines + serrated hooks + inner square meander fretwork
-      if (d === 31 || d === 30) {
-        grid[c * nr + r] = cOchre;
-      } else if (d === 27 || d === 25 || d === 23) {
-        // Dense parallel diagonal ribs framing each giant diamond
-        grid[c * nr + r] = (d === 25) ? cSand : cOchre;
-      } else if (d === 20 || d === 19) {
-        // Serrated sawtooth meander border band around inner core
-        const tooth = mod(ax - ay, 6);
-        if (d === 20 || tooth < 3) grid[c * nr + r] = cOchre;
-      } else if (d === 17) {
-        // Inner key-fret hooks
-        const hook = mod(ax + ay * 2, 5);
-        if (hook !== 0) grid[c * nr + r] = cSand;
-      } else if (d === 14 || d === 13) {
-        grid[c * nr + r] = cOchre;
-      } else if (d < 13) {
-        // Inner square-spiral / nested-diamond core (9-diamond cluster on secondary, spiral fret on primary)
-        if (use1) {
-          // Interlocking rotated square spiral / meander core
-          const ru = Math.floor((u + v) / 2);
-          const rv = Math.floor((u - v) / 2);
-          const qx = mod(ru + 4, 8);
-          const qy = mod(rv + 4, 8);
-          const ring = Math.min(qx, qy, 7 - qx, 7 - qy);
-          if ((ring & 1) === 0 && !(ring === 0 && qx === 0 && qy === 1)) {
-            grid[c * nr + r] = (ring === 2) ? cSand : cOchre;
+      if (pinzi) {
+        // On Pinzi, d = 2*|u| + |v| is ALWAYS EVEN (0,2,4,...,32) -> every ring is unbroken & 100% symmetric!
+        if (d === 32 || d === 30) {
+          grid[c * nr + r] = cOchre;
+        } else if (d === 26 || d === 24 || d === 22) {
+          grid[c * nr + r] = (d === 24) ? cSand : cOchre;
+        } else if (d === 18) {
+          grid[c * nr + r] = cOchre;
+        } else if (d === 16) {
+          // Symmetric sawtooth crenellation hooks
+          if (mod(Math.round(2 * ax) + ay, 4) === 0) grid[c * nr + r] = cSand;
+        } else if (d === 12) {
+          grid[c * nr + r] = cOchre;
+        } else if (d < 12) {
+          if (use1) {
+            // Nested symmetric concentric diamond core (resembling authentic Li brocade Photo 7!)
+            if (d === 8) grid[c * nr + r] = cSand;
+            else if (d === 4) grid[c * nr + r] = cOchre;
+            else if (d === 0) grid[c * nr + r] = cSand;
+          } else {
+            // Symmetric 5-diamond / 9-diamond lattice cluster inside alternate diamonds
+            const qx = Math.abs(wrapSym(u, 4));
+            const qy = Math.abs(wrapSym(v, 8));
+            const qd = Math.round(2 * qx) + qy;
+            if (qd === 4) grid[c * nr + r] = cOchre;
+            else if (qd === 0) grid[c * nr + r] = cSand;
           }
-        } else {
-          // 9-diamond lattice grid inside alternate diamonds (visible in Photo 16!)
-          const qx = Math.abs(mod(u + 3, 6) - 3);
-          const qy = Math.abs(mod(v + 3, 6) - 3);
-          const qd = qx + qy;
-          if (qd === 2 || qd === 0) grid[c * nr + r] = qd === 0 ? cSand : cOchre;
+        }
+      } else {
+        // Exact Square-grid version
+        if (d === 31 || d === 30) {
+          grid[c * nr + r] = cOchre;
+        } else if (d === 27 || d === 25 || d === 23) {
+          grid[c * nr + r] = (d === 25) ? cSand : cOchre;
+        } else if (d === 20 || d === 19) {
+          const tooth = mod(Math.round(ax) - ay, 6);
+          if (d === 20 || tooth < 3) grid[c * nr + r] = cOchre;
+        } else if (d === 17) {
+          const hook = mod(Math.round(ax) + ay * 2, 5);
+          if (hook !== 0) grid[c * nr + r] = cSand;
+        } else if (d === 14 || d === 13) {
+          grid[c * nr + r] = cOchre;
+        } else if (d < 13) {
+          if (use1) {
+            if (d === 9 || d === 5) grid[c * nr + r] = d === 9 ? cSand : cOchre;
+            else if (d <= 1) grid[c * nr + r] = cSand;
+          } else {
+            const qx = Math.abs(wrapSym(u, 6));
+            const qy = Math.abs(wrapSym(v, 6));
+            const qd = Math.round(qx) + qy;
+            if (qd === 2 || qd === 0) grid[c * nr + r] = qd === 0 ? cSand : cOchre;
+          }
         }
       }
     }
@@ -564,36 +676,54 @@ function composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, band
  */
 function composePanel(state, customMotif) {
   const pal = PALETTES[state.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
-  const technique = state.technique === 'embroidery' ? 'embroidery' : (state.technique === 'ikat' || state.centreMode === 'ikat' ? 'ikat' : 'brocade');
-  const lattice = technique === 'embroidery' ? 'square' : (state.lattice || 'pinzi');
+  const technique = state.technique === 'embroidery'
+    ? 'embroidery'
+    : (state.technique === 'warp_jacquard'
+      ? 'warp_jacquard'
+      : (state.technique === 'ikat' || state.centreMode === 'ikat' ? 'ikat' : 'brocade'));
+  // 经线提花（双层重经）与双面绣固定使用田字方格图纸；单面织（纬线显花）默认使用品字斜格图纸
+  const lattice = (technique === 'embroidery' || technique === 'warp_jacquard') ? 'square' : (state.lattice || 'pinzi');
   const seed = state.seed || 21;
   const rng = makeRng(seed);
   const figureCells = [];
 
   const groundRgb = hexToRgb(pal.ground);
   const paneRgb = hexToRgb(pal.paneGround || pal.ground);
-  const threadRgbs = pal.threads.map(hexToRgb);
+  const orderedThreads = applyYarnSlotOrder(pal.threads, state.yarnSlotOrder);
+  const threadRgbs = orderedThreads.map(hexToRgb);
   const figThreads = selectFigureThreads(paneRgb, threadRgbs);
 
   // Colour table (1-based): 1 = ground, 2 = paneGround, 3.. = threads, plus selvedge & cord colours
   const colours = [[0, 0, 0], groundRgb, paneRgb];
   const isGround = new Uint8Array(64);
+  const colourSlotMap = new Int8Array(64).fill(-1);
   isGround[1] = 1;
   isGround[2] = 1;
+  colourSlotMap[0] = 0;
+  colourSlotMap[1] = 0;
+  colourSlotMap[2] = 1;
 
-  const pushCol = (rgb) => {
+  const pushCol = (rgb, role = -1) => {
     colours.push(rgb);
-    return colours.length - 1;
+    const idx = colours.length - 1;
+    if (idx < colourSlotMap.length) colourSlotMap[idx] = role;
+    return idx;
   };
 
-  const bandSlots = threadRgbs.map(pushCol);
-  const figSlots = figThreads.map(pushCol);
+  const bandSlots = threadRgbs.map((rgb, i) => pushCol(rgb, 2 + (i % 5)));
+  const figSlots = figThreads.map((rgb, i) => pushCol(rgb, 2 + (i % 5)));
+  // 5-colour custom doodle/chart slot table matching the 5-colour Draw Palette 1-to-1
+  const customBrushHexes = applyYarnSlotOrder(getPaletteBrushHexes(pal).slice(1), state.yarnSlotOrder);
+  const customSlots = customBrushHexes.map((hx, i) => pushCol(hexToRgb(hx), 2 + (i % 5)));
 
   // Authentic multi-stripe selvedge colour slots
   const selHexes = Array.isArray(pal.selvedge) && pal.selvedge.length >= 3
     ? pal.selvedge
-    : [pal.ground, pal.threads[1] || pal.threads[0], pal.threads[0], pal.ground];
-  const selSlots = selHexes.map((hx) => pushCol(hexToRgb(hx)));
+    : [pal.ground, orderedThreads[1] || orderedThreads[0], orderedThreads[0], pal.ground];
+  const selSlots = selHexes.map((hx, i) => {
+    const isGrd = hx.toUpperCase() === pal.ground.toUpperCase();
+    return pushCol(hexToRgb(hx), isGrd ? 0 : (2 + (i % 5)));
+  });
 
   // Twined heading cord pair (e.g. red & ivory, Photo 15 & 17)
   const cordHexes = Array.isArray(pal.cord) && pal.cord.length >= 2
@@ -603,6 +733,9 @@ function composePanel(state, customMotif) {
   const cordRgbB = hexToRgb(cordHexes[1]);
 
   const format = state.format || 'heritage_loom';
+  const weaveDir = state.weaveDir === 'vertical'
+    ? 'vertical'
+    : (state.weaveDir === 'horizontal' ? 'horizontal' : (format === 'belt' ? 'vertical' : 'horizontal'));
   const nc = state.nc || 156;
   const nr = state.nr || 104;
   const total = nc * nr;
@@ -624,9 +757,21 @@ function composePanel(state, customMotif) {
     }
   }
 
-  // Apply multi-stripe woven selvedges along left & right edges
-  const selW = format === 'heritage_diamond' ? 3 : Math.min(6, selSlots.length);
-  const cLo = applyMultiStripeSelvedge(warpCol, warpDyed, nc, nr, selSlots, selW);
+  // Apply multi-stripe woven selvedges (or user's custom Warp-Stripe Sequence Builder recipe!)
+  let cLo;
+  if (Array.isArray(state.warpStripeSeq) && state.warpStripeSeq.length > 0) {
+    const stripeSlots = [1].concat(customSlots); // 0 = ground, 1..5 = 5 active yarn channels
+    cLo = applyCustomWarpStripes(
+      warpCol, warpDyed, nc, nr, stripeSlots,
+      state.warpStripeSeq,
+      state.warpStripeMode === 'full' ? 'full' : 'selvedge'
+    );
+  } else {
+    const selW = (format === 'heritage_diamond' || (weaveDir === 'vertical' && nc <= 76))
+      ? 3
+      : Math.min(6, selSlots.length);
+    cLo = applyMultiStripeSelvedge(warpCol, warpDyed, nc, nr, selSlots, selW);
+  }
   const cHi = nc - cLo;
 
   const figOffset = state.palette === 'photo' ? 0 : Math.floor(rng() * figSlots.length);
@@ -636,8 +781,14 @@ function composePanel(state, customMotif) {
   const stampFitted = (figId, cx, cy, maxW, maxH, slots, flipX = false) => {
     let m = (figId === 'custom' && customMotif) ? customMotif : getFigure(figId);
     const sc = Math.min(maxW / Math.max(8, m.w), maxH / Math.max(8, m.h));
-    // Preserve exact 1:1 stitches on high-res custom motifs when scale is already near 1.0
-    if (!(figId === 'custom' && Math.abs(sc - 1.0) < 0.14)) {
+    const exactCustom = figId === 'custom' && state.customFitMode !== 'stretch';
+    if (exactCustom) {
+      // Preserve artisan's hand-drawn stitches 1:1 (never inflate/distort strokes!).
+      // Only shrink proportionally if the motif physically overflows the available cloth span.
+      if (m.w > maxW || m.h > maxH) {
+        m = resampleMotif(m, sc);
+      }
+    } else if (!(figId === 'custom' && Math.abs(sc - 1.0) < 0.14)) {
       m = resampleMotif(m, sc);
     }
     stampMotif(grid, nc, nr, m, cx, cy, slots, {
@@ -689,7 +840,7 @@ function composePanel(state, customMotif) {
     for (const dir of [-1, 1]) {
       const latMid = dir < 0 ? (rDeerLo - Math.floor(hLat / 2) - 1) : (rDeerHi + Math.floor(hLat / 2) + 1);
       const latEdge = dir < 0 ? (rDeerLo - hLat - 2) : (rDeerHi + hLat + 2);
-      drawOpenDiamondBand(grid, nc, nr, latMid, Math.max(4, Math.floor(hLat / 2) - 2), cLo + 1, cHi - 1, cPink, cIvory);
+      drawOpenDiamondBand(grid, nc, nr, latMid, Math.max(4, Math.floor(hLat / 2) - 2), cLo + 1, cHi - 1, cPink, cIvory, lattice);
       drawBeadRow(grid, nc, nr, latEdge, cLo, cHi, cAmber, 0, 2);
 
       // 3. Amber confronting birds register
@@ -744,9 +895,9 @@ function composePanel(state, customMotif) {
     drawBeadRow(grid, nc, nr, rLo, cLo, cHi, cCream, 0, 2);
     const yBandMid = Math.floor((rLo + y1) / 2);
     if (state.band && state.band !== 'zigzag') {
-      drawBand(grid, nc, nr, state.band, yBandMid, cLo, cHi, [cCream, cRed, cOchre, cGreen], 0, !!state.symmetryLR);
+      drawBand(grid, nc, nr, state.band, yBandMid, cLo, cHi, [cCream, cRed, cOchre, cGreen], 0, !!state.symmetryLR, lattice);
     } else {
-      drawSerratedZigzagBand(grid, nc, nr, yBandMid, Math.max(3, Math.floor((y1 - rLo) / 2) - 2), cLo, cHi, cCream, cRed, cOchre);
+      drawSerratedZigzagBand(grid, nc, nr, yBandMid, Math.max(3, Math.floor((y1 - rLo) / 2) - 2), cLo, cHi, cCream, cRed, cOchre, lattice);
     }
     drawBeadRow(grid, nc, nr, y1, cLo, cHi, cCream, 0, 2);
 
@@ -784,7 +935,7 @@ function composePanel(state, customMotif) {
     drawBeadRow(grid, nc, nr, y2, cLo, cHi, cCream, 0, 2);
 
     // 3. Diamond-eye lattice band
-    drawOpenDiamondBand(grid, nc, nr, Math.floor((y2 + y3) / 2), Math.max(4, Math.floor((y3 - y2) / 2) - 2), cLo, cHi, cCream, cOchre);
+    drawOpenDiamondBand(grid, nc, nr, Math.floor((y2 + y3) / 2), Math.max(4, Math.floor((y3 - y2) / 2) - 2), cLo, cHi, cCream, cOchre, lattice);
     drawBeadRow(grid, nc, nr, y3, cLo, cHi, cCream, 0, 2);
 
     // 4. Stepped mountain & house roof register flanked by vertical water waves
@@ -806,7 +957,7 @@ function composePanel(state, customMotif) {
     for (let c = cLo; c < cHi; c++) {
       for (let r = rLo; r <= rHi; r++) { gground[c * nr + r] = 2; grid[c * nr + r] = 2; }
     }
-    composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, bandSlots);
+    composeHeritageDiamond(grid, nc, nr, cLo, cHi, rLo, rHi, figSlots, bandSlots, lattice);
 
   // ====================================================================
   // HERITAGE ARCHITECTURE 4: Photo 18 — Black-Ground Multi-Stripe Festival Skirt
@@ -914,47 +1065,52 @@ function composePanel(state, customMotif) {
       const bSpan = paneLo - rLo;
       const b1 = rLo + Math.max(6, Math.round(bSpan * 0.30));
       const b2 = rLo + Math.max(15, Math.round(bSpan * 0.72));
-      drawBand(grid, nc, nr, bandName, b1, cLo, cHi, bandSlots, bandOff, state.symmetryLR);
+      drawBand(grid, nc, nr, bandName, b1, cLo, cHi, bandSlots, bandOff, state.symmetryLR, lattice);
       drawBeadRow(grid, nc, nr, Math.floor((b1 + b2) / 2), cLo, cHi, figSlots[0], 0, 2);
-      drawBand(grid, nc, nr, secondBand, b2, cLo, cHi, bandSlots, bandOff + 1, state.symmetryLR);
+      drawBand(grid, nc, nr, secondBand, b2, cLo, cHi, bandSlots, bandOff + 1, state.symmetryLR, lattice);
 
       const top1 = state.symmetryTB ? bandName : altBands[mod(bandOff + 3, altBands.length)];
       const top2 = state.symmetryTB ? secondBand : altBands[mod(bandOff + 4, altBands.length)];
-      drawBand(grid, nc, nr, top1, nr - 1 - b1, cLo, cHi, bandSlots, bandOff, state.symmetryLR);
+      drawBand(grid, nc, nr, top1, nr - 1 - b1, cLo, cHi, bandSlots, bandOff, state.symmetryLR, lattice);
       drawBeadRow(grid, nc, nr, nr - 1 - Math.floor((b1 + b2) / 2), cLo, cHi, figSlots[0], 0, 2);
-      drawBand(grid, nc, nr, top2, nr - 1 - b2, cLo, cHi, bandSlots, bandOff + 1, state.symmetryLR);
+      drawBand(grid, nc, nr, top2, nr - 1 - b2, cLo, cHi, bandSlots, bandOff + 1, state.symmetryLR, lattice);
     } else if (format === 'panel') {
       const lowBandY = Math.floor((rLo + 1 + paneLo) / 2);
       const hiBandY = nr - 1 - lowBandY;
-      drawBand(grid, nc, nr, bandName, lowBandY, cLo, cHi, bandSlots, bandOff, state.symmetryLR);
+      drawBand(grid, nc, nr, bandName, lowBandY, cLo, cHi, bandSlots, bandOff, state.symmetryLR, lattice);
       drawBand(grid, nc, nr, state.symmetryTB ? bandName : secondBand, hiBandY, cLo, cHi, bandSlots,
-        state.symmetryTB ? bandOff : bandOff + 1, state.symmetryLR);
+        state.symmetryTB ? bandOff : bandOff + 1, state.symmetryLR, lattice);
     }
 
     // Crisp bead rows framing the central pane
     drawBeadRow(grid, nc, nr, paneLo, cLo, cHi, figSlots[0], figSlots[1 % figSlots.length], 2);
     drawBeadRow(grid, nc, nr, paneHi, cLo, cHi, figSlots[0], figSlots[1 % figSlots.length], 2);
 
-    // Central pane: 7 middle-pane modes
-    const paneMidY = Math.floor((paneLo + paneHi) / 2);
+    // Central pane: 7 middle-pane modes (100% lattice-aligned on both Pinzi & Square!)
+    const pinziPane = lattice === 'pinzi';
+    const paneMidY = pinziPane ? (Math.floor((paneLo + paneHi) / 2) & ~1) : Math.floor((paneLo + paneHi) / 2);
+    const paneMidC = Math.floor(nc / 2);
     const centreMode = state.centreMode || (format === 'allover' ? 'diamonds' : (state.ikat ? 'ikat' : 'figures'));
     const fieldDensity = state.fieldDensity || 'medium';
 
     if (centreMode === 'diamonds') {
-      const p = fieldDensity === 'dense' ? 14 : (fieldDensity === 'sparse' ? 24 : 18);
-      const hp = Math.floor(p / 2);
-      const rOut = hp - 1;
-      const rMid = Math.max(3, hp - 3);
+      const pX = pinziPane
+        ? (fieldDensity === 'dense' ? 10 : (fieldDensity === 'sparse' ? 16 : 12))
+        : (fieldDensity === 'dense' ? 14 : (fieldDensity === 'sparse' ? 24 : 18));
+      const pY = pinziPane ? (pX * 2) : pX;
+      const rOut = pinziPane ? (pX - 2) : (Math.floor(pX / 2) - 1);
+      const rMid = pinziPane ? Math.max(4, pX - 6) : Math.max(3, Math.floor(pX / 2) - 3);
       for (let r = paneLo + 2; r <= paneHi - 2; r++) {
         const y = r - paneMidY;
+        const xOff = pinziPane ? 0.5 * (r & 1) : 0;
         for (let c = cLo; c < cHi; c++) {
-          const x = c - Math.floor(nc / 2);
-          const ux = Math.abs(mod(x + hp, p) - hp);
-          const uy = Math.abs(mod(y + hp, p) - hp);
-          const d1 = ux + uy;
-          const vx = Math.abs(mod(x, p) - hp);
-          const vy = Math.abs(mod(y, p) - hp);
-          const d2 = vx + vy;
+          const x = (c + xOff) - paneMidC;
+          const ux = Math.abs(wrapSym(x, pX));
+          const uy = Math.abs(wrapSym(y, pY));
+          const d1 = pinziPane ? (Math.round(2 * ux) + uy) : (Math.round(ux) + uy);
+          const vx = Math.abs(wrapSym(x + pX * 0.5, pX));
+          const vy = Math.abs(wrapSym(y + pY * 0.5, pY));
+          const d2 = pinziPane ? (Math.round(2 * vx) + vy) : (Math.round(vx) + vy);
           if (d1 === rOut || d2 === rOut) grid[c * nr + r] = fCol(0);
           else if (d1 === rMid || d2 === rMid) grid[c * nr + r] = fCol(1);
           else if (d1 === 2 || d2 === 2) grid[c * nr + r] = fCol(0);
@@ -962,25 +1118,37 @@ function composePanel(state, customMotif) {
         }
       }
     } else if (centreMode === 'medallions') {
-      const p = fieldDensity === 'dense' ? 20 : (fieldDensity === 'sparse' ? 32 : 26);
-      const hp = Math.floor(p / 2);
-      const rad = hp - 1;
+      const pX = pinziPane
+        ? (fieldDensity === 'dense' ? 12 : (fieldDensity === 'sparse' ? 18 : 16))
+        : (fieldDensity === 'dense' ? 20 : (fieldDensity === 'sparse' ? 32 : 26));
+      const pY = pinziPane ? (pX * 2) : pX;
+      const rad = pinziPane ? (pX - 2) : (Math.floor(pX / 2) - 1);
       for (let r = paneLo + 2; r <= paneHi - 2; r++) {
         const y = r - paneMidY;
+        const xOff = pinziPane ? 0.5 * (r & 1) : 0;
         for (let c = cLo; c < cHi; c++) {
-          const x = c - Math.floor(nc / 2);
-          const lx = Math.abs(mod(x + hp, p) - hp);
-          const ly = Math.abs(mod(y + hp, p) - hp);
-          const d1 = lx + ly;
-          const d8 = Math.max(lx, ly);
+          const x = (c + xOff) - paneMidC;
+          const lx = Math.abs(wrapSym(x, pX));
+          const ly = Math.abs(wrapSym(y, pY));
+          const d1 = pinziPane ? (Math.round(2 * lx) + ly) : (Math.round(lx) + ly);
+          const d8 = Math.max(pinziPane ? Math.round(2 * lx) : Math.round(lx), ly);
           const oct = Math.max(d8, Math.floor((d1 * 2) / 3));
-          const tileAlt = (Math.floor((x + hp) / p) + Math.floor((y + hp) / p)) & 1;
-          if (oct === rad) grid[c * nr + r] = fCol(0);
-          else if (oct === rad - 2) grid[c * nr + r] = fCol(tileAlt ? 1 : 2);
-          else if (d1 === Math.floor(rad * 0.58)) grid[c * nr + r] = fCol(tileAlt ? 2 : 1);
-          else if (lx === 0 && ly <= rad - 3 && (ly & 1) === 0) grid[c * nr + r] = fCol(0);
-          else if (ly === 0 && lx <= rad - 3 && (lx & 1) === 0) grid[c * nr + r] = fCol(0);
-          else if (d1 <= 2) grid[c * nr + r] = d1 === 0 ? fCol(2) : fCol(0);
+          const tileAlt = (Math.floor((x + pX * 0.5) / pX) + Math.floor((y + pY * 0.5) / pY)) & 1;
+          if (pinziPane) {
+            if (d1 === rad) grid[c * nr + r] = fCol(0);
+            else if (d1 === rad - 4) grid[c * nr + r] = fCol(tileAlt ? 1 : 2);
+            else if (d1 === Math.max(4, (Math.floor(rad * 0.5) & ~1))) grid[c * nr + r] = fCol(tileAlt ? 2 : 1);
+            else if (lx <= 0.5 && ly <= rad - 6 && (ly & 1) === 0) grid[c * nr + r] = fCol(0);
+            else if (ly === 0 && lx <= (rad - 6) * 0.5) grid[c * nr + r] = fCol(0);
+            else if (d1 <= 2) grid[c * nr + r] = d1 === 0 ? fCol(2) : fCol(0);
+          } else {
+            if (oct === rad) grid[c * nr + r] = fCol(0);
+            else if (oct === rad - 2) grid[c * nr + r] = fCol(tileAlt ? 1 : 2);
+            else if (d1 === Math.floor(rad * 0.58)) grid[c * nr + r] = fCol(tileAlt ? 2 : 1);
+            else if (lx === 0 && ly <= rad - 3 && (ly & 1) === 0) grid[c * nr + r] = fCol(0);
+            else if (ly === 0 && lx <= rad - 3 && (lx & 1) === 0) grid[c * nr + r] = fCol(0);
+            else if (d1 <= 2) grid[c * nr + r] = d1 === 0 ? fCol(2) : fCol(0);
+          }
         }
       }
     } else if (centreMode === 'key') {
@@ -1054,32 +1222,37 @@ function composePanel(state, customMotif) {
         }
       }
     } else if (centreMode === 'crosses') {
-      // Heritage field:crosses (librocadelibraryheritage.code.tex)
-      // Columns of nested lozenges along the warp with thick X-crosses between them.
-      const pX = fieldDensity === 'dense' ? 18 : (fieldDensity === 'sparse' ? 26 : 22);
-      const pY = fieldDensity === 'dense' ? 10 : (fieldDensity === 'sparse' ? 14 : 12);
-      const hpX = Math.floor(pX / 2);
-      const hpY = Math.floor(pY / 2);
-      const cMid = Math.floor(nc / 2);
+      // Heritage field:crosses (librocadelibraryheritage.code.tex) — 100% lattice-aligned
+      const pX = pinziPane
+        ? (fieldDensity === 'dense' ? 10 : (fieldDensity === 'sparse' ? 14 : 12))
+        : (fieldDensity === 'dense' ? 18 : (fieldDensity === 'sparse' ? 26 : 22));
+      const pY = fieldDensity === 'dense' ? 12 : (fieldDensity === 'sparse' ? 16 : 14);
       for (let r = paneLo + 2; r <= paneHi - 2; r++) {
         const y = r - paneMidY;
+        const xOff = pinziPane ? 0.5 * (r & 1) : 0;
         for (let c = cLo; c < cHi; c++) {
-          const x = c - cMid;
-          const u = mod(x + hpX, pX) - hpX;
-          const v = mod(y + hpY, pY) - hpY;
-          const d = Math.abs(u) + Math.abs(v);
-          if (d === 6 || d === 3) {
-            grid[c * nr + r] = fCol(0);
-          } else if (d <= 1) {
-            grid[c * nr + r] = fCol(2);
+          const x = (c + xOff) - paneMidC;
+          const u = Math.abs(wrapSym(x, pX));
+          const v = Math.abs(wrapSym(y, pY));
+          const d = pinziPane ? (Math.round(2 * u) + v) : (Math.round(u) + v);
+          if (pinziPane) {
+            if (d === 6 || d === 4) grid[c * nr + r] = d === 6 ? fCol(0) : fCol(1);
+            else if (d === 0) grid[c * nr + r] = fCol(2);
+            else {
+              const aw = Math.abs(wrapSym(x + pX * 0.5, pX));
+              const az = Math.abs(wrapSym(y + pY * 0.5, pY));
+              const dw = Math.round(2 * aw) + az;
+              if (az <= 4 && Math.abs(Math.round(2 * aw) - az) === 0) grid[c * nr + r] = fCol(1);
+              else if (dw === 6) grid[c * nr + r] = fCol(2);
+            }
           } else {
-            const w = mod(x + hpX + Math.floor(pX / 2), pX) - hpX;
-            const z = mod(y + hpY + Math.floor(pY / 2), pY) - hpY;
-            const aw = Math.abs(w), az = Math.abs(z);
-            if (Math.max(aw, az) <= 4 && Math.abs(aw - az) <= 1) {
-              grid[c * nr + r] = fCol(1);
-            } else if (aw + az === 6) {
-              grid[c * nr + r] = fCol(2);
+            if (d === 6 || d === 3) grid[c * nr + r] = fCol(0);
+            else if (d <= 1) grid[c * nr + r] = fCol(2);
+            else {
+              const aw = Math.abs(wrapSym(x + pX * 0.5, pX));
+              const az = Math.abs(wrapSym(y + pY * 0.5, pY));
+              if (Math.max(aw, az) <= 4 && Math.abs(aw - az) <= 1) grid[c * nr + r] = fCol(1);
+              else if (Math.round(aw) + az === 6) grid[c * nr + r] = fCol(2);
             }
           }
         }
@@ -1146,35 +1319,105 @@ function composePanel(state, customMotif) {
       const sepMode = state.separator || 'diamonds';
       const sepCol = fCol(2), sepCol2 = fCol(0);
 
-      for (let k = 0; k < nCells; k++) {
-        const figId = rawSeq[k % rawSeq.length] || 'coconut';
-        const cx = Math.round(cLo + cellW * (k + 0.5));
-        const isRightHalf = !isHeroCustom && k >= Math.floor((nCells + 1) / 2);
-        const useAlt = (k & 1) === 1;
-        const fillW = isHeroCustom ? cellW * 0.96 : cellW * 0.88;
-        const fillH = isHeroCustom ? paneH * 0.95 : paneH * 0.92;
-        stampFitted(figId, cx, paneMidY, fillW, fillH, useAlt ? slotSetAlt : slotSet, !!(state.symmetryLR && isRightHalf));
-        figureCells.push({
-          slot: k,
-          c0: Math.round(cLo + cellW * k),
-          c1: Math.round(cLo + cellW * (k + 1)),
-          r0: paneLo + 2,
-          r1: paneHi - 2
-        });
+      if (weaveDir === 'vertical' && !isHeroCustom) {
+        // Authentic narrow-belt vertical loom layout (纵向从下往上织 · 经线沿长边 · 纹样竖排正立):
+        // Stack motifs bottom-to-top upright along the warp with horizontal weft separators!
+        const availH = Math.max(18, paneHi - paneLo - 4);
+        const cellH = availH / nCells;
+        const centerCol = Math.floor((cLo + cHi - 1) / 2);
+        const fillW = Math.max(12, (cHi - cLo) * 0.88);
+        const fillH = Math.max(12, cellH * 0.82);
 
-        if (k < nCells - 1 && sepMode !== 'none') {
-          const sx = Math.round(cLo + cellW * (k + 1));
-          if (sepMode === 'stripes') {
-            for (let rr = paneLo + 2; rr <= paneHi - 2; rr++) grid[sx * nr + rr] = (rr & 1) === 0 ? sepCol : sepCol2;
+        for (let k = 0; k < nCells; k++) {
+          const figId = rawSeq[k % rawSeq.length] || 'coconut';
+          const slotR0 = Math.round(paneLo + 2 + cellH * k);
+          const slotR1 = Math.round(paneLo + 2 + cellH * (k + 1));
+          const cyRaw = Math.round((slotR0 + slotR1) / 2);
+          const cy = pinziPane ? (cyRaw & ~1) : cyRaw;
+          const useAlt = (k & 1) === 1;
+          const useSlots = (figId === 'custom' && customMotif) ? customSlots : (useAlt ? slotSetAlt : slotSet);
+          stampFitted(figId, centerCol, cy, fillW, fillH, useSlots, false);
+          figureCells.push({
+            slot: k,
+            c0: cLo + 1,
+            c1: cHi - 1,
+            r0: slotR0,
+            r1: slotR1
+          });
+
+          // Horizontal divider band between consecutive stacked motifs (like real narrow Li belts!)
+          if (k < nCells - 1 && sepMode !== 'none') {
+            const syRaw = Math.round(paneLo + 2 + cellH * (k + 1));
+            const sy = Math.max(paneLo + 2, Math.min(paneHi - 2, pinziPane ? (syRaw & ~1) : syRaw));
+            if (sepMode === 'stripes') {
+              // Crisp 3-row horizontal stripe bar (blue / white / blue style from hand-loomed belts)
+              for (let cc = cLo + 1; cc < cHi - 1; cc++) {
+                if (sy - 1 > paneLo + 1) grid[cc * nr + (sy - 1)] = sepCol;
+                grid[cc * nr + sy] = (cc & 1) === 0 ? sepCol2 : sepCol;
+                if (sy + 1 < paneHi - 1) grid[cc * nr + (sy + 1)] = sepCol;
+              }
+            } else {
+              // Crisp horizontal diamond/bead divider across the narrow belt width
+              drawBeadRow(grid, nc, nr, sy, cLo + 1, cHi - 1, sepCol, sepCol2, 2);
+              for (let cc = cLo + 3; cc < cHi - 3; cc += 6) {
+                if (sy - 1 > paneLo + 1) grid[cc * nr + (sy - 1)] = sepCol2;
+                if (sy + 1 < paneHi - 1) grid[cc * nr + (sy + 1)] = sepCol2;
+              }
+            }
+          }
+        }
+      } else {
+        const mirrorSum = cLo + cHi - 1;
+        for (let k = 0; k < nCells; k++) {
+          const figId = rawSeq[k % rawSeq.length] || 'coconut';
+          let cx;
+          if ((nCells & 1) === 1 && k === Math.floor(nCells / 2)) {
+            cx = Math.floor(mirrorSum / 2);
+          } else if (k < nCells / 2) {
+            cx = Math.round(cLo + cellW * (k + 0.5) - 0.5);
           } else {
-            for (const dy of [-9, 0, 9]) {
-              const rr = paneMidY + dy;
-              if (rr > paneLo + 2 && rr < paneHi - 2) {
-                grid[sx * nr + rr] = sepCol;
-                if (sx - 1 >= cLo) grid[(sx - 1) * nr + rr] = sepCol2;
-                if (sx + 1 < cHi) grid[(sx + 1) * nr + rr] = sepCol2;
-                if (rr - 1 > paneLo + 1) grid[sx * nr + (rr - 1)] = sepCol2;
-                if (rr + 1 < paneHi - 1) grid[sx * nr + (rr + 1)] = sepCol2;
+            const mirrorK = nCells - 1 - k;
+            const mirrorCx = Math.round(cLo + cellW * (mirrorK + 0.5) - 0.5);
+            cx = mirrorSum - mirrorCx;
+          }
+          const isRightHalf = !isHeroCustom && k >= Math.floor((nCells + 1) / 2);
+          const useAlt = (k & 1) === 1;
+          const fillW = isHeroCustom ? cellW * 0.96 : cellW * 0.88;
+          const fillH = isHeroCustom ? paneH * 0.95 : paneH * 0.92;
+          const useSlots = (figId === 'custom' && customMotif) ? customSlots : (useAlt ? slotSetAlt : slotSet);
+          stampFitted(figId, cx, paneMidY, fillW, fillH, useSlots, !!(state.symmetryLR && isRightHalf));
+          figureCells.push({
+            slot: k,
+            c0: Math.round(cLo + cellW * k),
+            c1: Math.round(cLo + cellW * (k + 1)),
+            r0: paneLo + 2,
+            r1: paneHi - 2
+          });
+
+          if (k < nCells - 1 && sepMode !== 'none') {
+            const sepMid = (nCells - 2) / 2;
+            let sx;
+            if (k < sepMid) {
+              sx = Math.round(cLo + cellW * (k + 1) - 0.5);
+            } else if (k === sepMid) {
+              sx = Math.floor(mirrorSum / 2);
+            } else {
+              const mirrorSepK = (nCells - 2) - k;
+              const mirrorSx = Math.round(cLo + cellW * (mirrorSepK + 1) - 0.5);
+              sx = mirrorSum - mirrorSx;
+            }
+            if (sepMode === 'stripes') {
+              for (let rr = paneLo + 2; rr <= paneHi - 2; rr++) grid[sx * nr + rr] = (rr & 1) === 0 ? sepCol : sepCol2;
+            } else {
+              for (const dy of [-9, 0, 9]) {
+                const rr = paneMidY + dy;
+                if (rr > paneLo + 2 && rr < paneHi - 2) {
+                  grid[sx * nr + rr] = sepCol;
+                  if (sx - 1 >= cLo) grid[(sx - 1) * nr + rr] = sepCol2;
+                  if (sx + 1 < cHi) grid[(sx + 1) * nr + rr] = sepCol2;
+                  if (rr - 1 > paneLo + 1) grid[sx * nr + (rr - 1)] = sepCol2;
+                  if (rr + 1 < paneHi - 1) grid[sx * nr + (rr + 1)] = sepCol2;
+                }
               }
             }
           }
@@ -1209,6 +1452,75 @@ function composePanel(state, customMotif) {
     }
   }
 
+  // If technique === 'warp_jacquard' (经线提花 · 双层经线 · 田字格):
+  // Upper & lower warp layers are pre-wound in fixed vertical colour bands BEFORE weaving.
+  // Once wound, every column's pattern colour is strictly locked to its pre-wound upper warp
+  // and its ground colour to its lower warp (forming yin-yang complementary double-face weave).
+  let warpUpperCol = null;
+  let warpLowerCol = null;
+  let warpJacquardPreset = null;
+  if (technique === 'warp_jacquard') {
+    const presetId = state.warpJacquardPreset || 'festival_dual';
+    const preset = WARP_JACQUARD_PRESETS.find((p) => p.id === presetId) || WARP_JACQUARD_PRESETS[0];
+    warpJacquardPreset = preset.id;
+    warpUpperCol = new Int16Array(nc);
+    warpLowerCol = new Int16Array(nc);
+
+    const upperCache = {};
+    const lowerCache = {};
+    const getUpperIdx = (hex) => {
+      const k = String(hex).toUpperCase();
+      if (upperCache[k]) return upperCache[k];
+      const idx = pushCol(hexToRgb(k), 2);
+      isGround[idx] = 0;
+      upperCache[k] = idx;
+      return idx;
+    };
+    const getLowerIdx = (hex) => {
+      const k = String(hex).toUpperCase();
+      if (lowerCache[k]) return lowerCache[k];
+      const idx = pushCol(hexToRgb(k), 0);
+      isGround[idx] = 1;
+      lowerCache[k] = idx;
+      return idx;
+    };
+
+    // Build symmetric left-to-right dual-layer warp column assignments across 0..nc-1
+    const halfSpan = Math.ceil(nc / 2);
+    const totalWeight = preset.zones.reduce((acc, z) => acc + z.weight, 0);
+    for (let c = 0; c < halfSpan; c++) {
+      const frac = c / Math.max(1, halfSpan);
+      let acc = 0;
+      let zone = preset.zones[preset.zones.length - 1];
+      for (let zi = 0; zi < preset.zones.length; zi++) {
+        acc += preset.zones[zi].weight / totalWeight;
+        if (frac < acc) { zone = preset.zones[zi]; break; }
+      }
+      const upIdx = getUpperIdx(zone.upper);
+      const loIdx = getLowerIdx(zone.lower);
+      warpUpperCol[c] = upIdx;
+      warpLowerCol[c] = loIdx;
+      const mc = nc - 1 - c;
+      warpUpperCol[mc] = upIdx;
+      warpLowerCol[mc] = loIdx;
+    }
+
+    // Lock every cell in column c to (warpUpperCol[c] if pattern, else warpLowerCol[c])
+    for (let c = 0; c < nc; c++) {
+      const upIdx = warpUpperCol[c];
+      const loIdx = warpLowerCol[c];
+      warpCol[c] = loIdx;
+      for (let r = 0; r < nr; r++) {
+        const idx = c * nr + r;
+        const cur = grid[idx];
+        const isPat = cur > 0 && !isGround[cur];
+        gground[idx] = loIdx;
+        warpDyed[idx] = 0;
+        grid[idx] = isPat ? upIdx : loIdx;
+      }
+    }
+  }
+
   // Compute per-row edge yarn colour so horizontal fringes (e.g. Festival Skirt / Belt)
   // inherit the exact horizontal stripe/ground yarn colour exiting each row!
   const rowEdgeCol = new Int16Array(nr).fill(1);
@@ -1230,12 +1542,14 @@ function composePanel(state, customMotif) {
   }
 
   const resolvedFringeDir = state.fringeDir || (
-    (format === 'heritage_skirt' || format === 'belt') ? 'horizontal' : 'vertical'
+    format === 'heritage_skirt' ? 'horizontal' : (format === 'belt' ? (weaveDir === 'horizontal' ? 'horizontal' : 'vertical') : 'vertical')
   );
 
   return {
-    nc, nr, grid, gground, warpDyed, warpCol, rowEdgeCol, colours, isGround,
-    lattice, technique, figureCells, paletteId: pal.id, paneLo: rLo, paneHi: rHi, seed,
+    nc, nr, grid, gground, warpDyed, warpCol, warpUpperCol, warpLowerCol, warpJacquardPreset, rowEdgeCol, colours, isGround, colourSlotMap,
+    lattice, technique, weaveDir, figureCells, paletteId: pal.id, paneLo: rLo, paneHi: rHi, seed,
+    fiberProfile: state.fiberProfile || 'handspun',
+    yarnSlotOrder: Array.isArray(state.yarnSlotOrder) ? state.yarnSlotOrder.slice() : [0, 1, 2, 3, 4],
     headingRows,
     fringeDir: resolvedFringeDir,
     twinedCord: {
@@ -1251,17 +1565,45 @@ function composePanel(state, customMotif) {
 }
 
 /**
+ * Build symmetric left-to-right dual-layer warp hex assignments (upper = pick-up pattern, lower = ground)
+ * for any column width `nc` and Warp-Jacquard preset ID.
+ */
+function buildWarpJacquardColumnHexes(nc, presetId) {
+  const preset = WARP_JACQUARD_PRESETS.find((p) => p.id === presetId) || WARP_JACQUARD_PRESETS[0];
+  const upperHex = new Array(nc);
+  const lowerHex = new Array(nc);
+  const halfSpan = Math.ceil(nc / 2);
+  const totalWeight = preset.zones.reduce((acc, z) => acc + z.weight, 0);
+  for (let c = 0; c < halfSpan; c++) {
+    const frac = c / Math.max(1, halfSpan);
+    let acc = 0;
+    let zone = preset.zones[preset.zones.length - 1];
+    for (let zi = 0; zi < preset.zones.length; zi++) {
+      acc += preset.zones[zi].weight / totalWeight;
+      if (frac < acc) { zone = preset.zones[zi]; break; }
+    }
+    upperHex[c] = zone.upper;
+    lowerHex[c] = zone.lower;
+    const mc = nc - 1 - c;
+    upperHex[mc] = zone.upper;
+    lowerHex[mc] = zone.lower;
+  }
+  return { preset, upperHex, lowerHex };
+}
+
+/**
  * Build a single-motif tile (used for Create Motif preview and 3-way Pinzi comparison).
  */
 function composeSingleMotif(motif, paletteId, opts = {}) {
   const pal = PALETTES[paletteId] || PALETTES.cobalt;
-  const lattice = opts.lattice || 'pinzi';
-  const paneRgb = hexToRgb(pal.paneGround || pal.ground);
-  const threadRgbs = pal.threads.map(hexToRgb);
-  const figThreads = selectFigureThreads(paneRgb, threadRgbs);
+  const technique = opts.technique === 'warp_jacquard' ? 'warp_jacquard' : 'brocade';
+  const lattice = technique === 'warp_jacquard' ? 'square' : (opts.lattice || 'pinzi');
+  const brushHexes = getPaletteBrushHexes(pal);
+  const paneRgb = hexToRgb(brushHexes[0]);
+  const figThreads = applyYarnSlotOrder(brushHexes.slice(1), opts.yarnSlotOrder).map(hexToRgb);
 
   const colours = [[0, 0, 0], paneRgb];
-  const isGround = new Uint8Array(figThreads.length + 3);
+  const isGround = new Uint8Array(64);
   isGround[1] = 1;
   const figSlots = [];
   for (let i = 0; i < figThreads.length; i++) {
@@ -1281,9 +1623,53 @@ function composeSingleMotif(motif, paletteId, opts = {}) {
     lattice, flipX: false, skewTest: !!opts.skewTest
   });
 
+  let warpUpperCol = null;
+  let warpLowerCol = null;
+  let warpJacquardPreset = null;
+  if (technique === 'warp_jacquard') {
+    const map = buildWarpJacquardColumnHexes(nc, opts.warpJacquardPreset || 'festival_dual');
+    warpJacquardPreset = map.preset.id;
+    warpUpperCol = new Int16Array(nc);
+    warpLowerCol = new Int16Array(nc);
+    const upCache = {};
+    const loCache = {};
+    const getUp = (hex) => {
+      const k = String(hex).toUpperCase();
+      if (upCache[k]) return upCache[k];
+      colours.push(hexToRgb(k));
+      const idx = colours.length - 1;
+      isGround[idx] = 0;
+      upCache[k] = idx;
+      return idx;
+    };
+    const getLo = (hex) => {
+      const k = String(hex).toUpperCase();
+      if (loCache[k]) return loCache[k];
+      colours.push(hexToRgb(k));
+      const idx = colours.length - 1;
+      isGround[idx] = 1;
+      loCache[k] = idx;
+      return idx;
+    };
+    for (let c = 0; c < nc; c++) {
+      const upIdx = getUp(map.upperHex[c]);
+      const loIdx = getLo(map.lowerHex[c]);
+      warpUpperCol[c] = upIdx;
+      warpLowerCol[c] = loIdx;
+      warpCol[c] = loIdx;
+      for (let r = 0; r < nr; r++) {
+        const idx = c * nr + r;
+        const cur = grid[idx];
+        const isPat = cur > 0 && !isGround[cur];
+        gground[idx] = loIdx;
+        grid[idx] = isPat ? upIdx : loIdx;
+      }
+    }
+  }
+
   return {
-    nc, nr, grid, gground, warpDyed, warpCol, colours, isGround,
-    lattice, paletteId: pal.id, paneLo: 0, paneHi: nr - 1, seed: opts.seed || 21
+    nc, nr, grid, gground, warpDyed, warpCol, warpUpperCol, warpLowerCol, warpJacquardPreset, colours, isGround,
+    lattice, technique, paletteId: pal.id, paneLo: 0, paneHi: nr - 1, seed: opts.seed || 21
   };
 }
 
@@ -1299,17 +1685,64 @@ function isTie(c, r, L, pattern) {
 }
 
 /**
+ * Binding points of one float, cells a..b of row r, laid out as a palindrome:
+ * the left half is chosen, then reflected about the centre of the float. Two
+ * floats that mirror each other in a symmetric motif therefore get mirrored
+ * binding points, so a design that is symmetric on the grid stays symmetric
+ * once woven, in the preview and in every export. The tie pattern is measured
+ * from the centre of the float, so a twill opens out as a chevron (人字).
+ * No float is left longer than maxFloat, and no binding point falls on an end
+ * cell of the float.
+ */
+function symmetricTies(a, b, r, maxFloat, pattern) {
+  if (!(maxFloat > 0) || b - a + 1 <= maxFloat) return [];
+  const s = a + b; // cell t mirrors to s - t
+  const left = [];
+  let seg = a;
+  for (let t = a + 1; 2 * t <= s; t++) {
+    const u = (Math.abs(2 * t - s) + 1) >> 1; // distance from the centre
+    const nat = t - seg >= 2 && isTie(u, r, maxFloat, pattern);
+    if (nat || t - seg >= maxFloat) {
+      left.push(t);
+      seg = t + 1;
+    }
+  }
+  // The float that crosses the centre, between the last left tie and its mirror
+  const tl = left.length ? left[left.length - 1] : a - 1;
+  const gap = (s - tl) - tl - 1;
+  const mid = [];
+  if (gap > maxFloat) {
+    if ((s & 1) === 0) {
+      mid.push(s / 2); // odd float: bind the centre cell
+    } else {
+      // even float: two binding points placed symmetrically, k cells in from each side
+      let best = 0, bestLen = Infinity;
+      for (let k = Math.max(1, a + 1 - tl); 2 * k <= gap; k++) {
+        const len = Math.max(k - 1, gap - 2 * k);
+        if (len < bestLen) { best = k; bestLen = len; }
+      }
+      if (best) mid.push(tl + best, s - tl - best);
+    }
+  }
+  const out = new Set(left);
+  for (const t of mid) out.add(t);
+  for (const t of left) out.add(s - t);
+  return Array.from(out).sort((x, y) => x - y);
+}
+
+/**
  * Weave a composed grid into horizontal floats, binding points, back-of-cloth
  * carries/turns, and weavability screening metrics.
  */
 function weavePanel(panel, userOpts = {}) {
   const technique = userOpts.technique || panel.technique || 'brocade';
   const isEmbroidery = technique === 'embroidery';
-  const maxFloat = isEmbroidery ? 3 : (userOpts.maxFloat !== undefined ? userOpts.maxFloat : 3);
-  const tiePattern = isEmbroidery ? 'none' : (userOpts.tiePattern || 'twill');
+  const isWarpJacquard = technique === 'warp_jacquard';
+  const maxFloat = (isEmbroidery || isWarpJacquard) ? 3 : (userOpts.maxFloat !== undefined ? userOpts.maxFloat : 3);
+  const tiePattern = (isEmbroidery || isWarpJacquard) ? 'none' : (userOpts.tiePattern || 'twill');
   const backCarry = isEmbroidery ? 0 : (userOpts.backCarry !== undefined ? userOpts.backCarry : 10);
   const stitch = userOpts.stitch || 2;
-  const warpAspect = userOpts.warpAspect || (isEmbroidery ? 1.0 : (panel.lattice === 'pinzi' ? 0.80 : 0.92));
+  const warpAspect = userOpts.warpAspect || (isEmbroidery ? 1.0 : (panel.lattice === 'pinzi' ? 0.94 : 0.96));
 
   const { nc, nr, grid, isGround } = panel;
   const runs = [];
@@ -1338,19 +1771,8 @@ function weavePanel(panel, userOpts = {}) {
         rowColors.add(ci);
         const a = c;
         while (c + 1 < nc && grid[(c + 1) * nr + r] === ci) c++;
-        const ties = [];
-        if (maxFloat > 0 && c - a + 1 > maxFloat) {
-          let seg = a;
-          for (let t = a + 1; t <= c - 1; t++) {
-            const nat = (t - seg >= 2) && (c - t >= 2) && isTie(t, r, maxFloat, tiePattern);
-            const force = (t - seg >= maxFloat && c - t >= 1) || (t === c - 1 && c - seg + 1 > maxFloat);
-            if (nat || force) {
-              ties.push(t);
-              faceties[t * nr + r] = 1;
-              seg = t + 1;
-            }
-          }
-        }
+        const ties = symmetricTies(a, c, r, maxFloat, tiePattern);
+        for (const t of ties) faceties[t * nr + r] = 1;
         totalTies += ties.length;
         let prev = a - 1;
         for (const t of ties) { longest = Math.max(longest, t - prev - 1); prev = t; }
@@ -1383,18 +1805,9 @@ function weavePanel(panel, userOpts = {}) {
           // Back float bridging the gap
           const ba = curPass.b + 1;
           const bb = sp.a - 1;
-          const bties = [];
           if (bb >= ba) {
-            if (maxFloat > 0 && bb - ba + 1 > maxFloat) {
-              let seg = ba;
-              for (let t = ba + 1; t <= bb - 1; t++) {
-                if ((t - seg >= maxFloat) || (t - seg >= 2 && bb - t >= 2 && isTie(t, r, maxFloat, tiePattern))) {
-                  bties.push(t);
-                  backties[t * nr + r] = 1;
-                  seg = t + 1;
-                }
-              }
-            }
+            const bties = symmetricTies(ba, bb, r, maxFloat, tiePattern);
+            for (const t of bties) backties[t * nr + r] = 1;
             backFloats.push({ r, a: ba, b: bb, ci, ties: bties });
           }
           curPass.b = sp.b;
@@ -1482,8 +1895,8 @@ function weavePanel(panel, userOpts = {}) {
     technique,
     runs,
     faceties,
-    backFloats: isEmbroidery ? [] : backFloats,
-    backPasses: isEmbroidery ? [] : backPasses,
+    backFloats: (isEmbroidery || isWarpJacquard) ? [] : backFloats,
+    backPasses: (isEmbroidery || isWarpJacquard) ? [] : backPasses,
     backties,
     rodOfRow,
     colTone,
@@ -1493,8 +1906,63 @@ function weavePanel(panel, userOpts = {}) {
     warpAspect,
     maxFloat,
     tiePattern,
+    fiberProfile: userOpts.fiberProfile || panel.fiberProfile || 'handspun',
     threadSize: userOpts.threadSize || 0.08,
     fringeDir: userOpts.fringeDir || panel.fringeDir || 'vertical'
+  };
+}
+
+/**
+ * Diagnostic Float Checker (read-only linear scan — never mutates stitch contours).
+ * Scans every contiguous pattern weft run (and unbound float sub-segments) in `woven.runs`
+ * and reports spans exceeding `threshold` stitches (e.g., 3 / 5 / 7) for Loom Draft overlay.
+ */
+function scanLongFloats(woven, threshold = 5) {
+  const th = Math.max(1, Math.round(Number(threshold) || 5));
+  const runs = (woven && Array.isArray(woven.runs)) ? woven.runs : [];
+  let maxRawSpan = 0;
+  let maxUnboundFloat = 0;
+  const flaggedRuns = [];
+
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i];
+    const rawLen = run.b - run.a + 1;
+    if (rawLen > maxRawSpan) maxRawSpan = rawLen;
+
+    // Also compute longest unbound sub-segment between tie-downs
+    let prev = run.a - 1;
+    const ties = run.ties || [];
+    let runMaxSeg = 0;
+    for (let k = 0; k < ties.length; k++) {
+      const segLen = ties[k] - prev - 1;
+      if (segLen > runMaxSeg) runMaxSeg = segLen;
+      prev = ties[k];
+    }
+    const tailLen = run.b - prev;
+    if (tailLen > runMaxSeg) runMaxSeg = tailLen;
+    if (runMaxSeg > maxUnboundFloat) maxUnboundFloat = runMaxSeg;
+
+    // In Loom Draft diagnostic mode, highlight contiguous raw pattern runs exceeding threshold
+    // so artisans can see where supplementary weft floats span > 3 / 5 / 7 stitches and require tie-downs.
+    if (rawLen > th) {
+      flaggedRuns.push({
+        r: run.r,
+        a: run.a,
+        b: run.b,
+        len: rawLen,
+        unboundLen: runMaxSeg,
+        ci: run.ci,
+        severe: rawLen >= th + 3
+      });
+    }
+  }
+
+  return {
+    threshold: th,
+    maxFloat: maxRawSpan,
+    maxUnboundFloat,
+    flaggedCount: flaggedRuns.length,
+    flaggedRuns
   };
 }
 
@@ -1768,9 +2236,16 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
     }
   }
 
-  // Pattern floats — v3.1.3 matte spun-cotton (butt caps, 0.94*Py, quantized slub, diffuse crown)
+  // Horizontal warp-faced repp ridge grooves (经面纬棱) running parallel to pattern weft floats
+  const ribGroove = [];
+  for (let r = 0; r <= nr; r++) {
+    ribGroove.push(`M0,${(r * Py).toFixed(1)}H${W.toFixed(1)}`);
+  }
+  out.push(`    <path d="${ribGroove.join('')}" stroke="rgba(0,0,0,0.22)" stroke-width="${(Py * 0.22).toFixed(1)}" fill="none"/>`);
+
+  // Pattern floats — v3.1.3 matte spun-cotton (butt caps, 0.84*Py, quantized slub, diffuse crown)
   out.push('    <g clip-path="url(#c)">');
-  const hh = 0.94 * Py;
+  const hh = 0.84 * Py;
   const tuck = 0.04 * Py;
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i];
@@ -1786,6 +2261,16 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth') {
     out.push(`      <line x1="${x0.toFixed(1)}" y1="${(yc - 0.12 * hh).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(yc - 0.12 * hh).toFixed(1)}" stroke="${rgbToHex(dk)}" stroke-width="${(hh * 0.84).toFixed(1)}" stroke-linecap="butt"/>`);
     out.push(`      <line x1="${x0.toFixed(1)}" y1="${yc.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${yc.toFixed(1)}" stroke="${rgbToHex(base)}" stroke-width="${(hh * 0.78).toFixed(1)}" stroke-linecap="butt"/>`);
     out.push(`      <line x1="${x0.toFixed(1)}" y1="${(yc + 0.18 * hh).toFixed(1)}" x2="${x1.toFixed(1)}" y2="${(yc + 0.18 * hh).toFixed(1)}" stroke="${rgbToHex(crown)}" stroke-width="${(hh * 0.24).toFixed(1)}" stroke-linecap="butt"/>`);
+    // Crisp dark vertical brick separators between every adjacent cell in a multi-cell run
+    if (run.b > run.a) {
+      const sepCol = mixScalar(colours[gground[run.a * nr + run.r] || 1], 0, 0.55);
+      const sepHex = rgbToHex(sepCol);
+      const sepW = Math.max(1.1, Px * 0.13).toFixed(1);
+      for (let sc = run.a + 1; sc <= run.b; sc++) {
+        const sxc = ((sc + off) * Px).toFixed(1);
+        out.push(`      <line x1="${sxc}" y1="${(yc - 0.45 * hh).toFixed(1)}" x2="${sxc}" y2="${(yc + 0.45 * hh).toFixed(1)}" stroke="${sepHex}" stroke-width="${sepW}" stroke-linecap="butt"/>`);
+      }
+    }
     for (let ti = 0; ti < run.ties.length; ti++) {
       const t = run.ties[ti];
       const shift = pinzi ? ((run.r & 1) * Math.floor(b / 2)) : 0;
@@ -1932,12 +2417,221 @@ function composeBandPreview(bandId, paletteId, seed = 21) {
   };
 }
 
+/**
+ * Authentic Hainan Li Warp-Stripe Presets (经纱彩条预设) for custom selvedges & striped skirts (彩条筒裙).
+ * colorIdx: 0 = ground warp, 1..5 = active 5 yarn channels.
+ */
+const WARP_STRIPE_PRESETS = [
+  {
+    id: 'default',
+    nameZh: '默认素边',
+    nameEn: 'Default',
+    mode: 'selvedge',
+    seq: []
+  },
+  {
+    id: 'li_red_gold',
+    nameZh: '红金织边',
+    nameEn: 'Crimson Edge',
+    mode: 'selvedge',
+    seq: [
+      { colorIdx: 0, ends: 2 },
+      { colorIdx: 2, ends: 2 },
+      { colorIdx: 1, ends: 1 },
+      { colorIdx: 2, ends: 2 },
+      { colorIdx: 3, ends: 1 }
+    ]
+  },
+  {
+    id: 'li_skirt',
+    nameZh: '五彩筒裙',
+    nameEn: 'Li Skirt',
+    mode: 'full',
+    seq: [
+      { colorIdx: 0, ends: 6 },
+      { colorIdx: 2, ends: 2 },
+      { colorIdx: 3, ends: 1 },
+      { colorIdx: 1, ends: 1 },
+      { colorIdx: 2, ends: 2 }
+    ]
+  },
+  {
+    id: 'indigo_pin',
+    nameZh: '靛白细条',
+    nameEn: 'Indigo Pin',
+    mode: 'full',
+    seq: [
+      { colorIdx: 0, ends: 4 },
+      { colorIdx: 1, ends: 1 },
+      { colorIdx: 0, ends: 2 },
+      { colorIdx: 3, ends: 1 }
+    ]
+  }
+];
+
+/**
+ * Apply a user-built Warp-Stripe Sequence (`[{ colorIdx, ends }]`) to warpCol[] and warpDyed[].
+ * - mode === 'selvedge': weaves the stripe sequence symmetrically along left & right selvedges.
+ * - mode === 'full': mirrors the tiled stripe sequence across the entire cloth warp width
+ *   (authentic Hainan Li warp-faced striped skirts 彩条筒裙) while keeping pattern motifs crisp on top.
+ */
+function applyCustomWarpStripes(warpCol, warpDyed, nc, nr, stripeSlots, seq, mode = 'selvedge') {
+  const expanded = [];
+  for (let i = 0; i < seq.length; i++) {
+    const item = seq[i];
+    if (!item || !item.ends) continue;
+    const cIdx = Math.max(0, Math.min(stripeSlots.length - 1, Math.round(Number(item.colorIdx) || 0)));
+    const ci = stripeSlots[cIdx] || 1;
+    const count = Math.max(1, Math.min(12, Math.round(Number(item.ends))));
+    for (let k = 0; k < count; k++) expanded.push(ci);
+  }
+  if (!expanded.length) return 4;
+
+  const paintCol = (c, ci) => {
+    if (c < 0 || c >= nc) return;
+    warpCol[c] = ci;
+    if (ci !== 1) {
+      for (let r = 0; r < nr; r++) warpDyed[c * nr + r] = ci;
+    }
+  };
+
+  if (mode === 'full') {
+    const half = Math.ceil(nc / 2);
+    for (let c = 0; c < half; c++) {
+      const ci = expanded[c % expanded.length];
+      paintCol(c, ci);
+      paintCol(nc - 1 - c, ci);
+    }
+    return Math.min(6, Math.max(3, Math.floor(nc * 0.04)));
+  }
+
+  // Symmetric selvedge stripes capped at 20% of cloth width so centre patterns always fit
+  const maxSel = Math.max(4, Math.min(expanded.length, Math.floor(nc * 0.20)));
+  for (let i = 0; i < maxSel; i++) {
+    const ci = expanded[i];
+    paintCol(i, ci);
+    paintCol(nc - 1 - i, ci);
+  }
+  return maxSel;
+}
+
+/**
+ * Deduplicate every pattern weft pick into reusable Bamboo Pick-Up Rods (挑花杆清单 / Peg Plan).
+ * Identical pattern lift masks share a single bamboo rod so artisans know the exact minimum
+ * number of pick-up rods required on a Hainan waist loom and which rows each rod lifts.
+ */
+function extractPatternRodPlan(woven) {
+  const panel = woven && woven.panel;
+  if (!panel) {
+    return { uniqueRods: 0, totalPatternPicks: 0, reusePct: 0, rods: [], rodOfRow: new Int16Array(0) };
+  }
+  const { nc, nr, grid, colours, isGround } = panel;
+  const rodOfRow = woven.rodOfRow || new Int16Array(nr);
+  const byRod = new Map();
+  let totalPatternPicks = 0;
+
+  for (let r = 0; r < nr; r++) {
+    const rid = rodOfRow[r] || 0;
+    if (rid <= 0) continue;
+    totalPatternPicks++;
+    let rec = byRod.get(rid);
+    if (!rec) {
+      let lifts = 0;
+      const colorSet = new Set();
+      for (let c = 0; c < nc; c++) {
+        const ci = grid[c * nr + r];
+        if (ci > 0 && !isGround[ci]) {
+          lifts++;
+          colorSet.add(rgbToHex(colours[ci]));
+        }
+      }
+      rec = {
+        rodId: rid,
+        count: 0,
+        rows: [],
+        lifts,
+        colors: Array.from(colorSet).slice(0, 4)
+      };
+      byRod.set(rid, rec);
+    }
+    rec.count++;
+    rec.rows.push(r);
+  }
+
+  const rods = Array.from(byRod.values()).sort((a, b) => a.rodId - b.rodId);
+  const uniqueRods = rods.length;
+  const reusePct = totalPatternPicks > 0
+    ? Math.max(0, Math.round((1 - uniqueRods / totalPatternPicks) * 100))
+    : 0;
+
+  return {
+    uniqueRods,
+    totalPatternPicks,
+    reusePct,
+    rods,
+    rodOfRow
+  };
+}
+
+/**
+ * Authentic Hainan Li Dual-Layer Warp-Faced Pick-Up Presets (经线提花 · 上/下双层经线整经预设).
+ * Each zone defines a fixed (upper, lower) warp colour pair wound on the loom from outer selvedge to centre.
+ * Once wound, column colours are locked: picking up upper warp reveals `upper` on front (`lower` on back).
+ */
+const WARP_JACQUARD_PRESETS = [
+  {
+    id: 'festival_dual',
+    nameZh: '五彩双层经',
+    nameEn: 'Festival Dual-Warp',
+    descZh: '红黑织边 + 绿/橘、玫红/天蓝、天蓝/朱红三段双层经条',
+    zones: [
+      { weight: 0.06, upper: '#F2C94C', lower: '#D4322A' },
+      { weight: 0.03, upper: '#F2C94C', lower: '#161A22' },
+      { weight: 0.27, upper: '#46C92B', lower: '#DF4C26' },
+      { weight: 0.05, upper: '#F2C94C', lower: '#161A22' },
+      { weight: 0.27, upper: '#E02E7C', lower: '#2E88D4' },
+      { weight: 0.05, upper: '#F2C94C', lower: '#161A22' },
+      { weight: 0.27, upper: '#2E88D4', lower: '#D4322A' }
+    ]
+  },
+  {
+    id: 'classic_red_black',
+    nameZh: '传统红黑经',
+    nameEn: 'Classic Crimson-Gold',
+    descZh: '外侧明黄/玄黑经条 + 中心象牙白/朱红双层经',
+    zones: [
+      { weight: 0.06, upper: '#E8B838', lower: '#B7382C' },
+      { weight: 0.34, upper: '#E8B838', lower: '#181C24' },
+      { weight: 0.04, upper: '#EFE5C8', lower: '#181C24' },
+      { weight: 0.56, upper: '#EFE5C8', lower: '#B7382C' }
+    ]
+  },
+  {
+    id: 'indigo_ivory',
+    nameZh: '靛蓝银白经',
+    nameEn: 'Indigo-Ivory Warp',
+    descZh: '朱红织边 + 全幅银白上层经 / 靛蓝下层经（正反阴阳互补）',
+    zones: [
+      { weight: 0.06, upper: '#E8B838', lower: '#B7382C' },
+      { weight: 0.04, upper: '#EFE5C8', lower: '#161A22' },
+      { weight: 0.90, upper: '#EFE5C8', lower: '#164A6C' }
+    ]
+  }
+];
+
 module.exports = {
+  WARP_STRIPE_PRESETS,
+  WARP_JACQUARD_PRESETS,
+  buildWarpJacquardColumnHexes,
   rowOffset,
+  applyCustomWarpStripes,
+  extractPatternRodPlan,
   composeBandPreview,
   composePanel,
   composeSingleMotif,
   weavePanel,
+  scanLongFloats,
+  symmetricTies,
   generateWif,
   generateSvg,
   generateChart,

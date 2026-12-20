@@ -5,7 +5,10 @@
 const { composePanel, weavePanel } = require('./engine/pinzi');
 const { PALETTES, setPhotoPalette } = require('./engine/palettes');
 const { CENTRE_MODES, FIGURE_META } = require('./engine/motifs');
+const { decodeRemixCode } = require('./engine/remix-qr');
 const storage = require('./engine/storage');
+const terms = require('./engine/terms');
+const auth = require('./engine/auth');
 
 const FORMAT_BASE = {
   heritage_indigo:  { nc: 156, nr: 132, cells: 3, defaultFringe: 'vertical',   nameZh: '鸟鹿多层锦', nameEn: 'Indigo Narrative' },
@@ -15,18 +18,35 @@ const FORMAT_BASE = {
   panel:            { nc: 148, nr: 98,  cells: 3, defaultFringe: 'vertical',   nameZh: '标准锦片',   nameEn: 'Panel' },
   scarf:            { nc: 168, nr: 112, cells: 4, defaultFringe: 'vertical',   nameZh: '宽幅围巾',   nameEn: 'Wide Scarf' },
   allover:          { nc: 144, nr: 136, cells: 3, defaultFringe: 'vertical',   nameZh: '满地菱格',   nameEn: 'All-Over' },
-  belt:             { nc: 164, nr: 52,  cells: 5, defaultFringe: 'horizontal', nameZh: '织锦腰带',   nameEn: 'Belt' }
+  belt:             { nc: 56,  nr: 165, cells: 5, defaultFringe: 'vertical',   defaultWeaveDir: 'vertical', nameZh: '织锦腰带', nameEn: 'Belt' }
 };
 
 const VALID_CENTRE_MODES = ['figures', 'medallions', 'diamonds', 'crosses', 'stripes', 'key', 'waves', 'stones', 'ikat'];
 const VALID_FRINGE_DIRS = ['auto', 'vertical', 'horizontal', 'none'];
-const VALID_TECHNIQUES = ['brocade', 'ikat', 'embroidery'];
-const DESIGN_QUERY_KEYS = ['palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech'];
+const VALID_WEAVE_DIRS = ['auto', 'horizontal', 'vertical'];
+const VALID_TECHNIQUES = ['brocade', 'warp_jacquard', 'ikat', 'embroidery'];
+const VALID_FIBERS = ['handspun', 'kapok', 'combed', 'silk'];
+const DESIGN_QUERY_KEYS = ['remix', 'palette', 'figure', 'seq', 'cm', 'fmt', 'band', 'seed', 'cmotif', 'lattice', 'ts', 'tech', 'wdir'];
+
+function makeDefaultGauge() {
+  return {
+    crimpPct: 12,      // 10..15% weave take-up / crimp (织缩率)
+    loomWasteCm: 40,   // 30..50 cm waist-loom head & tail waste (机头机尾损耗)
+    fringeCm: 8,       // fringe allowance per end (cm)
+    maxFloatWarn: 5    // diagnostic float threshold in Loom Mode (3 | 5 | 7)
+  };
+}
 
 function makeDefaultDesign() {
   return {
     palette: 'hainan_indigo',
-    technique: 'brocade', // 'brocade' (哈/杞/赛) | 'ikat' (美孚) | 'embroidery' (白沙润)
+    technique: 'brocade', // 'brocade' (单面织·纬显花/品字格) | 'warp_jacquard' (经线提花·双层经/田字格) | 'ikat' (美孚) | 'embroidery' (白沙润)
+    warpJacquardPreset: 'festival_dual',
+    fiberProfile: 'handspun', // 'handspun' | 'kapok' | 'combed' | 'silk'
+    yarnSlotOrder: [0, 1, 2, 3, 4], // O(1) yarn colour slot permutation (换纱序)
+    warpStripeSeq: [], // Stage 2 Warp-Stripe Sequence Builder: [{ colorIdx: 0..5, ends: 1..12 }]
+    warpStripeMode: 'selvedge', // 'selvedge' | 'full'
+    gauge: makeDefaultGauge(),
     centreMode: 'figures',
     figure: 'deer',
     figureSequence: ['bird', 'deer', 'bird'],
@@ -36,6 +56,9 @@ function makeDefaultDesign() {
     separator: 'diamonds',
     band: 'zigzag',
     format: 'heritage_indigo',
+    weaveDir: 'auto', // 'auto' (belt->vertical, others->horizontal) | 'horizontal' | 'vertical'
+    customLayout: 'hero',
+    customFitMode: 'exact', // 'exact' (1:1 逐格保真) | 'stretch' (铺满织面)
     fringeDir: 'auto', // 'auto' | 'vertical' | 'horizontal' | 'none'
     seed: 15,
     symmetryLR: true,
@@ -56,6 +79,12 @@ App({
     navHeight: 32,
     navRightPad: 100,
     isLandscape: false,
+    isDesktop: false,
+    isWideDesktop: false,
+    isMac: false,
+    windowWidth: 375,
+    windowHeight: 667,
+    platform: '',
     design: makeDefaultDesign(),
     customMotif: null,
     uiPrefs: {
@@ -64,6 +93,11 @@ App({
       postcard: null
     },
     pendingStudioMode: '',
+    pendingCreateTab: '',
+    pendingOpenAuth: false,
+    exportRegPrompted: false,
+    featureFlags: terms.FEATURE_FLAGS,
+    brand: terms.BRAND,
     launchedFromShare: false,
     sharedBlessingId: '',
     previousDraft: null
@@ -99,6 +133,14 @@ App({
 
   onLaunch(options) {
     this.computeNavMetrics();
+    if (terms.FEATURE_FLAGS.enableWxPhoneQuickVerify && typeof wx !== 'undefined' && wx.cloud && typeof wx.cloud.init === 'function') {
+      try {
+        wx.cloud.init({
+          env: terms.FEATURE_FLAGS.cloudEnvId || undefined,
+          traceUser: true
+        });
+      } catch (e) {}
+    }
     this.globalData.lang = this.detectSystemLang();
     this.globalData.careMode = this.detectCareMode();
     const hadSaved = this.restorePersistedState();
@@ -140,7 +182,27 @@ App({
     if (!PALETTES[merged.palette]) merged.palette = 'hainan_indigo';
     if (VALID_CENTRE_MODES.indexOf(merged.centreMode) < 0) merged.centreMode = 'figures';
     if (VALID_FRINGE_DIRS.indexOf(merged.fringeDir) < 0) merged.fringeDir = 'auto';
+    if (VALID_WEAVE_DIRS.indexOf(merged.weaveDir) < 0) merged.weaveDir = 'auto';
     if (VALID_TECHNIQUES.indexOf(merged.technique) < 0) merged.technique = merged.centreMode === 'ikat' ? 'ikat' : 'brocade';
+    if (VALID_FIBERS.indexOf(merged.fiberProfile) < 0) merged.fiberProfile = 'handspun';
+    if (!Array.isArray(merged.yarnSlotOrder) || merged.yarnSlotOrder.length < 3) {
+      merged.yarnSlotOrder = [0, 1, 2, 3, 4];
+    }
+    if (!Array.isArray(merged.warpStripeSeq)) {
+      merged.warpStripeSeq = [];
+    } else {
+      merged.warpStripeSeq = merged.warpStripeSeq
+        .filter((s) => s && Number.isFinite(Number(s.colorIdx)) && Number(s.ends) > 0)
+        .slice(0, 16)
+        .map((s) => ({
+          colorIdx: Math.max(0, Math.min(5, Math.round(Number(s.colorIdx)))),
+          ends: Math.max(1, Math.min(12, Math.round(Number(s.ends))))
+        }));
+    }
+    if (merged.warpStripeMode !== 'full' && merged.warpStripeMode !== 'selvedge') {
+      merged.warpStripeMode = 'selvedge';
+    }
+    merged.gauge = { ...makeDefaultGauge(), ...(merged.gauge || {}) };
     merged.skewTest = false;
     this.ensureFigureSequence(merged);
     this.globalData.design = merged;
@@ -218,16 +280,36 @@ App({
   computeNavMetrics(resizeInfo) {
     try {
       const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+      const dev = wx.getDeviceInfo ? wx.getDeviceInfo() : win;
+      const platform = String((dev && dev.platform) || '').toLowerCase();
       const winW = (resizeInfo && resizeInfo.size && resizeInfo.size.windowWidth) || win.windowWidth || 375;
       const winH = (resizeInfo && resizeInfo.size && resizeInfo.size.windowHeight) || win.windowHeight || 667;
-      const isLandscape = winW > winH;
+      const isMac = platform === 'mac';
+      const isDesktop = isMac || platform === 'windows' || (winW >= 600 && winH >= 520);
+      const isWideDesktop = isDesktop && winW >= 760;
+      // Only treat short rotated phones (<520px tall) as mobile landscape — laptops/MacBooks use desktop layout instead!
+      const isLandscape = (winW > winH) && !isDesktop && winH < 520;
+      this.globalData.platform = platform;
+      this.globalData.isMac = isMac;
+      this.globalData.isDesktop = isDesktop;
+      this.globalData.isWideDesktop = isWideDesktop;
       this.globalData.isLandscape = isLandscape;
+      this.globalData.windowWidth = winW;
+      this.globalData.windowHeight = winH;
 
       const menu = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null;
-      if (menu && menu.height > 0 && menu.left > 0 && menu.left < winW) {
+      if (!isDesktop && menu && menu.height > 0 && menu.left > 0 && menu.left < winW) {
         this.globalData.navTop = Math.max(8, menu.top);
         this.globalData.navHeight = menu.height;
-        this.globalData.navRightPad = Math.max(92, (winW - menu.left) + 12);
+        this.globalData.navRightPad = Math.max(96, (winW - menu.left) + 12);
+      } else if (isDesktop) {
+        // WeChat Desktop (macOS / Windows laptops): adapt to native titlebar (capsule outside webview) or in-window capsule
+        const hasInWindowCapsule = !!(menu && menu.width > 0 && menu.left > 0 && menu.left < winW);
+        const safeRight = hasInWindowCapsule ? Math.max(104, (winW - menu.left) + 14) : 14;
+        const safeTop = (hasInWindowCapsule && menu.top >= 6 && menu.top <= 44) ? menu.top : 12;
+        this.globalData.navTop = safeTop;
+        this.globalData.navHeight = 34;
+        this.globalData.navRightPad = safeRight;
       } else {
         this.globalData.navTop = isLandscape ? 10 : ((win.statusBarHeight || 24) + 6);
         this.globalData.navHeight = 32;
@@ -235,6 +317,9 @@ App({
       }
     } catch (e) {
       this.globalData.isLandscape = false;
+      this.globalData.isDesktop = false;
+      this.globalData.isWideDesktop = false;
+      this.globalData.isMac = false;
       this.globalData.navTop = 44;
       this.globalData.navHeight = 32;
       this.globalData.navRightPad = 104;
@@ -243,21 +328,201 @@ App({
       navTop: this.globalData.navTop,
       navHeight: this.globalData.navHeight,
       navRightPad: this.globalData.navRightPad,
-      isLandscape: this.globalData.isLandscape
+      isLandscape: this.globalData.isLandscape,
+      isDesktop: this.globalData.isDesktop,
+      isWideDesktop: this.globalData.isWideDesktop,
+      isMac: this.globalData.isMac,
+      windowWidth: this.globalData.windowWidth,
+      windowHeight: this.globalData.windowHeight
     };
   },
 
   haptic(style = 'light') {
     try {
+      if (this._noHaptic === undefined) {
+        const dev = wx.getDeviceInfo ? wx.getDeviceInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
+        const p = String((dev && dev.platform) || '').toLowerCase();
+        this._noHaptic = (p === 'devtools' || p === 'mac' || p === 'windows');
+      }
+      if (this._noHaptic) return;
       wx.vibrateShort({ type: style });
     } catch (e) {}
   },
 
-  resolveFringeDir(fringeDir, format) {
+  /**
+   * Desktop-safe (macOS / Windows laptop WeChat) image save:
+   * - macOS / Windows laptop: uses native wx.saveFileToDisk (Finder / Explorer Save dialog) first, falling back to wx.previewImage.
+   * - Mobile: saves directly to Photos Album with previewImage fallback.
+   */
+  saveImageSmart(filePath, zh, onDone) {
+    const finish = (ok) => { if (typeof onDone === 'function') onDone(ok); };
+    if (!filePath) { finish(false); return; }
+    const openPreviewFallback = () => {
+      wx.previewImage({
+        current: filePath,
+        urls: [filePath],
+        success: () => {
+          if (wx.showToast) {
+            wx.showToast({
+              title: zh ? '已打开大图预览，可点右上角「另存为」保存' : 'Preview opened — use Save As in viewer',
+              icon: 'none',
+              duration: 2400
+            });
+          }
+          finish(true);
+        },
+        fail: () => finish(false)
+      });
+    };
+    if (this.globalData.isDesktop || !wx.saveImageToPhotosAlbum) {
+      if (this.globalData.isDesktop && typeof wx.saveFileToDisk === 'function') {
+        wx.saveFileToDisk({
+          filePath,
+          success: () => {
+            if (wx.showToast) {
+              wx.showToast({ title: zh ? '已保存到本地电脑' : 'Saved to computer', icon: 'success' });
+            }
+            finish(true);
+          },
+          fail: (err) => {
+            if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) { finish(false); return; }
+            openPreviewFallback();
+          }
+        });
+        return;
+      }
+      openPreviewFallback();
+      return;
+    }
+    wx.saveImageToPhotosAlbum({
+      filePath,
+      success: () => finish(true),
+      fail: (err) => {
+        if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) { finish(false); return; }
+        wx.previewImage({ current: filePath, urls: [filePath] });
+        finish(true);
+      }
+    });
+  },
+
+  /**
+   * Desktop-safe (macOS / Windows laptop WeChat) document/CAD file exporter:
+   * - macOS / Windows laptop: opens native Finder / Explorer Save dialog via wx.saveFileToDisk (or wx.openDocument for PDF).
+   * - Mobile: forwards via wx.shareFileMessage with text-clipboard fallback.
+   */
+  saveFileSmart(filePath, fileName, opts = {}) {
+    const zh = opts.zh !== false;
+    const isBinary = !!opts.isBinary;
+    const textContent = opts.textContent;
+    const fmt = String(opts.fmt || '').toLowerCase();
+    const copyOrToastFallback = () => {
+      if (!isBinary && typeof textContent === 'string' && wx.setClipboardData) {
+        wx.setClipboardData({
+          data: textContent.slice(0, 6000),
+          success: () => {
+            if (wx.showToast) wx.showToast({ title: zh ? `${(fmt || '文件').toUpperCase()} 已复制` : `${(fmt || 'File').toUpperCase()} copied`, icon: 'none' });
+          }
+        });
+      } else if (wx.showToast) {
+        wx.showToast({
+          title: zh ? `已生成 ${fileName}（请在真机转发或升级桌面微信）` : `Generated ${fileName}`,
+          icon: 'none'
+        });
+      }
+    };
+
+    if (this.globalData.isDesktop) {
+      if (typeof wx.saveFileToDisk === 'function') {
+        wx.saveFileToDisk({
+          filePath,
+          success: () => {
+            if (wx.showToast) wx.showToast({ title: zh ? `已保存 ${fileName} 到电脑` : `Saved ${fileName}`, icon: 'success' });
+          },
+          fail: (err) => {
+            if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+            if (fmt === 'pdf' && typeof wx.openDocument === 'function') {
+              wx.openDocument({ filePath, showMenu: true, fail: copyOrToastFallback });
+            } else {
+              copyOrToastFallback();
+            }
+          }
+        });
+        return;
+      }
+      if (fmt === 'pdf' && typeof wx.openDocument === 'function') {
+        wx.openDocument({ filePath, showMenu: true, fail: copyOrToastFallback });
+        return;
+      }
+    }
+
+    if (typeof wx.shareFileMessage === 'function') {
+      wx.shareFileMessage({
+        filePath,
+        fileName,
+        fail: (err) => {
+          if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+          copyOrToastFallback();
+        }
+      });
+    } else {
+      copyOrToastFallback();
+    }
+  },
+
+  /**
+   * Desktop-safe (macOS / Windows WeChat) image picker:
+   * On macOS/Windows, maps mobile 'camera' sourceType to ['album'] so Finder/Explorer opens cleanly.
+   */
+  pickImageSmart(source, onPath, onFail) {
+    const isDesktop = !!this.globalData.isDesktop;
+    const srcArr = isDesktop
+      ? ['album']
+      : (source === 'camera' ? ['camera'] : (source === 'album' ? ['album'] : ['album', 'camera']));
+    const fallback = () => {
+      if (!wx.chooseImage) { if (onFail) onFail({ errMsg: 'unsupported' }); return; }
+      wx.chooseImage({
+        count: 1,
+        sizeType: ['compressed'],
+        sourceType: srcArr,
+        success: (r2) => { if (onPath) onPath(r2.tempFilePaths && r2.tempFilePaths[0]); },
+        fail: (e2) => { if (onFail) onFail(e2); }
+      });
+    };
+    if (wx.chooseMedia) {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: srcArr,
+        sizeType: ['compressed'],
+        camera: 'back',
+        success: (res) => {
+          const f = res.tempFiles && res.tempFiles[0];
+          if (onPath) onPath(f && f.tempFilePath);
+        },
+        fail: (err) => {
+          if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) { if (onFail) onFail(err); return; }
+          fallback();
+        }
+      });
+    } else {
+      fallback();
+    }
+  },
+
+  resolveWeaveDir(weaveDir, format) {
+    if (weaveDir === 'vertical' || weaveDir === 'horizontal') return weaveDir;
+    const base = FORMAT_BASE[format] || FORMAT_BASE.panel;
+    return base.defaultWeaveDir || 'horizontal';
+  },
+
+  resolveFringeDir(fringeDir, format, weaveDir) {
     if (fringeDir && fringeDir !== 'auto' && VALID_FRINGE_DIRS.indexOf(fringeDir) >= 0) {
       return fringeDir;
     }
     const base = FORMAT_BASE[format] || FORMAT_BASE.panel;
+    const wdir = this.resolveWeaveDir(weaveDir, format);
+    if (format === 'belt') return wdir === 'horizontal' ? 'horizontal' : 'vertical';
+    if (wdir === 'vertical') return 'vertical';
     return base.defaultFringe || 'vertical';
   },
 
@@ -275,6 +540,10 @@ App({
   applyQuery(q) {
     if (!q) return;
     const d = this.globalData.design;
+    if (q.remix) {
+      const remixed = decodeRemixCode(String(q.remix));
+      if (remixed) Object.assign(d, remixed);
+    }
     if (q.cmotif) {
       const decoded = storage.decodeCustomMotif(q.cmotif);
       if (decoded) this.globalData.customMotif = decoded;
@@ -300,12 +569,13 @@ App({
     if (q.sep === 'diamonds' || q.sep === 'stripes' || q.sep === 'none') d.separator = q.sep;
     if (q.band) d.band = q.band;
     if (q.fmt && FORMAT_BASE[q.fmt]) d.format = q.fmt;
+    if (q.wdir && VALID_WEAVE_DIRS.indexOf(q.wdir) >= 0) d.weaveDir = q.wdir;
     if (q.fdir && VALID_FRINGE_DIRS.indexOf(q.fdir) >= 0) d.fringeDir = q.fdir;
     if (q.seed) d.seed = parseInt(q.seed, 10) || 15;
     if (q.lattice === 'square' || q.lattice === 'pinzi') d.lattice = q.lattice;
     if (q.tech && VALID_TECHNIQUES.indexOf(q.tech) >= 0) {
       d.technique = q.tech;
-      if (q.tech === 'embroidery') d.lattice = 'square';
+      if (q.tech === 'embroidery' || q.tech === 'warp_jacquard') d.lattice = 'square';
       else if (q.tech === 'ikat') { d.centreMode = 'ikat'; d.ikat = true; }
     }
     if (q.ikat !== undefined && !q.cm) {
@@ -324,17 +594,30 @@ App({
     this.ensureFigureSequence(d);
   },
 
-  getThreadSpec(threadSize, format, lattice) {
+  getThreadSpec(threadSize, format, lattice, weaveDir) {
     const fmt = FORMAT_BASE[format] ? format : 'panel';
     const base = FORMAT_BASE[fmt];
     const ts = Math.max(0.06, Math.min(0.16, Number(threadSize) || 0.08));
     const ratio = 0.08 / ts;
     const lat = lattice || (this.globalData && this.globalData.design && this.globalData.design.lattice) || 'pinzi';
     const pinzi = lat !== 'square';
-    const nc = Math.max(72, Math.min(220, Math.round((base.nc * ratio) / 2) * 2));
+    const wdir = this.resolveWeaveDir(weaveDir !== undefined ? weaveDir : (this.globalData && this.globalData.design && this.globalData.design.weaveDir), fmt);
+
+    let baseNc = base.nc;
+    let baseNr = base.nr;
+    if (fmt === 'belt') {
+      baseNc = wdir === 'horizontal' ? 164 : 56;
+      baseNr = wdir === 'horizontal' ? 52 : 165;
+    } else if (wdir === 'vertical' && base.nc > base.nr) {
+      baseNc = Math.max(56, Math.min(124, base.nr));
+      baseNr = Math.max(125, base.nc);
+    }
+
+    const minNc = (wdir === 'vertical' && fmt === 'belt') ? 40 : 60;
+    const nc = Math.max(minNc, Math.min(220, Math.round((baseNc * ratio) / 2) * 2));
     // Odd number of rows, as librocade expects: rows r and nr - 1 - r then lie on the
     // same offset, so top-bottom mirrored registers (上下对称) match brick for brick.
-    const nr = Math.max(37, Math.min(215, Math.round((base.nr * ratio - 1) / 2) * 2 + 1));
+    const nr = Math.max(37, Math.min(225, Math.round((baseNr * ratio - 1) / 2) * 2 + 1));
     // Pinzi: one brick is two warp ends, so the half-brick shift of alternate rows is
     // exactly one warp end and can be woven. Thread size then changes only the number
     // of bricks. The square lattice keeps 1 to 3 ends per stitch.
@@ -342,8 +625,9 @@ App({
     const maxFloat = ts >= 0.13 ? 2 : (ts >= 0.08 ? 3 : 4);
     return {
       format: fmt,
+      weaveDir: wdir,
       cells: base.cells,
-      defaultFringe: base.defaultFringe,
+      defaultFringe: this.resolveFringeDir('auto', fmt, wdir),
       formatZh: base.nameZh,
       formatEn: base.nameEn,
       threadSize: Math.round(ts * 100) / 100,
@@ -367,7 +651,7 @@ App({
     const cm = d.centreMode || (d.ikat ? 'ikat' : 'figures');
     const palId = d.palette === 'photo' ? 'hainan_indigo' : d.palette;
     const tech = d.technique || (cm === 'ikat' ? 'ikat' : 'brocade');
-    let query = `palette=${palId}&tech=${tech}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
+    let query = `palette=${palId}&tech=${tech}&cm=${cm}&seq=${seq}&fd=${d.fieldDensity || 'medium'}&seeds=${d.paneSeeds ? 1 : 0}&sep=${d.separator || 'diamonds'}&band=${d.band}&fmt=${d.format || 'heritage_indigo'}&wdir=${d.weaveDir || 'auto'}&fdir=${d.fringeDir || 'auto'}&seed=${d.seed}&lattice=${d.lattice}&symLR=${d.symmetryLR ? 1 : 0}&symTB=${d.symmetryTB ? 1 : 0}&ts=${d.threadSize || 0.08}`;
     if (keepCustom) query += `&cmotif=${encodedCustom}`;
     if (opts && opts.blessingId) query += `&blessing=${opts.blessingId}`;
     return query;
@@ -411,11 +695,11 @@ App({
 
     const shareTitle = zh
       ? (customTitle
-        ? `「${customTitle}」我织了一幅${fmt.nameZh}（${pal.nameZh}），点开看看`
-        : `我刚织了一幅「${fmt.nameZh} · ${motifSummaryZh}」，点开就能改色换纹`)
+        ? `「${customTitle}」海岛天书 · ${fmt.nameZh}（${pal.nameZh}）`
+        : `海岛天书 · 我设计了一幅「${fmt.nameZh} · ${motifSummaryZh}」`)
       : (customTitle
-        ? `"${customTitle}" — Handwoven ${fmt.nameEn} (${pal.nameEn})`
-        : `I wove a Hainan Li Brocade: ${fmt.nameEn} · ${motifSummaryEn}`);
+        ? `"${customTitle}" — LIBROCODE ${fmt.nameEn} (${pal.nameEn})`
+        : `LIBROCODE · Li Brocade Pattern: ${fmt.nameEn} · ${motifSummaryEn}`);
 
     const query = this.getShareQuery(opts);
     return {
@@ -436,29 +720,53 @@ App({
   buildCurrentWoven(extraOpts = {}) {
     const d = { ...this.globalData.design, ...extraOpts };
     this.ensureFigureSequence(d);
-    const spec = this.getThreadSpec(d.threadSize, d.format, d.lattice);
-    const effectiveFringeDir = this.resolveFringeDir(d.fringeDir, d.format);
+    const effectiveWeaveDir = this.resolveWeaveDir(d.weaveDir, d.format);
+    const spec = this.getThreadSpec(d.threadSize, d.format, d.lattice, effectiveWeaveDir);
+    const effectiveFringeDir = this.resolveFringeDir(d.fringeDir, d.format, effectiveWeaveDir);
     // Composing and weaving a cloth takes tens of milliseconds; pan, pinch and the
     // shuttle animation redraw many times per second without changing the design,
     // so the woven cloth is kept until the design, the custom motif or the palette
     // (the photo palette can be replaced under the same id) changes.
-    const key = JSON.stringify(d);
+    const key = JSON.stringify({ ...d, _wdir: effectiveWeaveDir });
     const motif = this.globalData.customMotif;
     const pal = PALETTES[d.palette];
     const c = this._wovenCache;
     if (c && c.key === key && c.motif === motif && c.pal === pal) return c.woven;
-    const nr = d.nr || spec.nr;
+    const isHeroCustom = d.centreMode === 'figures'
+      && d.customLayout === 'hero'
+      && (d.figure === 'custom' || (Array.isArray(d.figureSequence) && d.figureSequence[0] === 'custom'))
+      && motif
+      && motif.w > 0
+      && motif.h > 0;
+    const exactCustom = isHeroCustom && d.customFitMode !== 'stretch';
+
+    let finalNc = d.nc || spec.nc;
+    let finalNr = d.nr || spec.nr;
+    if (exactCustom) {
+      // Auto-fit cloth around the artisan's 1:1 motif accounting for top/bottom heading & band margins,
+      // so every drawn brick maps 1:1 onto the woven cloth (never stretched or shrunk!).
+      const fmt = d.format || 'panel';
+      const overheadRows = fmt === 'scarf' ? 76 : (fmt === 'panel' ? 60 : 28);
+      const overheadCols = Math.max(18, Math.round(motif.w * 0.45));
+      const idealNc = Math.max(40, Math.min(220, Math.round((motif.w + overheadCols) / 2) * 2));
+      const idealNr = Math.max(55, Math.min(225, Math.round((motif.h + overheadRows) / 2) * 2 + 1));
+      finalNc = Math.max(d.nc || 0, idealNc);
+      finalNr = Math.max(d.nr || 0, idealNr);
+    }
+
     const panel = composePanel({
       ...d,
-      nc: d.nc || spec.nc,
-      nr: d.lattice === 'square' ? nr : (nr | 1),
+      nc: finalNc,
+      nr: d.lattice === 'square' ? finalNr : (finalNr | 1),
+      weaveDir: effectiveWeaveDir,
       motifScale: spec.ratio,
       fringeDir: effectiveFringeDir
     }, motif);
     const woven = weavePanel(panel, {
       technique: d.technique || 'brocade',
+      fiberProfile: d.fiberProfile || 'handspun',
       stitch: spec.stitch,
-      maxFloat: spec.maxFloat,
+      maxFloat: exactCustom ? Math.max(spec.maxFloat, 6) : spec.maxFloat,
       tiePattern: 'twill',
       backCarry: Math.round(10 * spec.ratio),
       threadSize: spec.threadSize,
@@ -498,8 +806,82 @@ App({
     return false;
   },
 
+  _pendingAuthAction: null,
+
+  completePendingAuthAction() {
+    const fn = this._pendingAuthAction;
+    this._pendingAuthAction = null;
+    if (typeof fn === 'function') {
+      try { fn(); } catch (e) { console.error('[librocade] pending auth resume error:', e); }
+    }
+  },
+
+  clearPendingAuthAction() {
+    this._pendingAuthAction = null;
+  },
+
+  /**
+   * Compliance & creator-attribution gate (RequestDialogs_05):
+   * - Drawing & live weaving preview work freely without login.
+   * - Risk actions (exporting files/charts, photo scanning, saving works) automatically
+   *   guide unregistered users to the official Login/Register page to sign creator rights
+   *   & Terms of Use, then seamlessly resume the requested action once signed in.
+   */
+  guideRegistrationIfNeeded(zh, actionLabel, onContinue, opts = {}) {
+    const profile = auth.loadProfile();
+    if (profile) {
+      if (typeof onContinue === 'function') onContinue();
+      return true;
+    }
+    if (typeof wx === 'undefined' || typeof wx.showModal !== 'function') {
+      if (typeof onContinue === 'function') onContinue();
+      return false;
+    }
+    const label = actionLabel || (zh ? '导图或拍图' : 'this action');
+    const goAuth = () => {
+      this._pendingAuthAction = typeof onContinue === 'function' ? onContinue : null;
+      wx.navigateTo({
+        url: `/pages/welcome/index?mode=auth&return=1&reason=${encodeURIComponent(label)}`,
+        fail: () => {
+          this.globalData.pendingOpenAuth = true;
+          wx.switchTab({ url: '/pages/mine/index' });
+        }
+      });
+    };
+    wx.showModal({
+      title: zh ? '请先登录并确认权责' : 'Sign In Required',
+      content: zh
+        ? `画图和看成品都不用登录；但使用「${label}」前，需要先简单登录或注册并确认作者权责（保护你的原创署名，20 秒搞定）。`
+        : `Drawing is free without login, but ${label} requires signing in and confirming creator attribution (takes 20s).`,
+      confirmText: zh ? '去登录' : 'Sign In',
+      cancelText: zh ? '先画图' : 'Cancel',
+      success: (res) => {
+        if (res && res.confirm) {
+          goAuth();
+        }
+      },
+      fail: () => {
+        // Fallback: never silently swallow the user's tap if showModal fails
+        goAuth();
+      }
+    });
+    return false;
+  },
+
+  syncTabBarLang() {
+    if (typeof wx === 'undefined' || typeof wx.setTabBarItem !== 'function') return;
+    const isZh = this.globalData.lang !== 'en';
+    const labels = isZh
+      ? ['绘稿', '织布机', '我的']
+      : ['Draw', 'Loom', 'Mine'];
+    for (let i = 0; i < labels.length; i++) {
+      try { wx.setTabBarItem({ index: i, text: labels[i] }); } catch (e) {}
+    }
+  },
+
   toggleLang() {
     this.globalData.lang = this.globalData.lang === 'zh' ? 'en' : 'zh';
+    this.syncTabBarLang();
     this.schedulePersist();
     return this.globalData.lang;
   },

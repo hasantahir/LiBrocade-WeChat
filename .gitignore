@@ -9,6 +9,7 @@ miniprogram_npm/
 *.log
 *.zip
 dist/
+Dialogs/
 
 # Editors and operating systems
 .DS_Store

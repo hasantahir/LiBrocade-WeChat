@@ -180,7 +180,79 @@ function renderMotifThumb(motifId, motif, palette, size = 28) {
   return uri;
 }
 
+/**
+ * Render the user's ACTIVE composed cloth panel re-tinted into any target dialect palette
+ * as a lightweight indexed PNG data URI (zero extra Canvas/GPU bitmap allocations on Android).
+ */
+function renderColorwayThumb(panel, palette, size = 72) {
+  if (!panel || !panel.grid || !panel.nc || !panel.nr) return '';
+  const pal = palette || { ground: '#203E60', paneGround: '#203E60', threads: ['#E8DFB8', '#D44438', '#EEC860', '#4A9C7D', '#5D8AA8'] };
+  const groundHex = pal.ground || '#203E60';
+  const paneHex = pal.paneGround || groundHex;
+  const threads = Array.isArray(pal.threads) && pal.threads.length ? pal.threads : ['#E8DFB8', '#D44438', '#EEC860'];
+  const palCols = [
+    hexToRgb(groundHex),
+    hexToRgb(paneHex)
+  ];
+  const nSlots = Math.min(5, threads.length);
+  for (let i = 0; i < 5; i++) {
+    palCols.push(hexToRgb(threads[i % nSlots]));
+  }
+
+  const { nc, nr, grid, gground, warpDyed, isGround, colourSlotMap } = panel;
+  const w = size;
+  const h = size;
+  const pixels = new Uint8Array(w * h);
+
+  // Sample a centered square crop or aspect-fitted view of the cloth body
+  const aspect = nc / Math.max(1, nr);
+  let drawW = w;
+  let drawH = h;
+  let ox = 0;
+  let oy = 0;
+  if (aspect > 1.35) {
+    drawH = Math.max(24, Math.round(w / Math.min(aspect, 1.8)));
+    oy = Math.floor((h - drawH) / 2);
+  } else if (aspect < 0.75) {
+    drawW = Math.max(24, Math.round(h * Math.max(aspect, 0.56)));
+    ox = Math.floor((w - drawW) / 2);
+  }
+
+  for (let py = 0; py < h; py++) {
+    if (py < oy || py >= oy + drawH) {
+      for (let px = 0; px < w; px++) pixels[py * w + px] = 0;
+      continue;
+    }
+    const r = Math.min(nr - 1, Math.max(0, nr - 1 - Math.floor(((py - oy) / drawH) * nr)));
+    for (let px = 0; px < w; px++) {
+      if (px < ox || px >= ox + drawW) {
+        pixels[py * w + px] = 0;
+        continue;
+      }
+      const c = Math.min(nc - 1, Math.max(0, Math.floor(((px - ox) / drawW) * nc)));
+      const idx = c * nr + r;
+      let ci = grid[idx];
+      if ((ci <= 0 || (isGround && isGround[ci])) && warpDyed && warpDyed[idx] > 0) {
+        ci = warpDyed[idx];
+      }
+      if (ci <= 1) {
+        pixels[py * w + px] = (gground && gground[idx] === 2) ? 1 : 0;
+      } else if (ci === 2 && isGround && isGround[2]) {
+        pixels[py * w + px] = 1;
+      } else if (colourSlotMap && ci < colourSlotMap.length && colourSlotMap[ci] >= 0) {
+        pixels[py * w + px] = colourSlotMap[ci];
+      } else {
+        pixels[py * w + px] = 2 + ((ci - 3 + 50) % 5);
+      }
+    }
+  }
+
+  const pngBytes = encodeIndexedPng(w, h, pixels, palCols);
+  return 'data:image/png;base64,' + bytesToBase64(pngBytes);
+}
+
 module.exports = {
   encodeIndexedPng,
-  renderMotifThumb
+  renderMotifThumb,
+  renderColorwayThumb
 };

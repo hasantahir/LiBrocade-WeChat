@@ -352,10 +352,82 @@ function findNearestPalette(groundRgb, threadRgbs) {
   return best;
 }
 
+/**
+ * Return [paneGroundHex, yarn1, yarn2, yarn3, yarn4, yarn5] — always 5 distinct
+ * high-contrast Li brocade yarn colours for the 5-colour Pinzi/Square Chart Designer
+ * and matching custom-motif weaving slots.
+ */
+function getPaletteBrushHexes(palOrId) {
+  const pal = typeof palOrId === 'string' ? (PALETTES[palOrId] || PALETTES.hainan_indigo || PALETTES.cobalt) : (palOrId || PALETTES.cobalt);
+  const groundHex = pal.paneGround || pal.ground || '#1B3858';
+  const gRgb = hexToRgb(groundHex);
+  const out = [];
+  const used = [gRgb];
+
+  const tryPush = (hx) => {
+    if (!hx || out.length >= 5) return;
+    const rgb = hexToRgb(hx);
+    const tooClose = used.some((u) => {
+      const dr = u[0] - rgb[0], dg = u[1] - rgb[1], db = u[2] - rgb[2];
+      return Math.sqrt((dr * dr + dg * dg + db * db) / 3) < 0.14;
+    });
+    if (!tooClose) {
+      out.push(hx);
+      used.push(rgb);
+    }
+  };
+
+  if (Array.isArray(pal.threads)) {
+    for (let i = 0; i < pal.threads.length; i++) tryPush(pal.threads[i]);
+  }
+  // Authentic Hainan Li supplementary yarn extras when a palette defines < 5 threads
+  const heritageExtras = ['#EFE2C4', '#D44B3E', '#E3A93C', '#4EA980', '#58B6D6', '#C95690'];
+  for (let i = 0; i < heritageExtras.length && out.length < 5; i++) {
+    tryPush(heritageExtras[i]);
+  }
+  while (out.length < 5) out.push(heritageExtras[out.length % heritageExtras.length]);
+  return [groundHex, ...out];
+}
+
+// Curated Hainan Li 5-Dialect Colorways (Ha / Qi / Run / Sai / Meifu) with explicit contrast roles
+const DIALECT_COLORWAYS = [
+  { id: 'hainan_indigo',   dialectZh: '哈方言', dialectEn: 'Ha',    roleZh: '靛底红白', roleEn: 'Indigo · Ivory' },
+  { id: 'hainan_festival', dialectZh: '杞方言', dialectEn: 'Qi',    roleZh: '黑底五彩', roleEn: 'Obsidian · Vivid' },
+  { id: 'hainan_forest',   dialectZh: '润方言', dialectEn: 'Run',   roleZh: '墨绿绯橙', roleEn: 'Forest · Amber' },
+  { id: 'hainan_ochre',    dialectZh: '赛方言', dialectEn: 'Sai',   roleZh: '靛蓝姜黄', roleEn: 'Indigo · Ochre' },
+  { id: 'madder',          dialectZh: '美孚',   dialectEn: 'Meifu', roleZh: '茜红暖褐', roleEn: 'Madder · Warm' }
+];
+
+/**
+ * Permute a yarn colour array in O(1) using a slotOrder index map (e.g. [1,2,0,3,4])
+ * without touching any underlying stitch geometry.
+ */
+function applyYarnSlotOrder(arr, slotOrder) {
+  if (!Array.isArray(arr) || arr.length <= 1) return Array.isArray(arr) ? arr.slice() : [];
+  if (!Array.isArray(slotOrder) || slotOrder.length === 0) return arr.slice();
+  const n = arr.length;
+  const out = [];
+  const used = new Set();
+  for (let i = 0; i < slotOrder.length && out.length < n; i++) {
+    const idx = ((slotOrder[i] % n) + n) % n;
+    if (!used.has(idx)) {
+      used.add(idx);
+      out.push(arr[idx]);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (!used.has(i)) out.push(arr[i]);
+  }
+  return out;
+}
+
 module.exports = {
   PALETTES,
+  DIALECT_COLORWAYS,
+  applyYarnSlotOrder,
   setPhotoPalette,
   findNearestPalette,
+  getPaletteBrushHexes,
   PALETTE_LIST,
   mod,
   clamp,

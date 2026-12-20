@@ -5,6 +5,144 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Symmetric designs now stay symmetric once woven (`engine/pinzi.js`):** binding points were chosen by scanning each float from left to right with a twill counted by column, so two floats that mirror each other got different binding points. A motif drawn symmetrically on the grid therefore looked lopsided in the preview and in every export, although the grid itself was symmetric. The new `symmetricTies()` lays out the binding points of every float, face and back, as a palindrome about the centre of the float, and measures the tie pattern from that centre, so a twill opens out as a chevron (人字). Floats still never exceed `maxFloat`, and no binding point falls on an end cell. Measured on the star, frog and human figures: 55 → 0, 15 → 0 and 3 → 0 binding points without a mirror partner.
+- Binding is slightly denser than before (the star has 80 binding points instead of 55), since both halves of a float are bound alike.
+
+### Added
+- **Extended Vector & Industrial Textile Exporters (`engine/exporters.js`, `pages/studio/`):**
+  - Added pure-JS zero-dependency encoders for **20 professional formats**: Native Vector **PDF 1.4**, Flat-Colour **CAD SVG**, **1-bit 300 DPI TIFF**, **24-bit BMP**, Jacquard **EP / WEA / S01 / DAT**, and Embroidery **DST / PES / EXP / JEF / VP3** (plus **WIF / SVG / JPG / TXT / CSV / JSON / LaTeX**).
+  - Added **Stitch / Dot Matrix / Vector** 3-view preview modes, crisp dark cell-to-cell separators, flat vivid default (daylight gradient OFF by default), `＋`/`－` precision zoom (`0.5×–6.0×`), reusable **Motif Unit Library** (`engine/storage.js`), **2-Level Motif Taxonomy** (`传统纹样` 6 subcategories + `创新纹样`), **Creator Attribution**, and built-in **Tool Usage Tutorial**.
+  - Added **4-Tab Platform Architecture** (`文化介绍` / `织锦学习` / `符号及创作` / `我的`), full bilingual EN/ZH parity (including `wx.setTabBarItem` sync across all 4 tabs), compliance **Filing & Team Credits Footer** (`Hasan T Abbas`, `唐劭岩（Tang Shaoyan）`, `符桂英`, `王芳`, `杨美娇`), and `Dialogs/` packaging exclusion.
+  - Added **Warp Jacquard (经线提花 · 双层经线 · 田字格)** across Studio and the 180-cell Chart Designer (`WARP_JACQUARD_PRESETS`, `buildWarpJacquardColumnHexes`, column-locked dual-layer rendering, binary warp pick-up tool, and yin-yang complementary back face), plus cleaned up single-face weft brocade back-pass rendering (`engine/renderer.js`).
+  - Added **On-Device Traditional Symbol Recognizer** (`engine/symbol-recognizer.js`) matching photographed or hand-drawn motifs against documented traditional Li symbols with Top-3 confidence scores, cultural meaning, and 1-tap standard motif apply.
+  - Upgraded **Creator Registration** (`engine/auth.js`, `pages/mine/`) with phone validation, certificate type & photo upload (`非遗传承人证 / 职业技能证 / 教师资格证`), profile visibility toggle, and automatic **Free Open-Source (AGPLv3) vs Commercial Tier** assignment.
+  - Added **3-Tier Work Archive & Publication Settings** (`engine/storage.js`: `private / public_free / public_paid` with CNY license fee & purchasable license preview card) and **Member UGC Submission + Platform Review Queue** (`engine/ugc.js` on `pages/culture/`, `pages/learn/`, and `pages/mine/`).
+  - Added `devtools`-only Canvas 2D safe-area workaround & haptic shake guard so WeChat DevTools 2.x simulators debug cleanly (zero impact on real devices).
+  - Added project task roadmap (`ROADMAP.md`).
+  - Removed the confusing **Back / Face** toggle button from the Studio canvas (weaving back carries vary by artisan technique) and fixed **Draft (`织稿`)** parity & interactivity: removed phantom black `backties` blobs from empty ground cells, always render the full active cloth 1:1 in Draft mode, and wired full **90° Rotation (`↻ 旋转`)**, **Zoom (`＋ / －`)**, and pinch/pan support into `renderDraft()` (`engine/renderer.js`, `pages/studio/`).
+  - **True Vertical Narrow-Belt Weaving & User-Selectable Grid/Weave Direction (`app.js`, `engine/pinzi.js`, `pages/studio/`):** upgraded `织锦腰带` (`belt`) to weave bottom-to-top along vertical warps by default (`weaveDir: 'auto' → 'vertical'`, upright vertically stacked motif registers with horizontal bead dividers & vertical top/bottom fringes, matching real Hainan Li backstrap narrow-belt weaving), and added a 3-way **`格子与织造方向` (`自动 / 横向织锦 / 纵向织带`)** selector in Craft Tab 1 so artisans can switch lattice/weave orientation on any format.
+  - **Studio Top-Bar Capsule Overlap Fix (`pages/studio/index.wxss`):** tightened `.top-bar`, `.nav-pill`, `.icon-pill`, and `.export-pill` flex sizing so `导出` never overlaps WeChat's right capsule (`••• ○`) on narrow screens even when Undo (`↩`) is active.
+  - **macOS / Laptop Desktop WeChat Deep Adaptation (`app.js`, `app.wxss`, all 5 pages + `packages/artisan/spec`):**
+    - Separated compact Mac windows (`isDesktop`, e.g. 414×736) from wide MacBook / laptop screens (`isWideDesktop`, `>= 760px`) and prevented wide laptops from colliding with short-phone `.is-landscape` rules or auto-rotating vertical belts sideways.
+    - Built a true **Split-Pane Laptop CAD Workspace** in `pages/studio/` (floating right-hand 396px Glass Inspector sidebar while the live brocade canvas stays visible & interactive on the left, persistent bottom dock tab switching, live `wx.onWindowResize` redraws, `cursor: grab/pointer` + hover feedback, and 1-click `⟲ 复位` view reset).
+    - Built a **2-Column Laptop Chart Designer** in `pages/create/` (480×480px 1:1 square Pinzi/Square drawing pad on the left, live cloth/draft previews & export actions on the right, plus true 340×340px square calibration on compact 414px Mac windows).
+    - Added **`wx.saveFileToDisk`** native macOS Finder / Windows Explorer Save dialog support (`app.saveFileSmart()` & `app.saveImageSmart()`) across all 20 CAD/PDF/SVG/WIF/PNG/JPG/A4-Spec exports, `wx.openDocument` PDF fallback, `app.pickImageSmart()` (`camera` → Mac Finder), and suppressed desktop-unsupported `wx.vibrateShort`.
+- `tests/run.js`: expanded to **101 automated checks** (all passing; main package ~997 KB).
+
+---
+
+## [3.7.0] (2026-12-07)
+
+### Added — Textile CAD Stage 3: Mobile Charting & Organic Reach
+- **Motif Stamp Library for the `181×181` Chart Designer (`engine/motifs.js`, `pages/create/`):**
+  - Added a dedicated **`🔖 印章 / 🔖 Stamp`** mode beside Brush & Eraser in Pinzi Draw with **10 reusable Hainan Li geometric & heritage stamps** (`回纹菱`, `水波纹`, `八角星`, `斜十字`, `叠山纹`, `坡鹿`, `孔雀`, `青蛙`, `大力神`, `椰树`).
+  - Supports **`1× / 2×` scale**, **1-tap `铺满一行` (Tile Row)** horizontal band fill, automatic `L/R` & `T/B` symmetry mirroring, active yarn channel colour mapping, Pinzi even-row parity alignment, and full Undo history.
+- **Soft Product Mockups on Postcard Export (`engine/mockup.js`, `pages/studio/`):**
+  - Added **`文创实物` (`Mockup`)** directly inside the Export sheet with 3 zero-dependency Canvas 2D scenes: **🖼️ 胡桃木画框 (Museum Wall Frame)**, **🧣 丝棉围巾 (Draped Scarf with vertical fold shading)**, and **🛋️ 民族抱枕 (Curved Brocade Cushion)** — rendered live in the Export preview and exported at Print-HD `2400×3000`.
+- **32-Char Remix Code & Pure-JS Scannable QR Badge (`engine/remix-qr.js`, `engine/renderer.js`, `app.js`, `pages/studio/`):**
+  - Added `encodeRemixCode()` / `decodeRemixCode()` packing canonical Studio state (format, palette, fiber, yarn-slot permutation, lattice, warp stripes, figures, seed, symmetry) into a human-typeable **27-char checksummed Base36 code (`LB3-XXXX-XXXX-XXXX-XXXX-XXXX`)**.
+  - Added a pure-JS **ISO/IEC 18004 Version 3-L (`29×29`) QR code generator** (`makeQrMatrix`, `drawQrBadge`) stamped optionally (`📱 附续织二维码`) onto Postcards & Product Mockups, paired with 1-tap **`🔑 复制续织码`** in Export and **`🔑 输入好友 32 位续织码`** in the Style sheet (plus `?remix=` share-link decoding in `app.js`).
+- **Tests (`tests/run.js`):** Expanded to **75 automated checks** verifying all 3 stages end-to-end while keeping the main package compact (~710 KB, well under 1.5 MB).
+
+---
+
+## [3.6.0] (2026-12-07)
+
+### Added — Textile CAD Stage 2: Waist-Loom Mechanics + Pinzi Draw Eraser Tool
+- **Explicit Eraser Tool in Pinzi Draw (`pages/create/`):**
+  - Added a dedicated **`🧽 橡皮 / 🧽 Erase`** toggle pill beside the 5 yarn colours with an active **`1×1 / 3×3`** brush-size switcher, symmetry-aware erasing (`L/R` & `T/B`), undo history, and a dashed terracotta canvas highlight (`doodle-canvas-erasing`) so Eraser mode is unmistakable at a glance.
+- **Bamboo Pick-Up Rod Deduplication & 4-Zone Loom Peg Plan (`engine/pinzi.js`, `engine/renderer.js`, `pages/studio/`):**
+  - Added `extractPatternRodPlan(woven)` deduplicating identical weft-pick sheds into minimum reusable bamboo pick-up rods (`挑花杆清单`), displaying unique rod count and reuse percentage strictly inside Loom Mode (`织稿 → 杆单`).
+  - Upgraded `renderDraft()` with an optional 4-zone loom layout (`showPegPlan`): **Top Warp-Colour Strip (`经纱排列`)**, main counted Pinzi/Square draft, and **Right Bamboo Rod Lifting Matrix (`挑花杆提综矩阵`)** with 1-tap rod row highlighting (`highlightRodId`).
+- **Scrollable 16-to-24-End Weft/Warp Cross-Section Strip (`engine/cross-section.js`, `pages/studio/`):**
+  - Added `buildRowCrossSection()` and `renderCrossSection()` inside Loom Mode (`织稿 → 剖面`), showing vertical warp-end cross-sections, plain-weave ground tabby interlacement, top-face supplementary pattern weft floats (`单面织`), amber tie-down lock points (`挑线固结`), discontinuous back carries (`背面过线`), and Pinzi odd-row half-brick stagger.
+  - Tap any row directly on the Draft canvas or step `▲ / ▼` & scroll `◀ / ▶` across warp ends in real time.
+- **Warp-Stripe Sequence Builder (`app.js`, `engine/pinzi.js`, `pages/studio/`):**
+  - Added a dedicated **`经纱彩条` (Warp Stripes)** tab inside the existing `配色` (Yarn) drawer with 4 authentic Hainan Li presets (`默认素边`, `红金织边`, `五彩筒裙`, `靛白细条`), tap-to-add/cycle/remove counted warp-end recipes (`1 / 2 / 4 / 6 根`), and **`仅左右织边` (Selvedges) / `满幅经纱彩条` (Full Skirt)** modes — automatically syncing with live cloth weaving, Draft top warp strip, vertical fringes, and Stage 1's Backstrap-Loom Yarn Calculator.
+- **Tests (`tests/run.js`):** Expanded to **71 automated checks**; main package remains compact at **695 KB** (well under 1.5 MB).
+
+---
+
+## [3.5.0] (2026-12-07)
+
+### Added — Textile CAD Stage 1: Yarn Materiality, Dialect Colorways, Diagnostic Float Checker & Artisan Spec Subpackage
+- **Canonical State Schema & Subpackage Split (`app.json`, `app.js`):**
+  - Persisted `fiberProfile`, `yarnSlotOrder` (`[0,1,2,3,4]`), `gauge` (`crimpPct`, `loomWasteCm`, `fringeCm`, `maxFloatWarn`), and optional postcard `sealText` locally via `wx.setStorageSync`.
+  - Registered lazy-loaded WeChat subpackage `packages/artisan` (`packages/artisan/spec/index`), keeping the main package at **652 KB** (well under WeChat's 2 MB limit).
+  - Capped live Studio canvas DPR at `2` (`Math.min(2, pixelRatio)`) to maintain locked 60 FPS on mid-range Android devices while keeping Print-HD PNG exports sharp.
+- **Pre-Baked Yarn Fiber Profiles (`engine/fibers.js`, `engine/renderer.js`, `pages/studio/`):**
+  - Added 4 authentic Hainan fiber material profiles (**手纺土棉 Handspun Cotton**, **黎族木棉 Kapok**, **精梳细棉 Combed Cotton**, **桑蚕丝线 Mulberry Silk**) with pre-baked `32×16` offscreen sprite caching (`source-atop` LRU-32 tint cache) and fiber-specific slub, sheen, twist pitch, and linear density factors, controlled via a compact material pill strip inside the existing `配色` (Yarn) drawer.
+- **5 Hainan Li Dialect Colorways & O(1) Yarn Slot Swapping (`engine/palettes.js`, `engine/thumb.js`, `engine/pinzi.js`, `pages/studio/`):**
+  - Added `DIALECT_COLORWAYS` (Ha 哈 / Qi 杞 / Run 润 / Sai 赛 / Meifu 美孚) with live `renderColorwayThumb()` indexed PNG mini-previews of the user's active pattern (zero extra `<canvas>` allocations).
+  - Added O(1) `applyYarnSlotOrder()` yarn channel permutation (`🔄 换纱序` rotate + tap-two-swatches-to-swap + reset) without mutating stitch geometry.
+- **Read-Only Diagnostic Float Checker (`engine/pinzi.js`, `engine/renderer.js`, `pages/studio/`):**
+  - Added `scanLongFloats(woven, threshold)` and a compact Loom Mode (`织稿`) status pill cycling `关 / >5 / >3 / >7` to highlight over-long floats in amber/red on the Draft grid without auto-binding or altering `通经断纬` contours.
+- **Artisan Spec Sheet, Backstrap-Loom Yarn Calculator & Tap-to-Edit Postcard Seal (`packages/artisan/`, `engine/renderer.js`, `pages/studio/`):**
+  - Added `packages/artisan/calc.js` and `packages/artisan/spec-renderer.js` computing finished `cm × cm`, warp ends, ground/pattern picks, EPI/PPI, unique pattern rods, and per-colour meters & grams (factoring configurable crimp `10–15%`, waist-loom tie-on waste `30–50 cm`, fringe, back carries/turns, and fiber `tex`), with A4 `1654×2339` PNG export and 1-tap `.wif` sharing via `wx.shareFileMessage`.
+  - Added optional tap-to-edit weaver signature seal (`无印章 | 黎锦 | 自定义 1–4 字`, default empty so postcards remain watermark-free) plus a subtle studio colophon on Postcard exports.
+- **Tests (`tests/run.js`):** Expanded to **67 automated checks** verifying all Stage 1 capabilities, WXML handler parity across Studio & `packages/artisan/spec`, and main-package size budget (`< 1.5 MB`).
+
+---
+
+## [3.4.3] (2026-12-07)
+
+### Fixed — Subdivision Flag Emoji Rendering (`🏴󠁧󠁢󠁳󠁣󠁴󠁿`, `🏴󠁧󠁢󠁥󠁮󠁧󠁿`, `🏴󠁧󠁢󠁷󠁬󠁳󠁿`) on Exported Postcards & Share Cards
+- **Inline vector subdivision flags (`engine/renderer.js`):** Added `fillTextWithFlags()` and `drawInlineSubdivisionFlag()` so Unicode tag-sequence subdivision flags (such as the Scottish Saltire `🏴󠁧󠁢󠁳󠁣󠁴󠁿` in `"with ❤️ from 🏴󠁧󠁢󠁳󠁣󠁴󠁿"`, plus `🏴󠁧󠁢󠁥󠁮󠁧󠁿` and `🏴󠁧󠁢󠁷󠁬󠁳󠁿`) render as crisp rounded-corner vector flags inline on Canvas 2D exports instead of falling back to a bare black flag `🏴` on Android/iOS Skia.
+- **Input length headroom (`pages/studio/index.wxml`):** Raised custom postcard title & subtitle `maxlength` from `48` to `80` so multi-codepoint emoji sequences never truncate mid-tag.
+- **Tests (`tests/run.js`):** Expanded to **59 automated checks** verifying inline vector Saltire rendering on Postcard exports.
+
+---
+
+## [3.4.2] (2026-12-07)
+
+### Fixed — Authentic Horizontal Repp Ground Ridges Parallel to Pattern Weft Floats (`经面纬棱`)
+- **Textile-accurate ground weave orientation (`engine/renderer.js`, `engine/pinzi.js`):**
+  - Replaced perpendicular vertical ground `warpRib` stripes with **horizontal warp-faced plain-weave repp ridges (`经面纬棱`)** running **parallel** to the supplementary pattern weft floats (matching physical Hainan Li backstrap brocades, where tightly packed vertical warp ends arch sharply over each firmly beaten horizontal weft pick to produce prominent horizontal ridges with crisp dark weft-to-weft troughs).
+  - Preserved 100% of warp-dyed ikat (`美孚扎染`), warp stripes (`field:stripes`), and multi-stripe vertical selvedges by scanning horizontal runs per row, added subtle micro warp-end interlacement grain at macro zoom (`detail >= 3`), and tuned float thickness (`0.84 * Py`) so consecutive pattern rows sit cleanly on their matching horizontal ridges.
+  - Added matching horizontal repp grooves to vector SVG exports (`generateSvg()`).
+- **Tests (`tests/run.js`):** Expanded to **58 automated checks** verifying horizontal repp ridge orientation (`horizGround > 80 && vertGround === 0`).
+
+---
+
+## [3.4.1] (2026-12-07)
+
+### Added & Fixed — 5-Colour Draw Palette, Centered Mirror Axis, Glitch-Free Pinch/Pan, Aligned Yarns, Left-to-Right Loom Animation & Inherent Photo Symmetry
+- **5-Colour Draw Palette (`pages/create/`, `engine/palettes.js`, `engine/pinzi.js`, `engine/storage.js`, `engine/renderer.js`):**
+  - Expanded the Pinzi/Square Chart Designer from 3 to **5 distinct yarn colours** (`getPaletteBrushHexes`, values `1..5` + eraser `0`), preserved end-to-end across RLE local persistence, live previews, Studio cloth weaving (`customSlots`), and printable numbered PNG chart legends.
+- **Exact Dead-Center Mirror Axis (`pages/create/index.js`, `pages/create/index.wxml`):**
+  - Switched chart presets to odd dimensions (`21`, `41`, `61`, `91`, `121`, **`181` cells**) and aligned the vertical & horizontal dashed gold symmetry axes to the exact mathematical reflection coordinates `(mirrorAxisX, mirrorAxisY)`, hiding each axis cleanly when its mirror toggle is off.
+- **Glitch-Free 2-Finger Pinch (Zoom In & Out) & 1-Finger Drag Pan (`pages/studio/index.js`):**
+  - Replaced cropped viewport snapshots with an **uncropped full-cloth (`1.0×`, transparent backdrop) offscreen bitmap cache (`ensureFullClothCache`)** so zooming out from `3×` to `0.6×` or dragging with 1 finger never reveals clipped edges or blank voids, while keeping 2-finger pinch strictly for zooming in/out and 1-finger drag strictly for panning.
+- **Grid-Aligned Thread & Yarn Rendering (`engine/renderer.js`):**
+  - Removed random vertical yarn `waver` jitter, centered float body/rim/shadow symmetrically on the exact row centerline `(run.r + 0.5) * Py`, and inset diagonal S-twist shear bounds (`twistInset`) so twist grooves never protrude past cell boundaries.
+- **Left-to-Right Backstrap Loom Animation (`engine/renderer.js`, `pages/studio/index.js`):**
+  - Rebuilt `▶ 织一遍` (`onWeaveAnimate`) to weave authentically from **left to right** across taut bare unwoven warp threads, simulating the open shed (`梭口`), pulsing rosewood sword beater (`打纬木刀`), bamboo pattern heddle rod (`挑花竹竿`), and vertically sweeping bamboo shuttle (`竹梭`) trailing active pattern weft.
+- **Inherent Symmetry Detection & 1-Tap Override on Photo Upload (`engine/importer.js`, `pages/create/`):**
+  - Added `detectInherentSymmetry()` plus consensus `mirrorGridX()` and `mirrorGridQuad()` (healing single-side lighting dropouts while discarding isolated 1-brick dust), automatically suggesting L/R or 4-way symmetry on photo upload and exposing 1-tap `原图 / 左右对称 / 四向对称` controls directly on Card 1.
+- **Tests (`tests/run.js`):** Expanded to **57 automated checks** verifying all 6 upgrades.
+
+---
+
+## [3.4.0] (2026-12-07)
+
+### Added & Fixed — Artisan Weaver Feedback (Exact Diamond Symmetry, Realistic Warp-Faced Ground & 180-Cell Downloadable Chart Designer)
+- **Eliminated half-brick diamond asymmetry across all procedural bands & fields (`engine/pinzi.js`):**
+  - Added `wrapSym()` and lattice-aligned coordinates (`xReal = c + rowOffset(lattice, r)`) with exact Pinzi half-step Manhattan metric (`2*|u| + |dy|`) across `drawOpenDiamondBand` (`鸟鹿多层锦` diamond band), `composeHeritageDiamond` (`满地回纹锦`), all 8 `drawBand` borders, `drawSerratedZigzagBand`, and central `diamonds`, `medallions`, and `crosses` fields.
+  - Every diamond, nested lozenge, star-flower border, and chevron is now **100% left-right & top-bottom mirror-symmetric** (`asymRows = 0`) on both Pinzi (`品字斜格`) and Square (`标准方格`) lattices with zero half-brick lean or stray half-cell gaps.
+- **Authentic warp-faced ground rendering (`engine/renderer.js`):**
+  - Replaced the loud high-contrast macro checkerboard ground with **continuous parallel warp ribs and subtle matte plain-weave undulation** matching real single-face Hainan Li brocade textiles.
+- **Artisan 180-Cell Downloadable Chart Designer (`pages/create/`, `engine/renderer.js`, `engine/storage.js`):**
+  - Expanded the Chart Designer grid up to **`180×180` cells** (`21`, `41`, `61`, `91`, `121`, `180` presets + `±10` stepper), with **viewport-culled 60 FPS rendering**, **`1×–8×` Zoom + 2-finger pinch/pan directly on the grid**, **5-cell & 10-cell bold graph-paper counting guides**, and **4-way symmetry (`↔ 左右` + `↕ 上下` mirror)**.
+  - Fixed grid-mode alignment: switching between **`品字格 (Pinzi)`** and **`标准方格 (Square)`** now faithfully preserves the chosen lattice in live previews AND when weaving into the Studio cloth (never forcing Pinzi onto Square drawings).
+  - Added **1-tap `📥 下载高清图纸 (Save Chart PNG)`** powered by `renderArtisanChart()` (up to **`2880×3100 px`**, numbered row/column margins every 5/10 cells, yarn stitch-count legend, zero watermark) so weavers can download and weave directly from their chart.
+  - Upgraded `engine/storage.js` with Run-Length Encoding (`encodeRowRle` / `decodeRowRle`) so `180×180` drafts persist compactly across WeChat interruptions.
+- **Tests (`tests/run.js`):** Expanded to **54 automated checks** including mathematical zero-asymmetry proofs on both Pinzi & Square lattices and a `180×180` RLE persistence + `2880×3100` chart render check.
+
+---
+
 ## [3.3.4] (2026-12-06)
 
 ### Improved — Panoramic Brocade Recognition Accuracy, 60 FPS Pinch-to-Zoom & Print-HD PNG Exports

@@ -1,20 +1,30 @@
 {
   "description": "织锦小工坊 · Li Brocade Studio (Pinzi Loom + Photo/File Motif Import)",
+  "cloudfunctionRoot": "cloudfunctions/",
   "packOptions": {
     "ignore": [
       {
-        "type": "file",
-        "value": "README.md"
+        "value": "cloudfunctions",
+        "type": "folder"
       },
       {
-        "type": "suffix",
-        "value": ".md"
+        "value": "README.md",
+        "type": "file"
       },
       {
-        "type": "folder",
-        "value": "tests"
+        "value": ".md",
+        "type": "suffix"
+      },
+      {
+        "value": "tests",
+        "type": "folder"
+      },
+      {
+        "value": "Dialogs",
+        "type": "folder"
       }
-    ]
+    ],
+    "include": []
   },
   "setting": {
     "es6": true,
@@ -28,11 +38,24 @@
       "disablePlugins": [],
       "outputPath": ""
     },
-    "ignoreUploadUnusedFiles": true
+    "ignoreUploadUnusedFiles": true,
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "packNpmManually": false,
+    "packNpmRelationList": [],
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false
   },
   "compileType": "miniprogram",
   "libVersion": "3.4.0",
   "appid": "touristappid",
   "projectname": "librocade-wechat-mp",
-  "condition": {}
+  "condition": {},
+  "simulatorPluginLibVersion": {},
+  "editorSetting": {}
 }

@@ -899,11 +899,232 @@ function getMotifCulture(id) {
   };
 }
 
+// =========================================================================
+// STAGE 3: REUSABLE MOTIF STAMP LIBRARY FOR 181x181 CHART DESIGNER
+// =========================================================================
+
+const GEOMETRIC_STAMPS = {
+  diamond: parseAscii([
+    '....1....',
+    '...121...',
+    '..1.2.1..',
+    '.1..3..1.',
+    '12.313.21',
+    '.1..3..1.',
+    '..1.2.1..',
+    '...121...',
+    '....1....'
+  ]),
+  zigzag: parseAscii([
+    '..1.....1..',
+    '.121...121.',
+    '1..21.12..1',
+    '....121....',
+    '.....1.....'
+  ])
+};
+
+const STAMP_LIBRARY = [
+  { id: 'diamond', nameZh: '回纹菱', nameEn: 'Diamond', icon: '❖' },
+  { id: 'zigzag',  nameZh: '水波纹', nameEn: 'Wave',    icon: '〰️' },
+  { id: 'star',    nameZh: '八角星', nameEn: '8-Star',  icon: '✴️' },
+  { id: 'saltire', nameZh: '斜十字', nameEn: 'Cross',   icon: '✖️' },
+  { id: 'hill',    nameZh: '叠山纹', nameEn: 'Hill',    icon: '⛰️' },
+  { id: 'deer',    nameZh: '坡鹿',   nameEn: 'Deer',    icon: '🦌' },
+  { id: 'peacock', nameZh: '孔雀',   nameEn: 'Peacock', icon: '🦚' },
+  { id: 'frog',    nameZh: '青蛙',   nameEn: 'Frog',    icon: '🐸' },
+  { id: 'human',   nameZh: '大力神', nameEn: 'Hero',    icon: '🧍' },
+  { id: 'coconut', nameZh: '椰树',   nameEn: 'Palm',    icon: '🌴' }
+];
+
+function getStampMotif(stampId) {
+  if (GEOMETRIC_STAMPS[stampId]) return GEOMETRIC_STAMPS[stampId];
+  return getFigure(stampId || 'star');
+}
+
+/**
+ * Stamp a reusable motif onto a Chart Designer grid (`rows: Uint8Array[]` of size N x N),
+ * respecting Pinzi odd-row stagger, active brush channel (1..5), scale (1 | 2), and L/R + T/B mirrors.
+ * Returns count of modified bricks.
+ */
+function stampMotifOntoDoodleGrid(rows, N, stampMotif, centerR, centerC, opts = {}) {
+  if (!rows || !stampMotif || !stampMotif.rows) return 0;
+  const pinzi = !!opts.pinzi;
+  const mirrorLR = !!opts.mirrorLR;
+  const mirrorTB = !!opts.mirrorTB;
+  const scale = opts.scale === 2 ? 2 : 1;
+  const baseBrush = Math.max(1, Math.min(5, Number(opts.brush) || 1));
+
+  const sw = stampMotif.w * scale;
+  const sh = stampMotif.h * scale;
+  let r0 = Math.round(centerR) - Math.floor(sh / 2);
+  if (pinzi && (r0 & 1) === 1) r0 -= 1; // keep even-row anchor so Pinzi shapes never lean
+  const c0 = Math.round(centerC) - Math.floor(sw / 2);
+
+  let changed = 0;
+  const put = (r, c, val) => {
+    if (r < 0 || r >= N) return;
+    const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
+    if (c < 0 || c >= maxC) return;
+    if (rows[r][c] !== val) {
+      rows[r][c] = val;
+      changed++;
+    }
+  };
+
+  const stampAt = (dr, dc, val) => {
+    const r = r0 + dr;
+    const c = c0 + dc;
+    if (r < 0 || r >= N) return;
+    const maxC = (pinzi && (r & 1) === 1) ? (N - 1) : N;
+    put(r, c, val);
+    if (mirrorLR) put(r, maxC - 1 - c, val);
+    if (mirrorTB) {
+      const mirrorMaxR = (pinzi && (N & 1) === 0) ? (N - 2) : (N - 1);
+      const mr = mirrorMaxR - r;
+      if (mr >= 0 && mr < N) {
+        const mMaxC = (pinzi && (mr & 1) === 1) ? (N - 1) : N;
+        put(mr, c, val);
+        if (mirrorLR) put(mr, mMaxC - 1 - c, val);
+      }
+    }
+  };
+
+  for (let mr = 0; mr < stampMotif.h; mr++) {
+    const srcRow = stampMotif.rows[mr];
+    for (let mc = 0; mc < stampMotif.w; mc++) {
+      const s = srcRow[mc];
+      if (!s) continue;
+      const paintVal = ((baseBrush - 1 + (s - 1)) % 5) + 1;
+      for (let sy = 0; sy < scale; sy++) {
+        for (let sx = 0; sx < scale; sx++) {
+          stampAt(mr * scale + sy, mc * scale + sx, paintVal);
+        }
+      }
+    }
+  }
+  return changed;
+}
+
+// =========================================================================
+// PHASE 2.1: 2-LEVEL MOTIF TAXONOMY (一级+二级分类) & CREATOR ATTRIBUTION
+// =========================================================================
+const TRADITIONAL_SUB_IDS = {
+  traditional_animal: ['deer', 'frog', 'peacock', 'turtle', 'goat', 'elk', 'duck', 'kingfisher', 'crab', 'fish', 'bird', 'ox', 'lizard', 'butterfly'],
+  traditional_plant: ['sapling', 'banyan', 'coconut', 'pine'],
+  traditional_human: ['human', 'ancestors', 'house', 'roads'],
+  traditional_tool: ['loom', 'sync', 'pointer'],
+  traditional_auspicious: ['star', 'twindiamond', 'spiralfrog', 'spiral'],
+  traditional_symbol: ['saltire', 'hill', 'sun', 'moon']
+};
+
+const _traditionalIdSet = new Set();
+for (const ids of Object.values(TRADITIONAL_SUB_IDS)) {
+  for (const id of ids) _traditionalIdSet.add(id);
+}
+
+const INNOVATIVE_ORIGINAL_IDS = FIGURE_LIST
+  .map((f) => f.id)
+  .filter((id) => !_traditionalIdSet.has(id) || (FIGURE_META[id] && FIGURE_META[id].category === 'newstyle'));
+
+const MOTIF_TAXONOMY = [
+  {
+    id: 'traditional',
+    nameZh: '传统纹样',
+    nameEn: 'Traditional',
+    subcategories: [
+      { id: 'traditional_animal', nameZh: '动物纹样', nameEn: 'Animals', figureIds: TRADITIONAL_SUB_IDS.traditional_animal },
+      { id: 'traditional_plant', nameZh: '植物纹样', nameEn: 'Plants', figureIds: TRADITIONAL_SUB_IDS.traditional_plant },
+      { id: 'traditional_human', nameZh: '人文组合纹样', nameEn: 'Human & Culture', figureIds: TRADITIONAL_SUB_IDS.traditional_human },
+      { id: 'traditional_tool', nameZh: '农具纹样', nameEn: 'Tools & Craft', figureIds: TRADITIONAL_SUB_IDS.traditional_tool },
+      { id: 'traditional_auspicious', nameZh: '吉祥纹样', nameEn: 'Auspicious', figureIds: TRADITIONAL_SUB_IDS.traditional_auspicious },
+      { id: 'traditional_symbol', nameZh: '雷电等特殊符号纹样', nameEn: 'Symbols & Lightning', figureIds: TRADITIONAL_SUB_IDS.traditional_symbol }
+    ]
+  },
+  {
+    id: 'innovative',
+    nameZh: '创新纹样',
+    nameEn: 'Innovative',
+    subcategories: [
+      { id: 'innovative_original', nameZh: '自主创新纹样', nameEn: 'Original Creations', figureIds: INNOVATIVE_ORIGINAL_IDS }
+    ]
+  }
+];
+
+function getTaxonomyFigures(primaryId, subId) {
+  const pri = MOTIF_TAXONOMY.find((p) => p.id === primaryId) || MOTIF_TAXONOMY[0];
+  const sub = pri.subcategories.find((s) => s.id === subId) || pri.subcategories[0];
+  return sub.figureIds
+    .map((id) => FIGURE_META[id])
+    .filter(Boolean)
+    .map((m) => ({ id: m.id, nameZh: m.nameZh, nameEn: m.nameEn }));
+}
+
+function getMotifTaxonomy(figId, customMotif) {
+  if (figId === 'custom') {
+    const priId = (customMotif && customMotif.primaryCat) || 'innovative';
+    const pri = MOTIF_TAXONOMY.find((p) => p.id === priId) || MOTIF_TAXONOMY[1];
+    const subId = (customMotif && customMotif.subCat) || pri.subcategories[0].id;
+    const sub = pri.subcategories.find((s) => s.id === subId) || pri.subcategories[0];
+    const creator = (customMotif && customMotif.creator && String(customMotif.creator).trim()) || '';
+    return {
+      primaryId: pri.id,
+      primaryZh: pri.nameZh,
+      primaryEn: pri.nameEn,
+      subId: sub.id,
+      subZh: sub.nameZh,
+      subEn: sub.nameEn,
+      creator,
+      labelZh: `${pri.nameZh} · ${sub.nameZh}${creator ? ' · 署名：' + creator : ''}`,
+      labelEn: `${pri.nameEn} · ${sub.nameEn}${creator ? ' · By ' + creator : ''}`
+    };
+  }
+  for (let i = 0; i < MOTIF_TAXONOMY.length; i++) {
+    const pri = MOTIF_TAXONOMY[i];
+    for (let j = 0; j < pri.subcategories.length; j++) {
+      const sub = pri.subcategories[j];
+      if (sub.figureIds.indexOf(figId) >= 0) {
+        const meta = FIGURE_META[figId];
+        const isHeritage = meta && meta.category === 'heritage';
+        const creator = isHeritage ? '海南黎族传统文献' : 'Li Brocade Studio';
+        return {
+          primaryId: pri.id,
+          primaryZh: pri.nameZh,
+          primaryEn: pri.nameEn,
+          subId: sub.id,
+          subZh: sub.nameZh,
+          subEn: sub.nameEn,
+          creator,
+          labelZh: `${pri.nameZh} · ${sub.nameZh}`,
+          labelEn: `${pri.nameEn} · ${sub.nameEn}`
+        };
+      }
+    }
+  }
+  return {
+    primaryId: 'innovative',
+    primaryZh: '创新纹样',
+    primaryEn: 'Innovative',
+    subId: 'innovative_original',
+    subZh: '自主创新纹样',
+    subEn: 'Original Creations',
+    creator: 'Li Brocade Studio',
+    labelZh: '创新纹样 · 自主创新纹样',
+    labelEn: 'Innovative · Original Creations'
+  };
+}
+
 module.exports = {
   FIGURE_CATEGORIES,
   FIGURE_META,
   FIGURE_LIST,
+  MOTIF_TAXONOMY,
+  getTaxonomyFigures,
+  getMotifTaxonomy,
+  STAMP_LIBRARY,
   getFigure,
+  getStampMotif,
+  stampMotifOntoDoodleGrid,
   getMotifCulture,
   CENTRE_MODES,
   BANDS,

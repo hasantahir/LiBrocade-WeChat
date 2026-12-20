@@ -14,6 +14,24 @@
   display: block;
 }
 
+/* DevTools 2.x simulator workaround: keep native Canvas 2D clear of floating UI & sheets (real devices unaffected) */
+.full-canvas-devtools {
+  position: fixed;
+  top: 128px;
+  left: 12px;
+  right: 78px;
+  bottom: 216px;
+  width: auto;
+  height: auto;
+}
+
+.full-canvas-devtools-hidden {
+  left: -200vw;
+  right: auto;
+  width: 1px;
+  height: 1px;
+}
+
 /* Perceived-Speed Woven Cloth Skeleton Overlay */
 .cloth-skeleton {
   position: fixed;
@@ -22,7 +40,7 @@
   top: 0;
   bottom: 0;
   z-index: 12;
-  background: #DCD1BE;
+  background: #EFE9DF;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -79,45 +97,56 @@
 /* Floating Top Navigation Bar — physical px aligned with WeChat capsule, guaranteed zero overflow */
 .top-bar {
   position: fixed;
-  left: 12px;
+  left: 10px;
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
+  box-sizing: border-box;
   z-index: 30;
 }
 
 .top-actions {
-  gap: 6px;
+  gap: 4px;
   height: 100%;
   flex-shrink: 0;
 }
 
 .nav-pill {
   height: 100%;
-  padding: 0 11px;
+  padding: 0 8px;
   border-radius: 999px;
   display: inline-flex;
   flex-direction: row;
   align-items: center;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
   white-space: nowrap;
 }
 
+.nav-brand-logo {
+  width: 32rpx;
+  height: 30rpx;
+  margin-right: 8rpx;
+  flex-shrink: 0;
+}
+
 .nav-brand {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   color: #161C26;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.1px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-divider {
   width: 1px;
-  height: 12px;
+  height: 11px;
   background: rgba(22, 28, 38, 0.16);
-  margin: 0 7px;
+  margin: 0 5px;
   flex-shrink: 0;
 }
 
@@ -129,13 +158,13 @@
 }
 
 .icon-pill {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 13px;
   color: #161C26;
   flex-shrink: 0;
 }
@@ -150,13 +179,13 @@
 }
 
 .export-pill {
-  height: 30px;
-  padding: 0 12px;
+  height: 28px;
+  padding: 0 9px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   color: #161C26;
   white-space: nowrap;
@@ -301,6 +330,25 @@
 .float-btn-active {
   background: rgba(183, 71, 58, 0.90) !important;
   color: #FFFDF9 !important;
+}
+
+.zoom-step-row {
+  display: flex;
+  flex-direction: row;
+  gap: 8rpx;
+  width: 100%;
+}
+
+.float-zoom-btn {
+  flex: 1;
+  min-width: 52rpx;
+  height: 52rpx;
+  border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26rpx;
+  font-weight: 700;
 }
 
 /* Draft Controls + Row-by-Row Weaver's Companion Bar */
@@ -1253,6 +1301,12 @@
   border-radius: 999px;
 }
 
+.is-landscape .nav-brand-logo {
+  width: 18px;
+  height: 17px;
+  margin-right: 5px;
+}
+
 .is-landscape .nav-brand {
   font-size: 13px;
   letter-spacing: 0.2px;
@@ -1779,4 +1833,764 @@
 }
 .care-mode .stepper-sub {
   font-size: 23rpx;
+}
+
+/* ==================== STAGE 1 TEXTILE CAD CONTROLS ==================== */
+
+/* Loom Mode Read-Only Diagnostic Float Checker Pill */
+.float-diag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 20rpx;
+  margin-bottom: 10rpx;
+  border-radius: 999rpx;
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #243447;
+  align-self: center;
+}
+
+.float-diag-warn {
+  background: rgba(254, 243, 199, 0.94);
+  border: 1rpx solid rgba(217, 119, 6, 0.45);
+  color: #92400E;
+}
+
+.float-diag-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 999rpx;
+  background: #9CA3AF;
+}
+
+.float-diag-dot.dot-ok {
+  background: #16A34A;
+}
+
+.float-diag-dot.dot-warn {
+  background: #DC2626;
+}
+
+.float-diag-sep {
+  opacity: 0.45;
+}
+
+.float-diag-mode {
+  color: #B7473A;
+}
+
+/* Yarn Fiber Material Pill Strip (inside Yarn Drawer) */
+.fiber-strip {
+  display: flex;
+  flex-direction: row;
+  gap: 10rpx;
+  margin-bottom: 18rpx;
+}
+
+.fiber-pill {
+  flex: 1;
+  text-align: center;
+  padding: 12rpx 6rpx;
+  border-radius: 16rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1rpx solid rgba(22, 28, 38, 0.10);
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #374151;
+}
+
+.fiber-pill-active {
+  background: #1E2A38;
+  color: #FFFDF8;
+  border-color: #1E2A38;
+}
+
+/* O(1) Yarn Slot Swapper Card */
+.slot-swap-card {
+  background: rgba(22, 28, 38, 0.045);
+  border-radius: 20rpx;
+  padding: 14rpx 18rpx;
+  margin-bottom: 18rpx;
+}
+
+.swap-mini-btn {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #374151;
+}
+
+.swap-mini-primary {
+  background: #B7473A;
+  color: #FFFDF8;
+}
+
+.swatch-slot-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 10rpx;
+}
+
+.swatch-slot-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4rpx;
+  padding: 8rpx 4rpx;
+  border-radius: 14rpx;
+  border: 2rpx solid transparent;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.swatch-slot-picked {
+  border-color: #B7473A;
+  background: rgba(183, 71, 58, 0.12);
+}
+
+.swatch-slot-dot {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid rgba(22, 28, 38, 0.22);
+}
+
+.swatch-slot-num {
+  font-size: 18rpx;
+  font-weight: 700;
+  color: #6B7280;
+}
+
+/* 5 Hainan Li Dialect Colorway Variant Strip */
+.dialect-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.dialect-row {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 14rpx;
+  padding: 4rpx 2rpx 8rpx;
+}
+
+.dialect-card {
+  width: 132rpx;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10rpx 8rpx;
+  border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.72);
+  border: 2rpx solid transparent;
+  flex-shrink: 0;
+}
+
+.dialect-card-active {
+  border-color: #B7473A;
+  background: rgba(183, 71, 58, 0.10);
+}
+
+.dialect-thumb {
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 12rpx;
+  background: #203E60;
+  margin-bottom: 6rpx;
+}
+
+.dialect-name {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: #1E2A38;
+}
+
+.dialect-sub {
+  font-size: 18rpx;
+  color: #6B7280;
+}
+
+/* Artisan Spec Sheet Subpackage Entry Card (inside Export -> Loom Files tab) */
+.spec-entry-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 22rpx;
+  margin-bottom: 18rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #243447 0%, #1B2736 100%);
+  color: #FCFBF8;
+  box-shadow: 0 6rpx 16rpx rgba(27, 39, 54, 0.16);
+}
+
+.spec-entry-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  flex: 1;
+}
+
+.spec-entry-title {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #FCFBF8;
+}
+
+.spec-entry-sub {
+  font-size: 20rpx;
+  color: rgba(252, 251, 248, 0.76);
+}
+
+.spec-entry-arrow {
+  font-size: 38rpx;
+  font-weight: 600;
+  color: #E8DFB8;
+  margin-left: 12rpx;
+}
+
+/* ==================== STAGE 2 WAIST-LOOM MECHANICS ==================== */
+
+.loom-subpanel {
+  width: calc(100vw - 48rpx);
+  max-width: 680rpx;
+  border-radius: 22rpx;
+  padding: 14rpx 18rpx;
+  margin-bottom: 10rpx;
+  box-sizing: border-box;
+}
+
+.loom-subhead {
+  margin-bottom: 10rpx;
+}
+
+.loom-sub-title {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #1E2A38;
+}
+
+.loom-clear-link {
+  font-size: 21rpx;
+  font-weight: 600;
+  color: #B7473A;
+}
+
+/* Bamboo Pick-Up Rod Checklist */
+.rod-list-scroll {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.rod-chip-row {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 10rpx;
+  padding: 2rpx 0 4rpx;
+}
+
+.rod-chip {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 8rpx 14rpx;
+  border-radius: 14rpx;
+  background: rgba(255, 255, 255, 0.78);
+  border: 2rpx solid rgba(30, 42, 56, 0.12);
+  min-width: 96rpx;
+}
+
+.rod-chip-active {
+  background: #B7473A;
+  border-color: #8F3228;
+  color: #FFFDF8;
+}
+
+.rod-chip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+}
+
+.rod-id {
+  font-size: 22rpx;
+  font-weight: 800;
+}
+
+.rod-dots {
+  display: flex;
+  gap: 4rpx;
+}
+
+.rod-mini-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(0, 0, 0, 0.2);
+}
+
+.rod-meta {
+  font-size: 18rpx;
+  opacity: 0.78;
+  margin-top: 2rpx;
+}
+
+/* Scrollable 16-to-24-End Cross-Section Strip */
+.xsec-mini-btn {
+  width: 44rpx;
+  height: 44rpx;
+  border-radius: 999rpx;
+  background: rgba(30, 42, 56, 0.08);
+  color: #1E2A38;
+  font-size: 20rpx;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.xsec-range {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #526071;
+  min-width: 96rpx;
+  text-align: center;
+}
+
+.xsec-canvas {
+  width: 100%;
+  height: 176rpx;
+  border-radius: 14rpx;
+  border: 1rpx solid rgba(30, 42, 56, 0.14);
+  background: #FCFBF8;
+  display: block;
+}
+
+.xsec-foot {
+  margin-top: 6rpx;
+}
+
+.xsec-note {
+  font-size: 19rpx;
+  color: #6A5B4B;
+}
+
+/* Warp-Stripe Sequence Builder (inside Yarn Drawer Tab 2) */
+.stripe-empty-note {
+  font-size: 21rpx;
+  color: #6B7280;
+  line-height: 1.45;
+  padding: 6rpx 0;
+}
+
+.stripe-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+}
+
+.stripe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: #FFFFFF;
+  border: 1.5rpx solid rgba(30, 42, 56, 0.16);
+}
+
+.stripe-chip-dot {
+  width: 24rpx;
+  height: 24rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(0, 0, 0, 0.24);
+}
+
+.stripe-chip-txt {
+  font-size: 21rpx;
+  font-weight: 700;
+  color: #1E2A38;
+}
+
+.stripe-chip-del {
+  font-size: 24rpx;
+  color: #9CA3AF;
+  padding-left: 4rpx;
+  line-height: 1;
+}
+
+/* ==================== STAGE 3 REMIX IMPORT BAR ==================== */
+.remix-import-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16rpx 20rpx;
+  margin-bottom: 18rpx;
+  border-radius: 20rpx;
+  background: rgba(183, 71, 58, 0.08);
+  border: 1.5rpx solid rgba(183, 71, 58, 0.22);
+}
+
+.remix-import-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  flex: 1;
+}
+
+.remix-import-title {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #8F2B20;
+}
+
+.remix-import-sub {
+  font-size: 19rpx;
+  color: #6B4D45;
+}
+
+.remix-import-arrow {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #B7473A;
+  margin-left: 10rpx;
+}
+
+/* ==================== macOS / LAPTOP DESKTOP WECHAT ADAPTATION ==================== */
+.studio-root.is-desktop .full-canvas {
+  cursor: grab;
+}
+.studio-root.is-desktop .full-canvas:active {
+  cursor: grabbing;
+}
+.studio-root.is-desktop .nav-pill,
+.studio-root.is-desktop .icon-pill,
+.studio-root.is-desktop .export-pill,
+.studio-root.is-desktop .gauge-badge,
+.studio-root.is-desktop .dock-item,
+.studio-root.is-desktop .float-btn,
+.studio-root.is-desktop .float-zoom-btn,
+.studio-root.is-desktop .doodle-fab,
+.studio-root.is-desktop .left-mini-btn,
+.studio-root.is-desktop .left-share-btn,
+.studio-root.is-desktop .sheet-close,
+.studio-root.is-desktop .style-tile,
+.studio-root.is-desktop .motif-thumb-card,
+.studio-root.is-desktop .yarn-card,
+.studio-root.is-desktop .dialect-card,
+.studio-root.is-desktop .fiber-pill,
+.studio-root.is-desktop .gauge-pill,
+.studio-root.is-desktop .seg-item,
+.studio-root.is-desktop .file-chip,
+.studio-root.is-desktop .cat-pill,
+.studio-root.is-desktop .mode-pill,
+.studio-root.is-desktop .slot-pill,
+.studio-root.is-desktop .draft-opt,
+.studio-root.is-desktop .spec-entry-card {
+  cursor: pointer;
+  user-select: none;
+}
+.studio-root.is-desktop .dock-wrap {
+  bottom: 16px;
+}
+.studio-root.is-desktop .dock-pill {
+  max-width: 420px;
+  padding: 6px 14px;
+  border-radius: 999px;
+}
+.studio-root.is-desktop .dock-item {
+  border-radius: 999px;
+  padding: 4px 10px;
+  transition: background 0.16s ease;
+}
+.studio-root.is-desktop .dock-item:hover {
+  background: rgba(22, 28, 38, 0.06);
+}
+.studio-root.is-desktop .dock-item-active {
+  background: rgba(183, 71, 58, 0.12);
+}
+.studio-root.is-desktop .dock-item-active .dock-lbl {
+  color: #B7473A;
+  font-weight: 700;
+}
+.studio-root.is-desktop .dock-ico {
+  font-size: 18px;
+}
+.studio-root.is-desktop .dock-lbl {
+  font-size: 11px;
+}
+.studio-root.is-desktop .sheet-card {
+  max-width: 560px;
+  margin: 0 auto;
+  border-radius: 22px 22px 0 0;
+  padding: 12px 18px 20px;
+}
+.studio-root.is-desktop .sheet-title {
+  font-size: 15px;
+}
+.studio-root.is-desktop .sheet-close {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+.studio-root.is-desktop .sub-label,
+.studio-root.is-desktop .mini-label {
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.studio-root.is-desktop .gauge-pill,
+.studio-root.is-desktop .seg-item,
+.studio-root.is-desktop .cat-pill,
+.studio-root.is-desktop .mode-pill,
+.studio-root.is-desktop .slot-pill {
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.studio-root.is-desktop .style-name,
+.studio-root.is-desktop .file-chip-title,
+.studio-root.is-desktop .spec-entry-title,
+.studio-root.is-desktop .remix-import-title {
+  font-size: 13px;
+}
+.studio-root.is-desktop .style-sub,
+.studio-root.is-desktop .style-src,
+.studio-root.is-desktop .file-chip-sub,
+.studio-root.is-desktop .spec-entry-sub,
+.studio-root.is-desktop .remix-import-sub,
+.studio-root.is-desktop .culture-note,
+.studio-root.is-desktop .motif-thumb-name,
+.studio-root.is-desktop .yarn-name,
+.studio-root.is-desktop .dialect-name {
+  font-size: 11px;
+}
+.studio-root.is-desktop .motif-thumb-img {
+  width: 34px;
+  height: 34px;
+}
+.studio-root.is-desktop .dialect-card {
+  width: 78px;
+  padding: 6px 4px;
+}
+.studio-root.is-desktop .dialect-thumb {
+  width: 58px;
+  height: 58px;
+}
+.studio-root.is-desktop .doodle-fab {
+  padding: 8px 16px;
+  font-size: 13px;
+}
+.studio-root.is-desktop .left-mini-btn,
+.studio-root.is-desktop .left-share-btn {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.studio-root.is-desktop .float-btn {
+  padding: 6px 11px;
+  font-size: 12px;
+}
+.studio-root.is-desktop .float-btn:hover,
+.studio-root.is-desktop .float-zoom-btn:hover {
+  background: rgba(22, 28, 38, 0.88);
+}
+.studio-root.is-desktop .float-zoom-btn {
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+}
+.studio-root.is-desktop .draft-controls-wrap {
+  max-width: 520px;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 84px;
+}
+.studio-root.is-desktop .draft-opt,
+.studio-root.is-desktop .float-diag-pill {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.studio-root.is-desktop .tutorial-modal {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+/* ==================== WIDE LAPTOP / MACBOOK SPLIT-PANE CAD WORKSPACE (>= 760px) ==================== */
+.studio-root.is-wide-desktop.has-sheet .full-canvas {
+  width: calc(100vw - 416px);
+  transition: width 0.22s ease;
+}
+.studio-root.is-wide-desktop.has-sheet .top-bar {
+  right: 428px !important;
+}
+.studio-root.is-wide-desktop.has-sheet .canvas-float-stack {
+  right: 430px;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.studio-root.is-wide-desktop.has-sheet .canvas-left-stack {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.studio-root.is-wide-desktop.has-sheet .dock-wrap {
+  left: 0;
+  right: 416px;
+}
+.studio-root.is-wide-desktop.has-sheet .draft-controls-wrap {
+  left: calc((100vw - 416px) / 2);
+}
+.studio-root.is-wide-desktop .sheet-wrap {
+  left: auto;
+  right: 12px;
+  top: 54px;
+  bottom: 14px;
+  width: 396px;
+  transform: translateX(112%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.studio-root.is-wide-desktop .sheet-wrap.sheet-open {
+  transform: translateX(0);
+}
+.studio-root.is-wide-desktop .sheet-card {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-radius: 20px;
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 12px 36px rgba(22, 28, 38, 0.14);
+}
+.studio-root.is-wide-desktop .sheet-handle-row {
+  display: none;
+}
+.studio-root.is-wide-desktop .sheet-body {
+  flex: 1;
+  height: 0;
+  max-height: none;
+}
+.studio-root.is-wide-desktop .sheet-body-flex {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.studio-root.is-wide-desktop .sheet-body-tabbed {
+  flex: 1;
+  height: 0;
+  max-height: none;
+}
+.studio-root.is-wide-desktop .motif-list-scroll {
+  max-height: calc(100vh - 340px);
+}
+.studio-root.is-wide-desktop .motif-thumb-card {
+  width: calc(25% - 6px);
+  padding: 6px 4px;
+  border-radius: 10px;
+}
+.studio-root.is-wide-desktop .export-thumb-card {
+  width: 112px;
+  height: 112px;
+}
+.studio-root.is-wide-desktop .glass-input {
+  height: 34px;
+  font-size: 13px;
+  padding: 0 10px;
+  border-radius: 10px;
+}
+.studio-root.is-wide-desktop .glass-input-sm {
+  height: 30px;
+  font-size: 12px;
+}
+
+
+/* UI.pdf Espresso-Brown Brand Pill Override in Studio Top Bar */
+.nav-pill-brand {
+  background: linear-gradient(135deg, rgba(67, 39, 23, 0.92) 0%, rgba(45, 25, 14, 0.94) 100%) !important;
+  border-color: rgba(255, 224, 190, 0.28) !important;
+}
+.nav-pill-brand .nav-brand {
+  color: #FFFDF9 !important;
+}
+.nav-pill-brand .nav-divider {
+  background: rgba(255, 224, 190, 0.30) !important;
+}
+.nav-pill-brand .nav-action {
+  color: #FFD9B8 !important;
+}
+
+
+/* V3.12 Mobile Thumb-Zone Bottom-Right Export + Save & Bottom-Left Return to Sketch */
+.back-sketch-fab {
+  padding: 13rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 253, 249, 0.94);
+  color: #3B2314;
+  border: 1.5rpx solid rgba(59, 35, 20, 0.18);
+  font-size: 23rpx;
+  font-weight: 700;
+  box-shadow: 0 8rpx 20rpx rgba(59, 35, 20, 0.14);
+  white-space: nowrap;
+}
+
+.canvas-right-cta {
+  position: fixed;
+  right: 24rpx;
+  bottom: calc(176rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10rpx;
+  z-index: 22;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.studio-save-pill {
+  padding: 13rpx 20rpx;
+  border-radius: 999rpx;
+  background: rgba(59, 35, 20, 0.88);
+  color: #FFFDF9;
+  border: 1.5rpx solid rgba(255, 224, 190, 0.28);
+  font-size: 22rpx;
+  font-weight: 700;
+  box-shadow: 0 8rpx 20rpx rgba(40, 22, 12, 0.28);
+  white-space: nowrap;
+}
+
+.studio-export-fab {
+  padding: 14rpx 24rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #C47A4B 0%, #8A4A26 100%);
+  color: #FFFDF9;
+  border: 1.5rpx solid rgba(255, 236, 214, 0.36);
+  font-size: 24rpx;
+  font-weight: 800;
+  box-shadow: 0 10rpx 24rpx rgba(138, 74, 38, 0.36);
+  white-space: nowrap;
+}
+
+/* Shift right-side canvas view tools comfortably above bottom-right Save/Export pills */
+.canvas-float-stack {
+  bottom: calc(268rpx + env(safe-area-inset-bottom));
+}
+
+.studio-root.is-desktop .back-sketch-fab,
+.studio-root.is-desktop .studio-save-pill,
+.studio-root.is-desktop .studio-export-fab {
+  cursor: pointer;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+
+.studio-root.is-wide-desktop.has-sheet .canvas-right-cta {
+  right: 430px;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
 }

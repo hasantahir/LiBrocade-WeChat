@@ -1,7 +1,7 @@
-/* app.wxss — 2026 Liquid Glass Design System (iOS 26 & Android cross-platform) */
+/* app.wxss — HAIDAOTIANSHU (海岛天书) Warm Espresso & Liquid Glass Design System */
 page {
-  background-color: #ECE7DF;
-  color: #161C26;
+  background-color: #FAF7F2;
+  color: #2E241E;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Noto Sans SC", "Roboto", sans-serif;
   font-size: 28rpx;
   line-height: 1.45;
@@ -86,21 +86,21 @@ button::after {
 }
 
 .chip-active {
-  background: #B7473A;
+  background: #7C462A;
   color: #FFFDF9;
   font-weight: 600;
-  box-shadow: 0 6rpx 16rpx rgba(183, 71, 58, 0.28);
+  box-shadow: 0 6rpx 16rpx rgba(124, 70, 42, 0.28);
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #C74F40 0%, #9E3429 100%);
+  background: linear-gradient(135deg, #915232 0%, #6D3B22 100%);
   color: #FFFDF9;
   font-size: 28rpx;
   font-weight: 600;
   border-radius: 999rpx;
   padding: 22rpx 32rpx;
   text-align: center;
-  box-shadow: 0 10rpx 24rpx rgba(183, 71, 58, 0.28);
+  box-shadow: 0 10rpx 24rpx rgba(109, 59, 34, 0.28);
 }
 
 .btn-wechat {
@@ -184,4 +184,293 @@ button::after {
 .care-mode .btn-secondary {
   font-size: 32rpx;
   padding: 26rpx 34rpx;
+}
+
+/* macOS / Desktop WeChat global typography & button scale (avoids rpx inflation on wide windows) */
+.is-desktop {
+  font-size: 14px;
+}
+.is-desktop .muted {
+  font-size: 12px;
+}
+.is-desktop .chip {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+.is-desktop .btn-primary,
+.is-desktop .btn-wechat {
+  font-size: 14px;
+  padding: 11px 18px;
+}
+.is-desktop .btn-secondary {
+  font-size: 13px;
+  padding: 10px 16px;
+}
+.is-desktop .chip,
+.is-desktop .btn-primary,
+.is-desktop .btn-wechat,
+.is-desktop .btn-secondary {
+  cursor: pointer;
+  user-select: none;
+}
+.is-desktop .chip:hover {
+  background: rgba(22, 28, 38, 0.11);
+}
+.is-desktop .chip-active:hover {
+  background: #A63B2F;
+}
+.is-desktop .btn-primary:hover,
+.is-desktop .btn-wechat:hover,
+.is-desktop .btn-secondary:hover {
+  filter: brightness(1.04);
+}
+
+
+/* Shared First-Launch Verbatim Bilingual Terms of Use Modal (UI.pdf Espresso Card) */
+.terms-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(24, 14, 8, 0.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+}
+
+.terms-card {
+  width: 100%;
+  max-width: 660rpx;
+  border-radius: 28rpx;
+  overflow: hidden;
+  background: #FFFDF9;
+  box-shadow: 0 24rpx 60rpx rgba(0, 0, 0, 0.42);
+  padding-bottom: 24rpx;
+}
+
+.terms-header {
+  background:
+    repeating-linear-gradient(135deg, rgba(212, 165, 116, 0.08) 0px, rgba(212, 165, 116, 0.08) 2px, transparent 2px, transparent 14px),
+    linear-gradient(135deg, #4B2C1B 0%, #331D11 100%);
+  padding: 24rpx 28rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.terms-brand {
+  font-size: 32rpx;
+  font-weight: 800;
+  letter-spacing: 2rpx;
+  color: #FFFDF9;
+}
+
+.terms-sub {
+  font-size: 20rpx;
+  color: rgba(255, 240, 224, 0.78);
+  margin-top: 2rpx;
+}
+
+.terms-lang-pill {
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1.5rpx solid rgba(255, 255, 255, 0.30);
+  color: #FFFDF9;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.terms-body {
+  max-height: 48vh;
+  padding: 22rpx 28rpx 8rpx;
+}
+
+.terms-item {
+  font-size: 24rpx;
+  color: #2E241E;
+  line-height: 1.7;
+  margin-bottom: 14rpx;
+}
+
+.terms-agree-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 14rpx 28rpx 18rpx;
+}
+
+.terms-checkbox {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 8rpx;
+  border: 2.5rpx solid #9A8F88;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #FFF;
+  flex-shrink: 0;
+}
+
+.terms-checkbox-on {
+  background: #7C462A;
+  border-color: #7C462A;
+}
+
+.terms-agree-txt {
+  flex: 1;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #3B2314;
+  line-height: 1.45;
+}
+
+.terms-confirm-btn {
+  margin: 0 28rpx;
+  padding: 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #915232 0%, #6D3B22 100%);
+  color: #FFFDF9;
+  font-size: 27rpx;
+  font-weight: 700;
+  text-align: center;
+}
+
+.terms-confirm-disabled {
+  background: #D5CCC4;
+  color: #8A7F78;
+}
+
+
+/* Shared Conversational Tour-Guide Onboarding Modal (导游讲解卡) */
+.guide-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  background: rgba(24, 14, 8, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+}
+
+.guide-card {
+  width: 100%;
+  max-width: 660rpx;
+  border-radius: 30rpx;
+  overflow: hidden;
+  background: #FFFDF9;
+  box-shadow: 0 24rpx 60rpx rgba(0, 0, 0, 0.36);
+  padding-bottom: 24rpx;
+}
+
+.guide-head {
+  background:
+    repeating-linear-gradient(135deg, rgba(212, 165, 116, 0.08) 0px, rgba(212, 165, 116, 0.08) 2px, transparent 2px, transparent 14px),
+    linear-gradient(135deg, #4B2C1B 0%, #331D11 100%);
+  padding: 24rpx 28rpx 22rpx;
+  color: #FFFDF9;
+}
+
+.guide-badge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8rpx;
+}
+
+.guide-badge {
+  display: inline-block;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 224, 190, 0.20);
+  color: #FFE4C4;
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.guide-close-x {
+  font-size: 28rpx;
+  color: rgba(255, 240, 224, 0.78);
+  padding: 4rpx 10rpx;
+}
+
+.guide-title {
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #FFFDF9;
+  line-height: 1.3;
+}
+
+.guide-sub {
+  font-size: 22rpx;
+  color: rgba(255, 240, 224, 0.80);
+  margin-top: 6rpx;
+}
+
+.guide-body {
+  max-height: 54vh;
+  padding: 22rpx 26rpx 8rpx;
+}
+
+.guide-step-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding: 14rpx 16rpx;
+  border-radius: 18rpx;
+  background: #F8F3EC;
+  margin-bottom: 14rpx;
+}
+
+.guide-step-ico {
+  font-size: 34rpx;
+  line-height: 1.2;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+}
+
+.guide-step-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-step-head {
+  font-size: 25rpx;
+  font-weight: 700;
+  color: #3B2314;
+  margin-bottom: 4rpx;
+}
+
+.guide-step-body {
+  font-size: 22rpx;
+  color: #52463E;
+  line-height: 1.62;
+}
+
+.guide-footer {
+  padding: 10rpx 26rpx 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.guide-primary-btn {
+  padding: 22rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #9C5A37 0%, #6D3B22 100%);
+  color: #FFFDF9;
+  font-size: 27rpx;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8rpx 20rpx rgba(109, 59, 34, 0.25);
+}
+
+.guide-sec-link {
+  text-align: center;
+  font-size: 22rpx;
+  color: #7A736E;
+  padding: 6rpx;
 }

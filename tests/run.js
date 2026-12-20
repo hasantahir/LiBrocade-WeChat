@@ -719,6 +719,1423 @@ function recordingCtx() {
       `fastOps=${fastCtx.calls.length}, hqOps=${hqCtx.calls.length}`);
   }
 
+  // 8h. Exact row-by-row Pinzi & Square diamond symmetry (zero half-brick lean on heritage_diamond & allover diamonds)
+  {
+    const checkSym = (panel, rLo, rHi, cLo, cHi, axisC) => {
+      const { nr, grid, isGround, lattice } = panel;
+      const off = lattice === 'pinzi' ? 0.5 : 0;
+      let asymRows = 0;
+      for (let r = rLo; r <= rHi; r++) {
+        const xShift = (r & 1) ? off : 0;
+        for (let c = cLo; c < cHi; c++) {
+          const v = grid[c * nr + r];
+          if (v > 0 && !isGround[v]) {
+            const x = c + xShift;
+            const mc = Math.round((2 * axisC - x) - xShift);
+            if (mc >= cLo && mc < cHi && grid[mc * nr + r] !== v) { asymRows++; break; }
+          }
+        }
+      }
+      return asymRows;
+    };
+    const pDiamP = pinzi.composePanel({ format: 'heritage_diamond', palette: 'hainan_diamond', lattice: 'pinzi', threadSize: 0.08 });
+    const pAllP = pinzi.composePanel({ format: 'allover', palette: 'hainan_indigo', centreMode: 'diamonds', lattice: 'pinzi', threadSize: 0.08 });
+    const pDiamS = pinzi.composePanel({ format: 'heritage_diamond', palette: 'hainan_diamond', lattice: 'square', threadSize: 0.08 });
+    const a1 = checkSym(pDiamP, 20, pDiamP.nr - 20, 20, pDiamP.nc - 20, Math.floor(pDiamP.nc / 2));
+    const a2 = checkSym(pAllP, 16, pAllP.nr - 16, 10, pAllP.nc - 10, Math.floor(pAllP.nc / 2));
+    const a3 = checkSym(pDiamS, 20, pDiamS.nr - 20, 20, pDiamS.nc - 20, Math.floor(pDiamS.nc / 2));
+    check('heritage_diamond & allover diamonds are 100% mirror-symmetric on both Pinzi & Square lattices',
+      a1 === 0 && a2 === 0 && a3 === 0, `asym=(${a1},${a2},${a3})`);
+  }
+
+  // 8i. Artisan 180x180 Chart Designer RLE persistence & Print-HD numbered chart renderer
+  {
+    const N180 = 180;
+    const rows180 = Array.from({ length: N180 }, () => new Uint8Array(N180));
+    // Draw a symmetric diamond on a 180x180 square chart
+    for (let d = 0; d <= 30; d++) {
+      rows180[90 - d][90 - (30 - d)] = 1;
+      rows180[90 - d][90 + (30 - d)] = 1;
+      rows180[90 + d][90 - (30 - d)] = 2;
+      rows180[90 + d][90 + (30 - d)] = 2;
+    }
+    const saved180 = storageMod.saveDoodleDraft({ size: N180, pinzi: false, mirror: true, mirrorTB: true, brush: 1, activeTab: 'doodle', rows: rows180 });
+    const loaded180 = storageMod.loadDoodleDraft();
+    const chartCtx = recordingCtx();
+    let chartErr = '';
+    try {
+      renderer.renderArtisanChart(chartCtx, { w: N180, h: N180, rows: rows180, nativePinzi: false }, 2880, 3100, { zh: true });
+    } catch (e) { chartErr = e.message; }
+    const hasNumbers = chartCtx.calls.some(([k, a]) => k === 'fillText' && String(a[0]) === '180');
+    check('180x180 artisan chart persists via RLE and renders numbered 2880x3100 PNG chart cleanly',
+      saved180 && loaded180 && loaded180.size === 180 && loaded180.mirrorTB === true &&
+      loaded180.rows[60][90] === 1 && loaded180.rows[120][90] === 2 && !chartErr && hasNumbers,
+      chartErr || `ops=${chartCtx.calls.length}`);
+  }
+
+  // 8j. 5-colour Pinzi/Square Draw Palette + RLE persistence + 5-colour weaving
+  {
+    const brushes = palettes.getPaletteBrushHexes('hainan_indigo');
+    const N = 21;
+    const rows5 = Array.from({ length: N }, () => new Uint8Array(N));
+    for (let s = 1; s <= 5; s++) rows5[s * 2][10] = s;
+    const okSave = storageMod.saveDoodleDraft({ size: N, pinzi: true, mirror: true, brush: 5, activeTab: 'doodle', rows: rows5 });
+    const loaded5 = storageMod.loadDoodleDraft();
+    const tile5 = pinzi.composeSingleMotif({ w: N, h: N, rows: rows5, nativePinzi: true }, 'hainan_indigo', { lattice: 'pinzi', pad: 1 });
+    const distinctSlots = new Set();
+    for (let i = 0; i < tile5.grid.length; i++) {
+      if (tile5.grid[i] > 1) distinctSlots.add(tile5.grid[i]);
+    }
+    check('5-colour draw palette persists all 5 yarn colours via RLE and weaves 5 distinct yarns',
+      brushes.length === 6 && okSave && loaded5 && loaded5.brush === 5 &&
+      loaded5.rows[8][10] === 4 && loaded5.rows[10][10] === 5 && distinctSlots.size === 5,
+      `brushes=${brushes.length - 1}, slots=${distinctSlots.size}`);
+  }
+
+  // 8k. Left-to-right backstrap loom animation & zero-glitch full-cloth zoom cache
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wAnim = app.buildCurrentWoven();
+    const animCtx = recordingCtx();
+    let animErr = '';
+    try {
+      renderer.renderCloth(animCtx, wAnim, 390, 760, { mode: 'face', zoomLevel: 'full', revealRatio: 0.45 });
+    } catch (e) { animErr = e.message; }
+    const studioSrc = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    const hasLoomBeater = animCtx.calls.some(([k]) => k === 'quadraticCurveTo');
+    check('left-to-right loom animation renders sword beater/shuttle & full-cloth zoom cache exists',
+      !animErr && hasLoomBeater && studioSrc.indexOf('ensureFullClothCache') >= 0,
+      animErr || `ops=${animCtx.calls.length}`);
+  }
+
+  // 8l. Inherent symmetry auto-detection & consensus L/R + 4-way healing
+  {
+    const W = 21, H = 21;
+    const rowsSym = Array.from({ length: H }, () => new Uint8Array(W));
+    // Build a 4-way diamond with 1 missing dropout brick on right & 1 stray dust speckle
+    for (let r = 2; r <= 18; r++) {
+      const ay = Math.abs(r - 10);
+      const u = Math.max(0, 8 - ay);
+      if (10 - u >= 0) rowsSym[r][10 - u] = 1;
+      if (10 + u < W) rowsSym[r][10 + u] = 1;
+    }
+    rowsSym[10][18] = 0; // lighting dropout on right tip
+    rowsSym[1][1] = 1;   // stray 1-brick speckle dust
+    const symInfo = importer.detectInherentSymmetry({ w: W, h: H, rows: rowsSym, nativePinzi: false });
+    const healed = importer.mirrorGridQuad({ w: W, h: H, rows: rowsSym, nativePinzi: false });
+    check('inherent symmetry detector identifies 4-way diamond and heals dropouts while removing dust',
+      symInfo.suggested === 'quad' && symInfo.lrScore > 0.85 &&
+      healed.rows[10][18] === 1 && healed.rows[1][1] === 0,
+      `suggested=${symInfo.suggested}, lr=${symInfo.lrScore.toFixed(2)}, tb=${symInfo.tbScore.toFixed(2)}`);
+  }
+
+  // 8m. Authentic warp-faced horizontal repp ground ribs parallel to pattern weft floats
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wRepp = app.buildCurrentWoven();
+    const reppCtx = recordingCtx();
+    renderer.renderCloth(reppCtx, wRepp, 390, 760, { mode: 'face', zoomLevel: 'full', fringe: false });
+    let horizGround = 0, vertGround = 0;
+    for (let i = 0; i < reppCtx.calls.length - 1; i++) {
+      const a = reppCtx.calls[i], b = reppCtx.calls[i + 1];
+      if (a[0] === 'moveTo' && b[0] === 'lineTo') {
+        const dx = Math.abs(b[1][0] - a[1][0]);
+        const dy = Math.abs(b[1][1] - a[1][1]);
+        if (dx > 20 && dy < 0.01) horizGround++;
+        else if (dy > 20 && dx < 0.01) vertGround++;
+      }
+    }
+    check('warp-faced ground renders horizontal repp ridges parallel to pattern floats (not perpendicular vertical bars)',
+      horizGround > 80 && vertGround === 0, `horiz=${horizGround}, vert=${vertGround}`);
+  }
+
+  // 8n. Inline vector subdivision flag rendering (🏴󠁧󠁢󠁳󠁣󠁴󠁿 Scotland Saltire) on Canvas 2D exports
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wFlag = app.buildCurrentWoven();
+    const flagCtx = recordingCtx();
+    const scotSub = 'with \u2764\uFE0F from \uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC73\uDB40\uDC63\uDB40\uDC74\uDB40\uDC7F';
+    renderer.renderPostcard(flagCtx, wFlag, 1200, 1500, 'Peace & Joy', scotSub, 'charcoal', '#164A6C');
+    const drewTextPrefix = flagCtx.calls.some(([k, a]) => k === 'fillText' && String(a[0]).indexOf('with') >= 0 && String(a[0]).indexOf('\uD83C\uDFF4') < 0);
+    const drewSaltireCurve = flagCtx.calls.filter(([k]) => k === 'quadraticCurveTo').length >= 4;
+    check('export text renders Scotland flag 🏴󠁧󠁢󠁳󠁣󠁴󠁿 as inline vector Saltire instead of bare black flag 🏴',
+      drewTextPrefix && drewSaltireCurve);
+  }
+
+  // ==================== STAGE 1 TEXTILE CAD TESTS ====================
+  const fibers = require(path.join(ROOT, 'engine/fibers'));
+  const thumbMod = require(path.join(ROOT, 'engine/thumb'));
+  const artisanCalc = require(path.join(ROOT, 'packages/artisan/calc'));
+  const specRenderer = require(path.join(ROOT, 'packages/artisan/spec-renderer'));
+
+  // 9a. Canonical state schema & lazy-loaded artisan subpackage registration
+  {
+    const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+    const hasSubpkg = Array.isArray(appJson.subpackages) &&
+      appJson.subpackages.some((s) => s.root === 'packages/artisan' && Array.isArray(s.pages) && s.pages.includes('spec/index'));
+    setDesign({ fiberProfile: 'silk', yarnSlotOrder: [1, 2, 0, 3, 4] });
+    const dNow = app.globalData.design;
+    check('canonical state schema holds fiberProfile, yarnSlotOrder, gauge & registers packages/artisan subpackage',
+      hasSubpkg && dNow.fiberProfile === 'silk' &&
+      Array.isArray(dNow.yarnSlotOrder) && dNow.yarnSlotOrder[0] === 1 &&
+      dNow.gauge && dNow.gauge.crimpPct === 12 && dNow.gauge.loomWasteCm === 40);
+  }
+
+  // 9b. All 4 yarn fiber profiles render cleanly with distinct shading/density parameters
+  {
+    const ids = fibers.FIBER_PROFILE_LIST.map((f) => f.id);
+    let allOk = ids.length === 4;
+    const sheens = new Set();
+    for (const fid of ids) {
+      const prof = fibers.getFiberProfile(fid);
+      sheens.add(prof.sheen);
+      setDesign({ format: 'panel', palette: 'hainan_indigo', fiberProfile: fid, threadSize: 0.08 });
+      const wFib = app.buildCurrentWoven();
+      const cFib = recordingCtx();
+      renderer.renderCloth(cFib, wFib, 390, 760, { mode: 'face', zoomLevel: 'macro', fiberProfile: fid });
+      if (cFib.calls.length < 20 || wFib.fiberProfile !== fid) allOk = false;
+    }
+    check('all 4 fiber profiles (handspun, kapok, combed, silk) render cleanly with distinct optical profiles',
+      allOk && sheens.size >= 4, `ids=${ids.join(',')}, uniqueSheens=${sheens.size}`);
+  }
+
+  // 9c. O(1) yarn slot permutation & 5-dialect live colorway variant thumbnails
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', yarnSlotOrder: [0, 1, 2, 3, 4], threadSize: 0.08 });
+    const wA = app.buildCurrentWoven();
+    setDesign({ format: 'panel', palette: 'hainan_indigo', yarnSlotOrder: [1, 2, 3, 4, 0], threadSize: 0.08 });
+    const wB = app.buildCurrentWoven();
+    const sameGrid = wA.panel.grid.length === wB.panel.grid.length &&
+      wA.runs.length === wB.runs.length;
+    const colSwapped = palettes.rgbToHex(wA.panel.colours[3]) !== palettes.rgbToHex(wB.panel.colours[3]);
+    const dialectThumbs = palettes.DIALECT_COLORWAYS.map((dc) =>
+      thumbMod.renderColorwayThumb(wA.panel, palettes.PALETTES[dc.paletteId], 64)
+    );
+    const allPngs = dialectThumbs.length === 5 &&
+      dialectThumbs.every((u) => typeof u === 'string' && u.startsWith('data:image/png;base64,') && u.length > 200);
+    check('O(1) yarn slot swap remaps yarn colors without altering stitch runs & generates 5 dialect PNG previews',
+      sameGrid && colSwapped && allPngs,
+      `runs=${wA.runs.length}/${wB.runs.length}, col3=${palettes.rgbToHex(wA.panel.colours[3])}->${palettes.rgbToHex(wB.panel.colours[3])}, thumbs=${dialectThumbs.length}`);
+  }
+
+  // 9d. Read-only diagnostic Float Checker (Loom Mode ONLY)
+  {
+    setDesign({ format: 'heritage_diamond', palette: 'hainan_ochre', lattice: 'pinzi', threadSize: 0.08 });
+    const wDiag = app.buildCurrentWoven();
+    const r3 = pinzi.scanLongFloats(wDiag, 3);
+    const r5 = pinzi.scanLongFloats(wDiag, 5);
+    const r7 = pinzi.scanLongFloats(wDiag, 7);
+    const beforeRuns = wDiag.runs.length;
+    const draftOff = recordingCtx();
+    const draftOn = recordingCtx();
+    renderer.renderDraft(draftOff, wDiag, 390, 620, { draftMode: 'pinzi', floatThreshold: 0 });
+    renderer.renderDraft(draftOn, wDiag, 390, 620, { draftMode: 'pinzi', floatThreshold: 5, floatReport: r5 });
+    check('read-only diagnostic float checker detects >3/>5/>7 floats and overlays Draft without mutating runs',
+      r3.maxFloat >= 5 && r3.flaggedCount >= r5.flaggedCount && r5.flaggedCount >= r7.flaggedCount &&
+      wDiag.runs.length === beforeRuns && draftOn.calls.length > draftOff.calls.length,
+      `max=${r5.maxFloat}, >3:${r3.flaggedCount}, >5:${r5.flaggedCount}, >7:${r7.flaggedCount}`);
+  }
+
+  // 9e. Backstrap-loom Artisan Yarn Calculator physical accuracy & responsiveness
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', fiberProfile: 'handspun', threadSize: 0.08 });
+    const wCalc = app.buildCurrentWoven();
+    const spec12 = artisanCalc.calculateLoomSpec(wCalc, {
+      ...app.globalData.design,
+      gauge: { crimpPct: 12, loomWasteCm: 40, fringeCm: 8, maxFloatWarn: 5 }
+    });
+    const spec15 = artisanCalc.calculateLoomSpec(wCalc, {
+      ...app.globalData.design,
+      gauge: { crimpPct: 15, loomWasteCm: 50, fringeCm: 12, maxFloatWarn: 5 }
+    });
+    const specKapok = artisanCalc.calculateLoomSpec(wCalc, {
+      ...app.globalData.design,
+      fiberProfile: 'kapok',
+      gauge: { crimpPct: 12, loomWasteCm: 40, fringeCm: 8, maxFloatWarn: 5 }
+    });
+    check('backstrap loom yarn calculator outputs physically calibrated cm/EPI/meters/grams & responds to waste/crimp/fiber',
+      spec12.widthCm > 10 && spec12.widthCm < 45 &&
+      spec12.epiInch > 15 && spec12.epiInch < 60 &&
+      spec12.items.length >= 3 &&
+      spec12.totalMeters > 100 && spec12.totalMeters < 2000 &&
+      spec12.totalGrams > 10 && spec12.totalGrams < 400 &&
+      spec15.totalMeters > spec12.totalMeters &&
+      specKapok.totalGrams < spec12.totalGrams,
+      `size=${spec12.widthCm}x${spec12.heightCm}cm, EPI=${spec12.epiInch}, ${spec12.totalMeters}m / ${spec12.totalGrams}g (kapok ${specKapok.totalGrams}g)`);
+  }
+
+  // 9f. A4 Artisan Spec Sheet PNG Renderer (1654x2339)
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', fiberProfile: 'handspun', threadSize: 0.08 });
+    const wSpec = app.buildCurrentWoven();
+    const specData = artisanCalc.calculateLoomSpec(wSpec, app.globalData.design);
+    const specCtx = recordingCtx();
+    specRenderer.renderSpecSheet(specCtx, wSpec, app.globalData.design, specData, 1654, 2339, { zh: true });
+    const drewTotal = specCtx.calls.some(([k, a]) => k === 'fillText' && String(a[0]).indexOf(`${specData.totalGrams.toFixed(1)} g`) >= 0);
+    check('A4 artisan spec sheet renders cloth preview, loom metrics & yarn consumption table cleanly',
+      specCtx.calls.length > 200 && drewTotal, `ops=${specCtx.calls.length}`);
+  }
+
+  // 9g. Tap-to-edit Postcard Signature Seal (default empty = watermark-free; custom 1–4 char stamps chop)
+  {
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wSeal = app.buildCurrentWoven();
+    const cClean = recordingCtx();
+    const cSigned = recordingCtx();
+    renderer.renderPostcard(cClean, wSeal, 1200, 1500, '吉祥如意', '手织纪念', 'paper', '#164A6C', { sealText: '' });
+    renderer.renderPostcard(cSigned, wSeal, 1200, 1500, '吉祥如意', '手织纪念', 'paper', '#164A6C', { sealText: '黎锦' });
+    const cleanHasChop = cClean.calls.some(([k, a]) => k === 'fillText' && String(a[0]) === '黎');
+    const signedHasChop = cSigned.calls.some(([k, a]) => k === 'fillText' && String(a[0]) === '黎');
+    const hasColophon = cClean.calls.some(([k, a]) => k === 'fillText' && String(a[0]).indexOf('Li Brocade Studio') >= 0);
+    check('postcard export stays watermark-free by default and stamps custom signature seal when user opts in',
+      !cleanHasChop && signedHasChop && hasColophon);
+  }
+
+  // 9h. Subpackage WXML handler parity & main package size budget (< 1.5 MB)
+  {
+    const specWxml = fs.readFileSync(path.join(ROOT, 'packages/artisan/spec/index.wxml'), 'utf8');
+    const specJs = fs.readFileSync(path.join(ROOT, 'packages/artisan/spec/index.js'), 'utf8');
+    const handlers = Array.from(specWxml.matchAll(/(?:bind|catch)[a-z]+="([^"]+)"/g)).map((m) => m[1]);
+    const missingSpecHandlers = handlers.filter((h) => !new RegExp(`\\b${h}\\s*\\(`).test(specJs));
+
+    const studioWxml = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxml'), 'utf8');
+    const studioJs = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    const studioHandlers = Array.from(studioWxml.matchAll(/(?:bind|catch)[a-z]+="([^"]+)"/g)).map((m) => m[1]);
+    const missingStudioHandlers = studioHandlers.filter((h) => !new RegExp(`\\b${h}\\s*\\(`).test(studioJs));
+
+    const createWxml = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
+    const createJs = fs.readFileSync(path.join(ROOT, 'pages/create/index.js'), 'utf8');
+    const createHandlers = Array.from(createWxml.matchAll(/(?:bind|catch)[a-z]+="([^"]+)"/g)).map((m) => m[1]);
+    const missingCreateHandlers = createHandlers.filter((h) => !new RegExp(`\\b${h}\\s*\\(`).test(createJs));
+
+    // Measure main package size (excluding .git, tests, packages/artisan, docs)
+    const dirBytes = (dir, skipNames = new Set()) => {
+      let total = 0;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (skipNames.has(entry.name)) continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) total += dirBytes(full, skipNames);
+        else total += fs.statSync(full).size;
+      }
+      return total;
+    };
+    const mainBytes = dirBytes(ROOT, new Set(['.git', 'tests', 'packages', 'node_modules', 'Dialogs', 'dist', 'README.md', 'CHANGELOG.md', 'LICENSE']));
+    const mainKb = Math.round(mainBytes / 1024);
+    check('all Studio, Create & Artisan subpackage WXML handlers resolve and main package stays well under 1.5 MB',
+      missingSpecHandlers.length === 0 && missingStudioHandlers.length === 0 && missingCreateHandlers.length === 0 && mainBytes < 1500 * 1024,
+      `main=${mainKb}KB, missingStudio=[${missingStudioHandlers.join(',')}], missingCreate=[${missingCreateHandlers.join(',')}], missingSpec=[${missingSpecHandlers.join(',')}]`);
+  }
+
+  // ==================== STAGE 2 WAIST-LOOM MECHANICS + PINZI ERASER TESTS ====================
+  const crossSec = require(path.join(ROOT, 'engine/cross-section'));
+
+  // 10a. Bamboo Pick-Up Rod Deduplication (挑花杆清单) & 4-Zone Loom Draft Peg Plan
+  {
+    setDesign({ format: 'heritage_diamond', palette: 'hainan_ochre', lattice: 'pinzi', threadSize: 0.08 });
+    const wRod = app.buildCurrentWoven();
+    const plan = pinzi.extractPatternRodPlan(wRod);
+    const pegCtx = recordingCtx();
+    const layout = renderer.renderDraft(pegCtx, wRod, 390, 660, {
+      draftMode: 'pinzi', showPegPlan: true, highlightRodId: plan.rods[0] ? plan.rods[0].rodId : 0
+    });
+    check('bamboo pick-up rod deduplication computes reuse ratio and renders 4-zone warp strip + peg-plan matrix',
+      plan.uniqueRods > 0 && plan.totalPatternPicks >= plan.uniqueRods &&
+      plan.rods.length === plan.uniqueRods && plan.reusePct >= 20 &&
+      layout && layout.chartW > 0 && layout.chartH > 0 && pegCtx.calls.length > 100,
+      `unique=${plan.uniqueRods}/${plan.totalPatternPicks}, reuse=${plan.reusePct}%`);
+  }
+
+  // 10b. Scrollable 16-to-24-End Weft/Warp Cross-Section Strip (经纬截面剖视图)
+  {
+    setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', lattice: 'pinzi', threadSize: 0.08 });
+    const wX = app.buildCurrentWoven();
+    const tiedRun = wX.runs.find((rn) => (rn.r & 1) === 1 && rn.ties && rn.ties.length > 0) || wX.runs[0];
+    const startE = Math.max(0, tiedRun.a * (wX.stitch || 2) - 2);
+    const secA = crossSec.buildRowCrossSection(wX, tiedRun.r, startE, 20);
+    const secB = crossSec.buildRowCrossSection(wX, tiedRun.r, startE + 8, 24);
+    const xCtx = recordingCtx();
+    crossSec.renderCrossSection(xCtx, secA, 340, 110, { zh: true });
+    const hasEllipses = xCtx.calls.filter(([k]) => k === 'ellipse').length >= 20;
+    const hasBeziers = xCtx.calls.filter(([k]) => k === 'bezierCurveTo').length >= 15;
+    check('scrollable 16-to-24-end weft/warp cross-section models warps, ground tabby, face floats, tie-downs & Pinzi shift',
+      secA.windowEnds === 20 && secB.windowEnds === 24 && secA.isOddPinzi === true &&
+      secA.faceRuns.length >= 1 && secA.tieCount >= 1 && hasEllipses && hasBeziers,
+      `row=${tiedRun.r}, endsA=${secA.ends.length}, faceRuns=${secA.faceRuns.length}, ties=${secA.tieCount}, ops=${xCtx.calls.length}`);
+  }
+
+  // 10c. Warp-Stripe Sequence Builder (经纱彩条) — Selvedge & Full-Width Li Skirt modes + Yarn Calculator sync
+  {
+    const skirtPreset = pinzi.WARP_STRIPE_PRESETS.find((p) => p.id === 'li_skirt');
+    setDesign({
+      format: 'panel', palette: 'hainan_indigo', threadSize: 0.08,
+      warpStripeMode: 'full', warpStripeSeq: skirtPreset.seq
+    });
+    const wFull = app.buildCurrentWoven();
+    const { nc, warpCol } = wFull.panel;
+    const distinctWarpCols = new Set(Array.from(warpCol));
+    // Verify mirror symmetry of full-width warp stripes (left edge === right edge)
+    let warpSym = true;
+    for (let c = 0; c < Math.floor(nc / 2); c++) {
+      if (warpCol[c] !== warpCol[nc - 1 - c]) { warpSym = false; break; }
+    }
+    const specStripe = artisanCalc.calculateLoomSpec(wFull, app.globalData.design);
+    const groundEntries = specStripe.items.filter((it) => it.role === 'ground');
+    check('warp-stripe sequence builder weaves mirror-symmetric full-width stripes and updates yarn calculator per colour',
+      distinctWarpCols.size >= 3 && warpSym && groundEntries.length >= 3,
+      `distinctWarps=${distinctWarpCols.size}, groundYarns=${groundEntries.length}, sym=${warpSym}`);
+  }
+
+  // 10d. Pinzi Draw Explicit Eraser Tool (1x1 & 3x3) + Mode Toggle
+  {
+    const createWxml = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
+    const createJs = fs.readFileSync(path.join(ROOT, 'pages/create/index.js'), 'utf8');
+    check('Pinzi Draw exposes explicit Eraser tool (1/2/3/5 cells) with dedicated active canvas border',
+      createWxml.indexOf('onToggleEraser') >= 0 &&
+      (createWxml.indexOf('onSetEraserSize') >= 0 || createWxml.indexOf('onCycleEraserSize') >= 0) &&
+      createWxml.indexOf('doodle-canvas-erasing') >= 0 &&
+      createJs.indexOf('lastPaintBrush') >= 0 &&
+      createJs.indexOf('eraserSize') >= 0);
+  }
+
+  // ==================== STAGE 3 MOBILE CHARTING & ORGANIC REACH TESTS ====================
+  const mockupMod = require(path.join(ROOT, 'engine/mockup'));
+  const remixQr = require(path.join(ROOT, 'engine/remix-qr'));
+
+  // 11a. Motif Stamp Library for 181x181 Chart Designer (1x/2x scale, 4-way mirror, Pinzi parity)
+  {
+    const N = 181;
+    const grid181 = Array.from({ length: N }, () => new Uint8Array(N));
+    const stamp = motifs.getStampMotif('diamond');
+    const changed = motifs.stampMotifOntoDoodleGrid(grid181, N, stamp, 40, 40, {
+      pinzi: true, mirrorLR: true, mirrorTB: true, scale: 2, brush: 2
+    });
+    const deerStamp = motifs.getStampMotif('deer');
+    const changed2 = motifs.stampMotifOntoDoodleGrid(grid181, N, deerStamp, 90, 90, {
+      pinzi: true, mirrorLR: false, mirrorTB: false, scale: 1, brush: 1
+    });
+    // Check 4-way mirror placement: upper-left (40,40) mirrored to upper-right (40,140) and lower-left (140,40)
+    const hasTopLeft = grid181[40][40] > 0;
+    const hasTopRight = grid181[40][140] > 0;
+    const hasBotLeft = grid181[140][40] > 0;
+    check('Motif Stamp Library stamps geometric & heritage motifs cleanly onto 181x181 Pinzi chart with 4-way mirror',
+      motifs.STAMP_LIBRARY.length >= 10 && changed >= 200 && changed2 >= 40 &&
+      hasTopLeft && hasTopRight && hasBotLeft,
+      `stamps=${motifs.STAMP_LIBRARY.length}, changed=${changed}+${changed2}`);
+  }
+
+  // 11b. Soft Product Mockups (Wall Frame, Draped Scarf, Cushion Pillow) on Postcard Export
+  {
+    setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', fiberProfile: 'silk', threadSize: 0.08 });
+    const wMock = app.buildCurrentWoven();
+    const code = remixQr.encodeRemixCode(app.globalData.design);
+    let allScenesOk = mockupMod.MOCKUP_SCENES.length === 3;
+    const opsList = [];
+    for (const sc of mockupMod.MOCKUP_SCENES) {
+      const mCtx = recordingCtx();
+      mockupMod.renderProductMockup(mCtx, wMock, 1200, 1500, sc.id, {
+        bgStyle: 'paper', clothGroundHex: '#164A6C', highQuality: true,
+        title: '海南黎锦', subtitle: '文创实物预览', sealText: '黎锦',
+        showRemixQr: true, remixCode: code
+      });
+      opsList.push(`${sc.id}:${mCtx.calls.length}`);
+      if (mCtx.calls.length < 200) allScenesOk = false;
+    }
+    check('all 3 soft product mockup scenes (frame, scarf, pillow) render cleanly with seal & QR badge',
+      allScenesOk, opsList.join(', '));
+  }
+
+  // 11c. Compact <=32-Char Remix Code round-trip encoding, checksum & app.applyQuery(?remix=...)
+  {
+    const sampleDesign = {
+      format: 'scarf',
+      palette: 'hainan_festival',
+      technique: 'brocade',
+      lattice: 'pinzi',
+      symmetryLR: true,
+      symmetryTB: true,
+      fiberProfile: 'kapok',
+      warpStripeMode: 'full',
+      warpStripeSeq: pinzi.WARP_STRIPE_PRESETS.find((p) => p.id === 'li_skirt').seq,
+      paneSeeds: true,
+      centreMode: 'figures',
+      band: 'diamond',
+      threadSize: 0.10,
+      seed: 421,
+      yarnSlotOrder: [2, 0, 4, 1, 3],
+      figure: 'peacock',
+      figureSequence: ['peacock', 'deer', 'frog']
+    };
+    const code = remixQr.encodeRemixCode(sampleDesign);
+    const decoded = remixQr.decodeRemixCode(`https://librocade.app/r/${code}`);
+    const badDecoded = remixQr.decodeRemixCode(code.slice(0, -1) + (code.endsWith('0') ? '1' : '0'));
+    check('<=32-char Remix Code round-trips full canonical state & rejects tampered checksums',
+      code.length <= 32 && decoded !== null && badDecoded === null &&
+      decoded.format === 'scarf' && decoded.palette === 'hainan_festival' &&
+      decoded.fiberProfile === 'kapok' && decoded.warpStripeMode === 'full' &&
+      decoded.symmetryTB === true && decoded.seed === 421 &&
+      JSON.stringify(decoded.yarnSlotOrder) === JSON.stringify([2, 0, 4, 1, 3]) &&
+      JSON.stringify(decoded.figureSequence) === JSON.stringify(['peacock', 'deer', 'frog']),
+      `code=${code} (len=${code.length})`);
+  }
+
+  // 11d. ISO/IEC 18004 Version 3-L (29x29) Pure-JS QR Matrix & Postcard QR Badge rendering
+  {
+    const code = remixQr.encodeRemixCode(app.globalData.design);
+    const qr = remixQr.makeQrMatrix(`https://librocade.app/r/${code}`);
+    // Verify 3 corner 7x7 finder centers, alignment center (22,22), dark module (21,8) & timing patterns
+    const finderOk = qr.size === 29 &&
+      qr.modules[3][3] === 1 && qr.modules[3][25] === 1 && qr.modules[25][3] === 1 &&
+      qr.modules[1][1] === 0 && qr.modules[22][22] === 1 && qr.modules[21][8] === 1 &&
+      qr.modules[6][8] === 1 && qr.modules[6][9] === 0;
+    const pcCtx = recordingCtx();
+    setDesign({ format: 'panel', palette: 'hainan_indigo', threadSize: 0.08 });
+    const wQr = app.buildCurrentWoven();
+    renderer.renderPostcard(pcCtx, wQr, 1200, 1500, '织锦续织', '扫码同款', 'paper', '#164A6C', {
+      showRemixQr: true, remixCode: code
+    });
+    const drewCodeTxt = pcCtx.calls.some(([k, a]) => k === 'fillText' && String(a[0]) === code);
+    check('pure-JS Version 3-L (29x29) QR matrix meets ISO finder/alignment/timing spec and stamps onto postcards',
+      finderOk && drewCodeTxt, `size=${qr.size}x${qr.size}, code=${code}`);
+  }
+
+  setDesign({});
+}
+
+// 9. Symmetric binding points: a design that is symmetric on the grid stays
+//    symmetric once woven (preview and exports), not only in the drawing.
+{
+  // 9a. Every float, every limit, every tie pattern: palindromic binding points,
+  //     never on an end cell, and no float left longer than the limit.
+  let palindrome = true, inside = true, short = true, cases = 0;
+  for (const pattern of ['twill', 'satin', 'tabby', 'none']) {
+    for (let maxFloat = 2; maxFloat <= 6; maxFloat++) {
+      for (let len = 1; len <= 40; len++) {
+        for (let r = 0; r < 6; r++) {
+          const a = 3, b = a + len - 1;
+          const ties = pinzi.symmetricTies(a, b, r, maxFloat, pattern);
+          cases++;
+          const set = new Set(ties);
+          for (const t of ties) {
+            if (!set.has(a + b - t)) palindrome = false;
+            if (t <= a || t >= b) inside = false;
+          }
+          let prev = a - 1;
+          for (const t of [...ties, b + 1]) { if (t - prev - 1 > maxFloat) short = false; prev = t; }
+        }
+      }
+    }
+  }
+  check('binding points of every float are a palindrome', palindrome, `${cases} floats`);
+  check('binding points never fall on the end cells of a float', inside);
+  check('symmetric binding leaves no float longer than the limit', short);
+
+  // 9b. Symmetric figures woven alone: every face and back binding point has its mirror.
+  const mirrored = (panel, w) => {
+    const { nc, nr, grid } = panel;
+    const face = new Set(), back = new Set();
+    for (const run of w.runs) for (const t of run.ties) face.add(t * nr + run.r);
+    for (const f of w.backFloats || []) for (const t of f.ties) back.add(t * nr + f.r);
+    let bad = 0, total = 0;
+    for (let r = 0; r < nr; r++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let c = 0; c < nc; c++) if (grid[c * nr + r] > 1) { lo = Math.min(lo, c); hi = Math.max(hi, c); }
+      if (hi < lo) continue;
+      for (const set of [face, back]) {
+        for (let c = lo; c <= hi; c++) {
+          if (!set.has(c * nr + r)) continue;
+          total++;
+          if (!set.has((lo + hi - c) * nr + r)) bad++;
+        }
+      }
+    }
+    return { bad, total };
+  };
+  let bad = 0, total = 0;
+  for (const fig of ['star', 'frog', 'human']) {
+    for (const lattice of ['pinzi', 'square']) {
+      for (const opts of [{}, { tiePattern: 'tabby' }, { tiePattern: 'satin' }, { technique: 'embroidery' }]) {
+        const panel = pinzi.composeSingleMotif(motifs.getFigure(fig), 'hainan_indigo', { pad: 2, lattice });
+        const res = mirrored(panel, pinzi.weavePanel(panel, opts));
+        bad += res.bad; total += res.total;
+      }
+    }
+  }
+  check('symmetric figures keep mirrored binding points once woven (face and back)',
+    bad === 0 && total > 0, `${total} binding points, ${bad} unmirrored`);
+}
+
+// 10. Extended vector & industrial exporters (PDF 1.4, flat CAD SVG, 1-bit TIFF, 24-bit BMP, Tajima DST)
+{
+  const exporters = require('../engine/exporters');
+  setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', lattice: 'pinzi' });
+  const woven = app.buildCurrentWoven();
+  const { nc, nr } = woven.panel;
+
+  // 10a. Native vector PDF 1.4
+  const pdfBuf = exporters.generatePdf(woven, { title: 'Heritage Indigo Chart' });
+  const pdfStr = Buffer.from(pdfBuf).toString('ascii');
+  check('vector PDF 1.4 generates valid header, xref, EOF and vector bricks without NaN',
+    pdfBuf.byteLength > 2000 &&
+    pdfStr.startsWith('%PDF-1.4\n') &&
+    pdfStr.includes('xref\n') &&
+    pdfStr.trimEnd().endsWith('%%EOF') &&
+    !pdfStr.includes('NaN'),
+    `${pdfBuf.byteLength} bytes`);
+
+  // 10b. Flat-colour CAD SVG (no gradients, grouped by yarn channel, strict XML + full H/V grid)
+  const cadSvg = exporters.generateVectorChartSvg(woven, 'Heritage CAD & Chart');
+  const hasBareAmp = /&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/.test(cadSvg);
+  check('CAD vector SVG is well-formed XML with flat yarn blocks, H/V cell grid & zero gradients',
+    cadSvg.startsWith('<?xml') &&
+    !hasBareAmp &&
+    cadSvg.includes('id="yarn-') &&
+    cadSvg.includes('id="weft-grid"') &&
+    cadSvg.includes('id="warp-grid"') &&
+    cadSvg.includes('shape-rendering="crispEdges"') &&
+    !cadSvg.includes('<linearGradient') &&
+    !cadSvg.includes('<radialGradient'),
+    `${cadSvg.length} chars`);
+
+  // 10c. 24-bit uncompressed Windows BMP
+  const bmpBuf = exporters.generateBmp(woven, { scale: 1 });
+  const bmpView = new DataView(bmpBuf);
+  const expectedStride = (nc * 3 + 3) & ~3;
+  check('24-bit Jacquard BMP has valid BM header, dimensions and exact file size',
+    bmpView.getUint8(0) === 0x42 && bmpView.getUint8(1) === 0x4D &&
+    bmpView.getInt32(18, true) === nc && bmpView.getInt32(22, true) === nr &&
+    bmpView.getUint16(28, true) === 24 &&
+    bmpBuf.byteLength === 54 + expectedStride * nr,
+    `${nc}x${nr}, ${bmpBuf.byteLength} bytes`);
+
+  // 10d. 1-bit monochrome TIFF 6.0 (300 DPI)
+  const tifBuf = exporters.generateTiff1Bit(woven);
+  const tifView = new DataView(tifBuf);
+  const tifBytes = new Uint8Array(tifBuf);
+  const rowBytes = Math.ceil(nc / 8);
+  let setBits = 0;
+  for (let i = 176; i < tifBytes.length; i++) {
+    let v = tifBytes[i];
+    while (v) { setBits += v & 1; v >>= 1; }
+  }
+  check('1-bit monochrome TIFF 6.0 has valid II* header, 12 IFD tags and non-empty pattern plane',
+    tifBytes[0] === 0x49 && tifBytes[1] === 0x49 &&
+    tifView.getUint16(2, true) === 42 &&
+    tifView.getUint16(8, true) === 12 &&
+    tifBuf.byteLength === 176 + rowBytes * nr &&
+    setBits > 100,
+    `${nc}x${nr}, ${tifBuf.byteLength} bytes, ${setBits} pattern bits`);
+
+  // 10e. Tajima DST balanced-ternary round-trip & full file structure
+  let ternaryOk = true;
+  for (let dx = -121; dx <= 121; dx += 11) {
+    for (let dy = -121; dy <= 121; dy += 11) {
+      const [b0, b1, b2] = exporters.encodeDstRecord(dx, dy, 'stitch');
+      const dec = exporters.decodeDstRecord(b0, b1, b2);
+      if (dec.dx !== dx || dec.dy !== dy || dec.flag !== 'stitch') ternaryOk = false;
+    }
+  }
+  const dstBuf = exporters.generateDst(woven, 'HERITAGE INDIGO');
+  const dstBytes = new Uint8Array(dstBuf);
+  const dstHdr = Buffer.from(dstBuf, 0, 512).toString('ascii');
+  const nRec = (dstBuf.byteLength - 512) / 3;
+  const lastEnd = dstBytes[dstBytes.length - 3] === 0x00 &&
+    dstBytes[dstBytes.length - 2] === 0x00 &&
+    dstBytes[dstBytes.length - 1] === 0xF3;
+  check('Tajima DST encoder round-trips balanced-ternary steps and emits valid 512B header + EOF',
+    ternaryOk && dstHdr.startsWith('LA:HERITAGE INDIGO') &&
+    dstHdr.includes('ST:') && dstHdr.includes('CO:') &&
+    Number.isInteger(nRec) && nRec > 50 && lastEnd,
+    `${nRec} stitch records, ${dstBuf.byteLength} bytes`);
+
+  // 10f. Visual chart fidelity: daylight gradient OFF by default & dark separators between adjacent bricks
+  let linearGradCalls = 0;
+  let vertSepSegments = 0;
+  const baseCtx = recordingCtx();
+  let lastM = null;
+  const probeCtx = new Proxy(baseCtx, {
+    get(target, k) {
+      if (k === 'createLinearGradient') {
+        return (...a) => { linearGradCalls++; return target.createLinearGradient(...a); };
+      }
+      if (k === 'moveTo') return (x, y) => { lastM = [x, y]; return target.moveTo(x, y); };
+      if (k === 'lineTo') {
+        return (x, y) => {
+          if (lastM && Math.abs(x - lastM[0]) < 0.01 && Math.abs(y - lastM[1]) > 0.5 && Math.abs(y - lastM[1]) < 15) {
+            vertSepSegments++;
+          }
+          lastM = [x, y];
+          return target.lineTo(x, y);
+        };
+      }
+      return target[k];
+    }
+  });
+  renderer.renderCloth(probeCtx, woven, 800, 800, { detail: 3, bgStyle: 'none', shadow: false });
+  check('cloth daylight gradient is OFF by default and adjacent bricks have dark separator lines',
+    linearGradCalls === 0 && vertSepSegments > 200,
+    `gradients=${linearGradCalls}, vertSeparators=${vertSepSegments}`);
+
+  // 10g. Phase 2.1: 2-level motif taxonomy (传统纹样 6 subcats + 创新纹样 自主创新纹样) & creator credit persistence
+  const storageMod = require('../engine/storage');
+  const trad = motifs.MOTIF_TAXONOMY.find((p) => p.id === 'traditional');
+  const inno = motifs.MOTIF_TAXONOMY.find((p) => p.id === 'innovative');
+  const allTaxIds = new Set();
+  for (const p of motifs.MOTIF_TAXONOMY) {
+    for (const s of p.subcategories) for (const id of s.figureIds) allTaxIds.add(id);
+  }
+  const customTax = motifs.getMotifTaxonomy('custom', { creator: '阿婆符氏', primaryCat: 'innovative', subCat: 'innovative_original' });
+  const ser = storageMod.deserializeMotif(storageMod.serializeMotif({
+    w: 3, h: 3, rows: [[1, 0, 1], [0, 1, 0], [1, 0, 1]],
+    nameZh: '手绘测试', creator: '阿婆符氏', primaryCat: 'innovative', subCat: 'innovative_original'
+  }));
+  check('2-level motif taxonomy covers all 91 figures with 6 traditional subcategories & persists creator credit',
+    trad && trad.subcategories.length === 6 &&
+    inno && inno.subcategories.length === 1 &&
+    allTaxIds.size === 91 &&
+    customTax.labelZh.includes('阿婆符氏') &&
+    ser && ser.creator === '阿婆符氏' && ser.primaryCat === 'innovative',
+    `traditionalSubs=${trad ? trad.subcategories.length : 0}, uniqueFigures=${allTaxIds.size}`);
+
+  // 10h. Phase 2.2: Dot / Vector render styles & reusable motif unit library
+  let arcCount = 0;
+  const dotCtx = new Proxy(recordingCtx(), {
+    get(target, k) {
+      if (k === 'arc') return (...a) => { arcCount++; return target.arc(...a); };
+      return target[k];
+    }
+  });
+  renderer.renderCloth(dotCtx, woven, 800, 800, { detail: 3, bgStyle: 'none', shadow: false, renderStyle: 'dot' });
+  const vecCtx = recordingCtx();
+  renderer.renderCloth(vecCtx, woven, 800, 800, { detail: 3, bgStyle: 'none', shadow: false, renderStyle: 'vector' });
+  storageMod.saveMotifUnit({ w: 3, h: 3, rows: [[1, 0, 1], [0, 2, 0], [1, 0, 1]], nameZh: '菱花单元', creator: '黎族织娘' });
+  const u2 = storageMod.saveMotifUnit({ w: 3, h: 3, rows: [[1, 0, 1], [0, 2, 0], [1, 0, 1]], nameZh: '菱花单元', creator: '黎族织娘' }); // dedup
+  const unitsAfterSave = storageMod.loadMotifUnits();
+  const unitFound = unitsAfterSave.length === 1 && unitsAfterSave[0].id === u2.id && unitsAfterSave[0].creator === '黎族织娘';
+  storageMod.deleteMotifUnit(u2.id);
+  const unitsAfterDel = storageMod.loadMotifUnits();
+  check('Dot & Vector 3-view modes render cleanly and motif unit library saves, deduplicates & deletes',
+    arcCount > 200 && vecCtx.calls.length > 50 && unitFound && unitsAfterDel.length === 0,
+    `dotArcs=${arcCount}, vectorOps=${vecCtx.calls.length}, savedUnits=${unitsAfterSave.length}`);
+
+  // 10i. Phase 2.3: Additional embroidery machine formats (EXP, PES, JEF, VP3)
+  const expBuf = exporters.generateExp(woven);
+  const expB = new Uint8Array(expBuf);
+  const expOk = expB.length > 100 && expB[expB.length - 2] === 0x80 && expB[expB.length - 1] === 0x10;
+
+  const pesBuf = exporters.generatePes(woven, 'HERITAGE');
+  const pesStr = Buffer.from(pesBuf, 0, 8).toString('ascii');
+  const pesView = new DataView(pesBuf);
+  const pesOk = pesStr === '#PES0001' && pesView.getUint32(8, true) === 46 && pesBuf.byteLength > 1000;
+
+  const jefBuf = exporters.generateJef(woven);
+  const jefView = new DataView(jefBuf);
+  const jefB = new Uint8Array(jefBuf);
+  const jefStOff = jefView.getUint32(0, true);
+  const jefOk = jefStOff >= 124 && jefView.getUint32(4, true) === 0x0A &&
+    jefB[jefB.length - 2] === 0x80 && jefB[jefB.length - 1] === 0x10;
+
+  const vp3Buf = exporters.generateVp3(woven, 'HERITAGE');
+  const vp3Magic = Buffer.from(vp3Buf, 0, 5).toString('ascii');
+  const vp3B = new Uint8Array(vp3Buf);
+  const vp3Ok = vp3Magic === '%vsm%' && vp3Buf.byteLength > 500 &&
+    vp3B[vp3B.length - 2] === 0x80 && vp3B[vp3B.length - 1] === 0x03;
+
+  check('Embroidery encoders emit valid EXP, PES (#PES0001), JEF and VP3 (%vsm%) binary files',
+    expOk && pesOk && jefOk && vp3Ok,
+    `EXP=${expBuf.byteLength}B, PES=${pesBuf.byteLength}B, JEF=${jefBuf.byteLength}B, VP3=${vp3Buf.byteLength}B`);
+
+  // 10j. Jacquard industrial formats (EP, WEA, S01, DAT)
+  const epBuf = exporters.generateEp(woven, 'HERITAGE');
+  const epMagic = Buffer.from(epBuf, 0, 4).toString('ascii');
+  const weaStr = exporters.generateWea(woven, 'HERITAGE');
+  const s01Buf = exporters.generateS01(woven, 'HERITAGE');
+  const s01Magic = Buffer.from(s01Buf, 0, 4).toString('ascii');
+  const datBuf = exporters.generateDat(woven, 'HERITAGE');
+  const datMagic = Buffer.from(datBuf, 0, 4).toString('ascii');
+  check('Jacquard encoders emit valid EP, WEA, S01 and DAT files',
+    epMagic === 'EPJC' && epBuf.byteLength > 100 &&
+    weaStr.includes('[WEA_HEADER]') && weaStr.includes('[WEAVE_MATRIX]') &&
+    s01Magic === 'S01 ' && s01Buf.byteLength > 100 &&
+    datMagic === 'JDAT' && datBuf.byteLength > nc * nr,
+    `EP=${epBuf.byteLength}B, WEA=${weaStr.length}ch, S01=${s01Buf.byteLength}B, DAT=${datBuf.byteLength}B`);
+
+  // 10k. Phase 3: Auth/License traceability store & 4-Tab app.json configuration
+  const fsMod = require('fs');
+  const pathMod = require('path');
+  const auth = require('../engine/auth');
+  const appJson = JSON.parse(fsMod.readFileSync(pathMod.join(__dirname, '..', 'app.json'), 'utf8'));
+  const tabPaths = (appJson.tabBar && appJson.tabBar.list || []).map((t) => t.pagePath);
+  const prof = auth.saveProfile({ nickname: '符阿婆', role: 'artisan', region: '五指山', agreedPrivacy: true });
+  const loadedProf = auth.loadProfile();
+  const lic = auth.submitLicenseRequest({
+    usageType: 'commercial',
+    orgName: '海南织锦文创工作室',
+    contact: 'wx:hainan_li',
+    workTitle: '鸟鹿多层锦',
+    creator: '符阿婆',
+    remixCode: 'LB3-TEST-CODE',
+    purpose: '小批量提花围巾试产'
+  });
+  const voucher = auth.formatLicenseSummary(lic, true);
+  auth.logoutProfile();
+  check('Mode 3 3-Tab bar (Draw/Loom/Mine, Culture & Learn disabled) & traceable Auth/License store work end-to-end',
+    tabPaths.length === 3 &&
+    tabPaths[0] === 'pages/create/index' &&
+    tabPaths[1] === 'pages/studio/index' &&
+    tabPaths[2] === 'pages/mine/index' &&
+    !tabPaths.includes('pages/culture/index') &&
+    !tabPaths.includes('pages/learn/index') &&
+    prof && loadedProf && loadedProf.nickname === '符阿婆' &&
+    lic && lic.id.startsWith('LIC-') && voucher.includes('LB3-TEST-CODE'),
+    `tabs=${tabPaths.length}, licenseId=${lic ? lic.id : 'none'}`);
+
+  // 10l. Axial symmetry across Pinzi doodle 1-2-1 mapping, trimMotifGrid, resampleMotif & Pinzi/Square stamp
+  {
+    const { DOODLE_TEMPLATES } = require('../engine/motifs');
+    const { trimMotifGrid } = require('../engine/importer');
+    const { composePanel: composePanelSym } = require('../engine/pinzi');
+    const tpl = DOODLE_TEMPLATES.kapok;
+    const N = 21;
+    const dRows = Array.from({ length: N }, () => new Uint8Array(N));
+    const rOff = Math.max(0, Math.floor((N - tpl.h) / 2)) & ~1;
+    const cOff = Math.max(0, Math.floor((N - tpl.w) / 2));
+    for (let r = 0; r < tpl.h; r++) {
+      const src = tpl.rows[r], dr = rOff + r;
+      if ((dr & 1) === 0) {
+        for (let c = 0; c < tpl.w; c++) dRows[dr][cOff + c] = src[c];
+      } else {
+        for (let k = -1; k < tpl.w; k++) {
+          const dc = cOff + k;
+          if (dc < 0 || dc >= N - 1) continue;
+          const v0 = (k >= 0 && k < tpl.w) ? src[k] : 0;
+          const v1 = (k + 1 >= 0 && k + 1 < tpl.w) ? src[k + 1] : 0;
+          const s = (v0 > 0 && v1 > 0) ? Math.min(v0, v1) : (v0 || v1);
+          if (s > 0) dRows[dr][dc] = s;
+        }
+      }
+    }
+    const trimmed = trimMotifGrid({ w: N, h: N, rows: dRows, nativePinzi: true }, 0);
+    let pinziAsym = 0, squareAsym = 0;
+    for (const lat of ['pinzi', 'square']) {
+      const ncTest = lat === 'pinzi' ? 147 : 137;
+      const pTest = composePanelSym({
+        format: 'panel', palette: 'indigo', lattice: lat, centreMode: 'figures',
+        figure: 'custom', figureSequence: ['custom'], customLayout: 'hero',
+        band: 'diamond', symmetryLR: true, symmetryTB: false, nc: ncTest, nr: 99, seed: 21
+      }, trimmed);
+      let asym = 0;
+      for (let r = 28; r <= 70; r++) {
+        const maxC = (lat === 'pinzi' && (r & 1) === 1) ? pTest.nc - 1 : pTest.nc;
+        for (let c = 6; c < maxC - 6; c++) {
+          if (pTest.grid[c * pTest.nr + r] !== pTest.grid[(maxC - 1 - c) * pTest.nr + r]) asym++;
+        }
+      }
+      if (lat === 'pinzi') pinziAsym = asym;
+      else squareAsym = asym;
+    }
+    check('nativePinzi custom motif stays 100% axially symmetric after trim, resample & stamp on Pinzi and Square',
+      pinziAsym === 0 && squareAsym === 0,
+      `trimmed=${trimmed.w}x${trimmed.h}, pinziAsym=${pinziAsym}, squareAsym=${squareAsym}`);
+  }
+
+  // 10m. Warp Jacquard (经线提花 · 双层经线 · 田字格) locks column colours & renders complementary front/back
+  {
+    const { composePanel: cpWj, weavePanel: wpWj, WARP_JACQUARD_PRESETS } = require('../engine/pinzi');
+    const wjPanel = cpWj({
+      format: 'panel', palette: 'indigo', technique: 'warp_jacquard',
+      warpJacquardPreset: 'festival_dual', centreMode: 'figures',
+      figure: 'star', figureSequence: ['star', 'star', 'star'],
+      band: 'diamond', symmetryLR: true, nc: 137, nr: 99, seed: 21
+    });
+    const wjWoven = wpWj(wjPanel, { technique: 'warp_jacquard', stitch: 2, maxFloat: 3 });
+    let columnLocked = true;
+    const distinctUpper = new Set();
+    const distinctLower = new Set();
+    for (let c = 0; c < wjPanel.nc; c++) {
+      const up = wjPanel.warpUpperCol[c];
+      const lo = wjPanel.warpLowerCol[c];
+      distinctUpper.add(up);
+      distinctLower.add(lo);
+      for (let r = 0; r < wjPanel.nr; r++) {
+        const v = wjPanel.grid[c * wjPanel.nr + r];
+        if (v !== up && v !== lo) { columnLocked = false; break; }
+      }
+      if (!columnLocked) break;
+    }
+    const frontCtx = recordingCtx();
+    const backCtx = recordingCtx();
+    renderer.renderCloth(frontCtx, wjWoven, 800, 600, { mode: 'face', detail: 2, bgStyle: 'none', shadow: false });
+    renderer.renderCloth(backCtx, wjWoven, 800, 600, { mode: 'back', detail: 2, bgStyle: 'none', shadow: false });
+    check('Warp Jacquard (经线提花) locks to Square grid, enforces pre-wound dual-layer column colours & renders complementary back',
+      WARP_JACQUARD_PRESETS.length >= 3 &&
+      wjPanel.lattice === 'square' &&
+      wjPanel.technique === 'warp_jacquard' &&
+      columnLocked &&
+      distinctUpper.size >= 3 &&
+      distinctLower.size >= 3 &&
+      wjWoven.backPasses.length === 0 &&
+      frontCtx.calls.length > 50 &&
+      backCtx.calls.length > 50,
+      `presets=${WARP_JACQUARD_PRESETS.length}, upperCols=${distinctUpper.size}, lowerCols=${distinctLower.size}, locked=${columnLocked}`);
+  }
+
+  // 10n. Chart Designer Warp-Jacquard column colour lock (buildWarpJacquardColumnHexes + composeSingleMotif)
+  {
+    const { buildWarpJacquardColumnHexes, composeSingleMotif } = require('../engine/pinzi');
+    const { getFigure } = require('../engine/motifs');
+    const map = buildWarpJacquardColumnHexes(21, 'festival_dual');
+    let symCols = true;
+    for (let c = 0; c < 21; c++) {
+      if (map.upperHex[c] !== map.upperHex[20 - c] || map.lowerHex[c] !== map.lowerHex[20 - c]) {
+        symCols = false; break;
+      }
+    }
+    const tile = composeSingleMotif(getFigure('star'), 'cobalt', {
+      lattice: 'square',
+      technique: 'warp_jacquard',
+      warpJacquardPreset: 'festival_dual',
+      pad: 1
+    });
+    let tileLocked = true;
+    for (let c = 0; c < tile.nc; c++) {
+      const u = tile.warpUpperCol[c];
+      const l = tile.warpLowerCol[c];
+      for (let r = 0; r < tile.nr; r++) {
+        const v = tile.grid[c * tile.nr + r];
+        if (v !== u && v !== l) { tileLocked = false; break; }
+      }
+    }
+    check('Chart Designer Warp-Jacquard column hexes are symmetric and composeSingleMotif locks every cell per column',
+      symCols && tileLocked && tile.technique === 'warp_jacquard' && tile.lattice === 'square',
+      `symCols=${symCols}, tileLocked=${tileLocked}, nc=${tile.nc}`);
+  }
+
+  // 10o. On-device Traditional Symbol Recognizer (engine/symbol-recognizer.js)
+  {
+    const { recognizeTraditionalSymbol } = require('../engine/symbol-recognizer');
+    const { getFigure } = require('../engine/motifs');
+    const mFrog = recognizeTraditionalSymbol(getFigure('frog'), 3);
+    const mStar = recognizeTraditionalSymbol(getFigure('star'), 3);
+    const mDeer = recognizeTraditionalSymbol(getFigure('deer'), 3);
+    check('On-device symbol recognizer accurately identifies documented traditional motifs (frog, star, deer) as Top-1',
+      mFrog.length === 3 && mFrog[0].id === 'frog' && mFrog[0].scorePct >= 90 &&
+      mStar.length === 3 && mStar[0].id === 'star' && mStar[0].scorePct >= 90 &&
+      mDeer.length === 3 && mDeer[0].id === 'deer' && mDeer[0].scorePct >= 90 &&
+      !!mFrog[0].meaningZh && !!mFrog[0].meaningEn,
+      `frog=${mFrog[0] && mFrog[0].id}(${mFrog[0] && mFrog[0].scorePct}%), star=${mStar[0] && mStar[0].id}(${mStar[0] && mStar[0].scorePct}%), deer=${mDeer[0] && mDeer[0].id}(${mDeer[0] && mDeer[0].scorePct}%)`);
+  }
+
+  // 10p. Upgraded Creator Registration: Phone, Certs, Visibility & Auto-Tiering
+  {
+    const auth = require('../engine/auth');
+    const savedCert = auth.saveProfile({
+      nickname: '王老师',
+      phone: '13800138000',
+      role: 'designer',
+      region: '五指山',
+      certType: 'inheritor',
+      certImage: '/tmp/cert_inheritor.jpg',
+      isPublic: false,
+      agreedPrivacy: true
+    });
+    const loadedCert = auth.loadProfile();
+    const tierFree = auth.evaluateLicenseTier(loadedCert);
+    const tierComm = auth.evaluateLicenseTier({ role: 'enterprise', certType: 'none' });
+    auth.logoutProfile();
+    check('Auth persists phone, certType/image & visibility, and auto-tiers inheritor/skill/teacher certs to Free Open-Source',
+      savedCert && loadedCert &&
+      loadedCert.phone === '13800138000' &&
+      auth.maskPhone(loadedCert.phone) === '138****8000' &&
+      auth.isValidPhone('13800138000') && !auth.isValidPhone('123') &&
+      loadedCert.certType === 'inheritor' &&
+      loadedCert.certImage === '/tmp/cert_inheritor.jpg' &&
+      loadedCert.isPublic === false &&
+      tierFree.tier === 'free_open_source' &&
+      tierComm.tier === 'commercial_recommended',
+      `tierFree=${tierFree.tier}, tierComm=${tierComm.tier}`);
+  }
+
+  // 10q. 3-Tier Work Archive (Private / Public Free / Public Paid)
+  {
+    const wPriv = storageMod.saveArchiveWork({ titleZh: '私密习作', visibility: 'private', design: { format: 'panel', palette: 'cobalt' } });
+    const wFree = storageMod.saveArchiveWork({ titleZh: '公益共享', visibility: 'public_free', design: { format: 'panel', palette: 'hainan_indigo' } });
+    const wPaid = storageMod.saveArchiveWork({ titleZh: '付费授权', visibility: 'public_paid', priceCny: 299, licenseNote: '含SVG/PDF', design: { format: 'panel', palette: 'hainan_festival' } });
+    const paidList = storageMod.loadArchiveWorks('public_paid');
+    const updated = storageMod.updateArchiveWorkVisibility(wPriv.id, 'public_paid', 188, '文创联名');
+    const afterUpdate = storageMod.loadArchiveWorks('public_paid');
+    storageMod.deleteArchiveWork(wPriv.id);
+    storageMod.deleteArchiveWork(wFree.id);
+    storageMod.deleteArchiveWork(wPaid.id);
+    check('3-tier work archive supports private, public_free & public_paid with pricing, filtering and updates',
+      wPriv && wFree && wPaid &&
+      wPaid.priceCny === 299 &&
+      paidList.some((w) => w.id === wPaid.id) &&
+      updated && updated.visibility === 'public_paid' && updated.priceCny === 188 &&
+      afterUpdate.length >= 2,
+      `paid=${paidList.length}, afterUpdate=${afterUpdate.length}`);
+  }
+
+  // 10r. Member UGC Submission & Platform Review Workflow (engine/ugc.js)
+  {
+    const ugc = require('../engine/ugc');
+    const cSub = ugc.submitUgcItem({ channel: 'culture', title: '润方言双面绣口述史', summary: '记录白沙润方言双面绣织造口诀', author: '符阿婆' });
+    const lSub = ugc.submitUgcItem({ channel: 'learn', title: '双层经线整经技巧', summary: '防止经线缠绕的三步法', author: '王芳' });
+    const cultOnly = ugc.loadUgcSubmissions('culture');
+    const learnOnly = ugc.loadUgcSubmissions('learn');
+    const approved = ugc.updateUgcStatus(cSub.id, 'approved', '已通过审核');
+    ugc.deleteUgcSubmission(cSub.id);
+    ugc.deleteUgcSubmission(lSub.id);
+    check('UGC engine handles Culture & Learn submissions, channel filtering and pending->approved review status',
+      cSub && lSub && cSub.status === 'pending_review' &&
+      cultOnly.some((x) => x.id === cSub.id) &&
+      learnOnly.some((x) => x.id === lSub.id) &&
+      approved && approved.status === 'approved',
+      `culture=${cultOnly.length}, learn=${learnOnly.length}`);
+  }
+
+  // 10s. Team Credits, Filing Notice, Dialogs Isolation & 4-Tab Bilingual/Handler Parity
+  {
+    const fs = require('fs');
+    const path = require('path');
+    const mineWxml = fs.readFileSync(path.join(ROOT, 'pages/mine/index.wxml'), 'utf8');
+    const cultureWxml = fs.readFileSync(path.join(ROOT, 'pages/culture/index.wxml'), 'utf8');
+    const learnJs = fs.readFileSync(path.join(ROOT, 'pages/learn/index.js'), 'utf8');
+    const cultureJs = fs.readFileSync(path.join(ROOT, 'pages/culture/index.js'), 'utf8');
+    const gitignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
+    const projCfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'project.config.json'), 'utf8'));
+    const ignoreRules = (projCfg.packOptions && projCfg.packOptions.ignore) || [];
+    const dialogsIgnored = ignoreRules.some((r) => r && r.value === 'Dialogs');
+
+    // Verify every WXML tap/input handler on culture, learn, mine exists in its page JS
+    const missingHandlers = [];
+    for (const pg of ['culture', 'learn', 'mine', 'create']) {
+      const wxml = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.wxml`), 'utf8');
+      const js = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.js`), 'utf8');
+      const re = /(?:bind|catch)(?:tap|input|change|changing|touchstart|touchmove|touchend)="([^"]+)"/g;
+      let m;
+      while ((m = re.exec(wxml))) {
+        const fn = m[1];
+        if (!new RegExp(`\\b${fn}\\s*\\(`).test(js)) missingHandlers.push(`${pg}.${fn}`);
+      }
+    }
+
+    check('Team credits (Hasan T Abbas, 唐劭岩, 符桂英, 王芳, 杨美娇), ICP filing, Dialogs isolation & all WXML handlers verified',
+      mineWxml.includes('Hasan T Abbas') && mineWxml.includes('唐劭岩') &&
+      mineWxml.includes('符桂英') && mineWxml.includes('王芳') && mineWxml.includes('杨美娇') &&
+      mineWxml.includes('备案') && cultureWxml.includes('唐劭岩') &&
+      learnJs.includes('descEn:') && cultureJs.includes('eraEn:') &&
+      gitignore.includes('Dialogs/') && dialogsIgnored &&
+      missingHandlers.length === 0,
+      missingHandlers.length ? `missing=${missingHandlers.join(',')}` : 'all credits, bilingual fields & handlers ok');
+
+    // 10t. RequestDialogs_02 updates: Back button removed from Studio UI; Draft has zero phantom black backties & supports 90deg rotation
+    const studioWxml = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxml'), 'utf8');
+    const studioJs = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    setDesign({ format: 'panel', palette: 'cobalt', centreMode: 'crosses', threadSize: 0.07, lattice: 'pinzi', technique: 'brocade' });
+    const wCross = app.buildCurrentWoven();
+    const dCtxFlat = recordingCtx();
+    const dCtxRot = recordingCtx();
+    const layFlat = renderer.renderDraft(dCtxFlat, wCross, 390, 760, { draftMode: 'pinzi', rotate90: false, topInset: 90, bottomInset: 150 });
+    const layRot = renderer.renderDraft(dCtxRot, wCross, 390, 760, { draftMode: 'pinzi', rotate90: true, userScale: 1.5, topInset: 90, bottomInset: 150 });
+    const blackDotsFlat = dCtxFlat.calls.filter((c) => c[0] === 'arc').length;
+    const hasRotateCall = dCtxRot.calls.some((c) => c[0] === 'rotate');
+    const rotMethodMatch = /onToggleRotate\s*\(\)\s*\{[\s\S]*?\n\s*\},/.exec(studioJs);
+    const rotKeepsDraft = !!(rotMethodMatch && !rotMethodMatch[0].includes("viewMode:"));
+    check('Studio removes Back button; Draft matches front cloth (zero phantom black backties) & rotates 90deg cleanly',
+      !studioWxml.includes('onToggleBack') &&
+      rotKeepsDraft &&
+      blackDotsFlat === 0 &&
+      hasRotateCall &&
+      layRot.rotate90 === true &&
+      layRot.localW > layFlat.localW &&
+      layRot.cellW > layFlat.cellW,
+      `backBtnRemoved=${!studioWxml.includes('onToggleBack')}, rotKeepsDraft=${rotKeepsDraft}, blackDots=${blackDotsFlat}, flatCellW=${layFlat.cellW.toFixed(2)}, rotCellW=${layRot.cellW.toFixed(2)}`);
+
+    // 10u. RequestDialogs_03: Vertical Narrow-Belt Weaving & User-Selectable Weave Direction (auto / horizontal / vertical)
+    setDesign({ format: 'belt', palette: 'cobalt', figure: 'deer', figureSequence: ['deer', 'bird', 'frog', 'star', 'deer'], threadSize: 0.09, weaveDir: 'auto', fringeDir: 'auto', lattice: 'pinzi', technique: 'brocade' });
+    const pBeltVert = app.buildCurrentWoven().panel;
+    const beltCells = pBeltVert.figureCells || [];
+    let vertMonotonic = beltCells.length >= 3;
+    for (let i = 1; i < beltCells.length; i++) {
+      if (!(beltCells[i].r0 > beltCells[i - 1].r0)) vertMonotonic = false;
+    }
+    const beltVertFDir = app.resolveFringeDir('auto', 'belt', 'auto');
+
+    setDesign({ format: 'belt', palette: 'cobalt', figure: 'deer', figureSequence: ['deer', 'bird', 'frog', 'star', 'deer'], threadSize: 0.09, weaveDir: 'horizontal', fringeDir: 'auto', lattice: 'pinzi', technique: 'brocade' });
+    const pBeltHoriz = app.buildCurrentWoven().panel;
+    const beltHorizFDir = app.resolveFringeDir('auto', 'belt', 'horizontal');
+
+    setDesign({ format: 'panel', palette: 'cobalt', figure: 'deer', threadSize: 0.09, weaveDir: 'vertical', fringeDir: 'auto', lattice: 'pinzi', technique: 'brocade' });
+    const pPanelVert = app.buildCurrentWoven().panel;
+
+    check('Belt defaults to true bottom-to-top vertical weaving (upright stacked motifs) & weaveDir toggles horizontal/vertical cleanly',
+      pBeltVert.weaveDir === 'vertical' &&
+      pBeltVert.nc < pBeltVert.nr &&
+      beltVertFDir === 'vertical' &&
+      vertMonotonic &&
+      pBeltHoriz.weaveDir === 'horizontal' &&
+      pBeltHoriz.nc > pBeltHoriz.nr &&
+      beltHorizFDir === 'horizontal' &&
+      pPanelVert.weaveDir === 'vertical' &&
+      pPanelVert.nc < pPanelVert.nr &&
+      studioWxml.includes('onSelectWeaveDir') &&
+      /onSelectWeaveDir\s*\(/.test(studioJs),
+      `beltVert=${pBeltVert.nc}x${pBeltVert.nr}(cells=${beltCells.length}), beltHoriz=${pBeltHoriz.nc}x${pBeltHoriz.nr}, panelVert=${pPanelVert.nc}x${pPanelVert.nr}`);
+
+    // 10v. macOS / Laptop WeChat Adaptation (Compact 414px Mac, Wide 1280x800 MacBook Split-Pane, Native wx.saveFileToDisk & Top-Bar Safety)
+    const prevDevInfo = global.wx.getDeviceInfo;
+    const prevWinInfo = global.wx.getWindowInfo;
+    const prevPreview = global.wx.previewImage;
+    const prevChooseMedia = global.wx.chooseMedia;
+    const prevSaveDisk = global.wx.saveFileToDisk;
+    let previewCalled = false;
+    let savedToDiskPaths = [];
+    let pickedSources = null;
+    global.wx.getDeviceInfo = () => ({ platform: 'mac' });
+    global.wx.getWindowInfo = () => ({ windowWidth: 414, windowHeight: 736, statusBarHeight: 0, pixelRatio: 2 });
+    global.wx.previewImage = (opts) => { previewCalled = true; if (opts && opts.success) opts.success(); };
+    global.wx.chooseMedia = (opts) => { pickedSources = opts && opts.sourceType; if (opts && opts.success) opts.success({ tempFiles: [{ tempFilePath: '/tmp/mac.png' }] }); };
+    global.wx.saveFileToDisk = (opts) => { savedToDiskPaths.push(opts.filePath); if (opts && opts.success) opts.success(); };
+
+    // Compact Mac window (414x736) vs Wide MacBook Pro window (1280x800) vs Mobile rotated phone (667x375)
+    const macCompactNav = app.computeNavMetrics({ size: { windowWidth: 414, windowHeight: 736 } });
+    const macWideNav = app.computeNavMetrics({ size: { windowWidth: 1280, windowHeight: 800 } });
+
+    let saveSmartOk = false;
+    app.saveImageSmart('/tmp/test.png', true, (ok) => { saveSmartOk = ok; });
+    app.saveFileSmart('/tmp/librocade-pinzi.pdf', 'librocade-pinzi.pdf', { zh: true, isBinary: true, fmt: 'pdf' });
+    let pickedPath = '';
+    app.pickImageSmart('camera', (p) => { pickedPath = p; });
+
+    // Also check previewImage fallback when wx.saveFileToDisk is absent
+    global.wx.saveFileToDisk = undefined;
+    app.saveImageSmart('/tmp/fallback.png', true, () => {});
+
+    global.wx.getDeviceInfo = () => ({ platform: 'ios' });
+    global.wx.getWindowInfo = () => ({ windowWidth: 667, windowHeight: 375, statusBarHeight: 0, pixelRatio: 2 });
+    const phoneLandNav = app.computeNavMetrics({ size: { windowWidth: 667, windowHeight: 375 } });
+
+    global.wx.getDeviceInfo = prevDevInfo;
+    global.wx.getWindowInfo = prevWinInfo;
+    global.wx.previewImage = prevPreview;
+    global.wx.chooseMedia = prevChooseMedia;
+    global.wx.saveFileToDisk = prevSaveDisk;
+    app.computeNavMetrics({ size: { windowWidth: 390, windowHeight: 844 } });
+
+    const desktopPagesOk = ['studio', 'create', 'culture', 'learn', 'mine'].every((pg) => {
+      const wxml = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.wxml`), 'utf8');
+      const wxss = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.wxss`), 'utf8');
+      const js = fs.readFileSync(path.join(ROOT, `pages/${pg}/index.js`), 'utf8');
+      return wxml.includes('is-desktop') && wxml.includes('is-wide-desktop') &&
+             wxss.includes('.is-desktop') && wxss.includes('.is-wide-desktop') &&
+             /onResize\s*\(/.test(js);
+    });
+    const specWxss = fs.readFileSync(path.join(ROOT, 'packages/artisan/spec/index.wxss'), 'utf8');
+    const studioWxss = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxss'), 'utf8');
+
+    check('macOS / Laptop WeChat adaptation (compact 414px vs wide 1280px split-pane, zero mobile-landscape collision, native wx.saveFileToDisk Finder export & all pages responsive)',
+      macCompactNav.isMac === true &&
+      macCompactNav.isDesktop === true &&
+      macCompactNav.isWideDesktop === false &&
+      macCompactNav.isLandscape === false &&
+      macWideNav.isMac === true &&
+      macWideNav.isDesktop === true &&
+      macWideNav.isWideDesktop === true &&
+      macWideNav.isLandscape === false &&
+      phoneLandNav.isLandscape === true &&
+      phoneLandNav.isDesktop === false &&
+      saveSmartOk === true &&
+      savedToDiskPaths.includes('/tmp/test.png') &&
+      savedToDiskPaths.includes('/tmp/librocade-pinzi.pdf') &&
+      previewCalled === true &&
+      Array.isArray(pickedSources) && pickedSources.length === 1 && pickedSources[0] === 'album' &&
+      pickedPath === '/tmp/mac.png' &&
+      desktopPagesOk &&
+      specWxss.includes('.is-wide-desktop') &&
+      studioJs.includes('onResetView') &&
+      studioJs.includes('onWindowResize') &&
+      studioWxss.includes('flex-shrink: 1') &&
+      studioWxss.includes('calc(100vw - 416px)'),
+      `mac414=(desk:${macCompactNav.isDesktop},wide:${macCompactNav.isWideDesktop}), mac1280=(wide:${macWideNav.isWideDesktop},land:${macWideNav.isLandscape}), saveToDisk=${savedToDiskPaths.length}, allPagesWideCSS=${desktopPagesOk}`);
+
+    // 10w. RequestDialogs_04 Mode 3 Compliance, Verbatim Bilingual Terms of Use, HAIDAOTIANSHU Brand & 6 Crisp Tab Icons
+    const terms = require('../engine/terms');
+    terms.clearTermsAcceptance();
+    const beforeAccept = terms.hasAcceptedTerms();
+    const acceptedRec = terms.acceptTerms();
+    const afterAccept = terms.hasAcceptedTerms();
+    terms.clearTermsAcceptance();
+    const tabIconFiles = ['draw.png', 'draw-active.png', 'loom.png', 'loom-active.png', 'mine.png', 'mine-active.png'];
+    const allIconsExist = tabIconFiles.every((f) => {
+      const fp = path.join(ROOT, 'assets', 'tabs', f);
+      return fs.existsSync(fp) && fs.statSync(fp).size > 200;
+    });
+    const mineNoPay = !mineWxml.includes('public_paid') && !mineWxml.includes('ugcSubmissions');
+    const appJsonCur = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+    check('Mode 3 compliance: Culture/Learn disabled, zero payments/UGC in Mine, verbatim bilingual Terms of Use & 6 PNG tab icons verified',
+      terms.FEATURE_FLAGS.mode === 3 &&
+      terms.FEATURE_FLAGS.enableCulture === false &&
+      terms.FEATURE_FLAGS.enableLearn === false &&
+      terms.FEATURE_FLAGS.enablePayment === false &&
+      terms.BRAND.nameZh === '海岛天书' &&
+      terms.TERMS_ZH.items.length === 4 &&
+      terms.TERMS_EN.items.length === 4 &&
+      terms.TERMS_ZH.items[0].includes('宗教迷信') &&
+      terms.TERMS_ZH.items[3].includes('标注原作者') &&
+      terms.TERMS_EN.items[0].includes('superstitious or cult symbols') &&
+      terms.TERMS_EN.items[3].includes('open-source license') &&
+      !beforeAccept && afterAccept && acceptedRec.version === terms.TERMS_VERSION &&
+      allIconsExist &&
+      mineNoPay &&
+      !appJsonCur.pages.includes('pages/culture/index') &&
+      !appJsonCur.pages.includes('pages/learn/index'),
+      `brand=${terms.BRAND.nameZh}, zhClauses=${terms.TERMS_ZH.items.length}, enClauses=${terms.TERMS_EN.items.length}, icons=${allIconsExist}, mineNoPay=${mineNoPay}`);
+
+    // 10x. 8bit-Painter Grade Pixel Chart Engine (Pinzi & Square Flood Fill, Eyedropper, Undo/Redo History & Motif Import)
+    const pixelOps = require('../engine/pixel-ops');
+    const Nsq = 11;
+    const sqRows = Array.from({ length: Nsq }, () => new Uint8Array(Nsq));
+    for (let i = 2; i <= 8; i++) { sqRows[2][i] = 1; sqRows[8][i] = 1; sqRows[i][2] = 1; sqRows[i][8] = 1; }
+    const sqFilled = pixelOps.floodFillGrid(sqRows, Nsq, 5, 5, 3, { pinzi: false });
+    // Square (Warp-Jacquard) locks fillVal to binary 1 (lift upper warp)
+    const sqInsideLocked = sqRows[5][5] === 1 && sqRows[0][0] === 0;
+
+    const Npz = 11;
+    const pzRows = Array.from({ length: Npz }, () => new Uint8Array(Npz));
+    for (let c = 2; c <= 8; c++) { pzRows[2][c] = 1; pzRows[8][c] = 1; }
+    for (let r = 2; r <= 8; r++) { pzRows[r][2] = 1; pzRows[r][r & 1 ? 7 : 8] = 1; }
+    const pzFilled = pixelOps.floodFillGrid(pzRows, Npz, 5, 4, 4, { pinzi: true });
+    const pickedColor = pixelOps.samplePixelColor(pzRows, Npz, 5, 4, true);
+
+    const hist = pixelOps.createHistoryStack(10);
+    hist.push(Npz, pzRows);
+    pzRows[0][0] = 5;
+    const uSnap = hist.undo(Npz, pzRows);
+    const rSnap = hist.redo(uSnap.size, uSnap.rows);
+    const imp = pixelOps.importMotifToGrid({ w: 5, h: 5, rows: Array.from({ length: 5 }, () => Uint8Array.from([1, 2, 1, 2, 1])) }, 21, true);
+    const starterPz = pixelOps.createCleanDiamondStarter(21, true);
+    const convSq = pixelOps.convertGridLattice(starterPz, 21, true, false);
+    let sqSymOk = true;
+    for (let r = 0; r < 21; r++) {
+      for (let c = 0; c < 21; c++) {
+        if (convSq[r][c] !== convSq[r][20 - c]) { sqSymOk = false; break; }
+      }
+    }
+    const createWxmlCheck = fs.readFileSync(path.join(ROOT, 'pages/create/index.wxml'), 'utf8');
+    const stampSizesOk = pixelOps.getStampOffsets(1).length === 1 &&
+      pixelOps.getStampOffsets(2).length === 4 &&
+      pixelOps.getStampOffsets(3).length === 9 &&
+      pixelOps.getStampOffsets(5).length === 25;
+    check('8bit-Painter pixel engine: Pinzi/Square flood fill, eyedropper, undo/redo, symmetric lattice conversion & classic Pen/Eraser size+colour trays verified',
+      sqFilled === 25 && sqInsideLocked &&
+      pzFilled > 15 && pickedColor === 4 &&
+      uSnap.rows[0][0] === 0 && rSnap.rows[0][0] === 5 &&
+      imp.size === 21 && imp.rows[8][8] === 1 &&
+      sqSymOk && stampSizesOk &&
+      createWxmlCheck.includes('onRedoDoodle') &&
+      createWxmlCheck.includes('onZoomSliderChanging') &&
+      createWxmlCheck.includes('onCycleEyeMode') &&
+      createWxmlCheck.includes('onToggleColorTray') &&
+      createWxmlCheck.includes('onTapPenTool') &&
+      createWxmlCheck.includes('onSetBrushSize') &&
+      createWxmlCheck.includes('onSetEraserSize') &&
+      createWxmlCheck.includes('onPickClassicColor') &&
+      createWxmlCheck.includes('onSetLatticeMode'),
+      `sqFilled=${sqFilled}, pzFilled=${pzFilled}, eyedropper=${pickedColor}, redoOk=${rSnap.rows[0][0] === 5}, convSym=${sqSymOk}, sizesOk=${stampSizesOk}`);
+
+    // 10y. Conversational Tour-Guide Onboarding, Bottom-Right Next/Export CTAs & Zero Technical Jargon in Guides
+    const guideMod = require('../engine/guide');
+    guideMod.resetAllGuides();
+    const wGuideZh = guideMod.getWelcomeGuide(true);
+    const dGuideZh = guideMod.getDrawGuide(true);
+    const lGuideZh = guideMod.getLoomGuide(true);
+    const mGuideZh = guideMod.getMineGuide(true);
+    const allGuideText = JSON.stringify([wGuideZh, dGuideZh, lGuideZh, mGuideZh]);
+    const jargonFree = !allGuideText.includes('Tab 1') && !allGuideText.includes('1bit TIFF') && !allGuideText.includes('WIF') && !allGuideText.includes('VP3');
+    guideMod.markGuideSeen('welcome');
+    const seenAfter = guideMod.hasSeenGuide('welcome') && !guideMod.hasSeenGuide('loom');
+    guideMod.resetAllGuides();
+    const studioWxmlLatest = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxml'), 'utf8');
+    check('3-step tour-guide onboarding is jargon-free; Draw has bottom-right Next & Loom moves Export/Save to bottom-right without 品字手绘',
+      wGuideZh.steps.length === 3 &&
+      dGuideZh.steps.length >= 4 &&
+      lGuideZh.steps.length >= 4 &&
+      jargonFree &&
+      seenAfter &&
+      createWxmlCheck.includes('next-step-btn') &&
+      createWxmlCheck.includes('下一步') &&
+      !studioWxmlLatest.includes('品字手绘') &&
+      studioWxmlLatest.includes('回去改草稿') &&
+      !studioWxmlLatest.includes('export-pill') &&
+      studioWxmlLatest.includes('canvas-right-cta') &&
+      studioWxmlLatest.includes('onSaveToMine'),
+      `jargonFree=${jargonFree}, seenTracking=${seenAfter}`);
+
+    // 10z. Hand-drawn 1:1 Custom Motif Fidelity (Zero unintended inflation distortion on Loom!)
+    const figW = 17, figH = 37;
+    const figRows = Array.from({ length: figH }, () => new Uint8Array(figW));
+    let expectedBricks = 0;
+    for (let r = 0; r < figH; r++) {
+      const isOdd = (r & 1) === 1;
+      const wRow = isOdd ? (figW - 1) : figW;
+      const mid = Math.floor(wRow / 2);
+      figRows[r][mid] = 1;
+      expectedBricks++;
+      if (isOdd) {
+        const partner = wRow - 1 - mid;
+        if (partner !== mid) { figRows[r][partner] = 1; expectedBricks++; }
+      }
+      if (r === 10 || r === 26) {
+        figRows[r][2] = 1;
+        figRows[r][wRow - 1 - 2] = 1;
+        expectedBricks += 2;
+      }
+    }
+    const exactPanel = pinzi.composePanel({
+      format: 'panel',
+      palette: 'hainan_indigo',
+      centreMode: 'figures',
+      customLayout: 'hero',
+      customFitMode: 'exact',
+      figure: 'custom',
+      figureSequence: ['custom'],
+      band: 'none',
+      paneSeeds: false,
+      lattice: 'pinzi',
+      technique: 'brocade',
+      nc: 44,
+      nr: 99
+    }, { w: figW, h: figH, rows: figRows, nativePinzi: true });
+    // Count pattern bricks strictly inside center motif pane (figureCells[0])
+    const fc0 = exactPanel.figureCells[0];
+    let wovenMotifBricks = 0;
+    for (let r = fc0.r0; r <= fc0.r1; r++) {
+      for (let c = fc0.c0; c <= fc0.c1; c++) {
+        const ci = exactPanel.grid[c * exactPanel.nr + r];
+        if (ci > 0 && !exactPanel.isGround[ci]) wovenMotifBricks++;
+      }
+    }
+    check('Hand-drawn Pinzi custom motif weaves 1:1 stitch-for-stitch without inflation distortion',
+      wovenMotifBricks === expectedBricks,
+      `drawn=${expectedBricks}, woven=${wovenMotifBricks}`);
+
+    // 10aa. Official LIBROCODE Brand Assets, Welcome Cover Launch & Auth-Gating for Export/Photo
+    const brandDir = path.join(ROOT, 'assets/brand');
+    const heroStat = fs.statSync(path.join(brandDir, 'hero-bg.jpg'));
+    const lightStat = fs.statSync(path.join(brandDir, 'logo-light.png'));
+    const colorStat = fs.statSync(path.join(brandDir, 'logo-color.png'));
+    const brandBytes = heroStat.size + lightStat.size + colorStat.size;
+    const welcomeJs = fs.readFileSync(path.join(ROOT, 'pages/welcome/index.js'), 'utf8');
+    const welcomeWxml = fs.readFileSync(path.join(ROOT, 'pages/welcome/index.wxml'), 'utf8');
+    const createJsLatest = fs.readFileSync(path.join(ROOT, 'pages/create/index.js'), 'utf8');
+    const studioJsLatest = fs.readFileSync(path.join(ROOT, 'pages/studio/index.js'), 'utf8');
+    const appJsonLatest = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'));
+    check('Official LIBROCODE brand assets (<110KB), Welcome launch cover & photo/export auth-gating verified',
+      terms.BRAND.nameEn === 'LIBROCODE' &&
+      appJsonLatest.pages[0] === 'pages/welcome/index' &&
+      brandBytes > 10000 && brandBytes < 115000 &&
+      welcomeWxml.includes('logo-light.png') &&
+      welcomeWxml.includes('hero-bg.jpg') &&
+      welcomeWxml.includes('进入绘图') &&
+      welcomeJs.includes('onSubmitRegister') &&
+      createJsLatest.includes("guideRegistrationIfNeeded(zh, zh ? '拍照识纹'") &&
+      studioJsLatest.includes("guideRegistrationIfNeeded(zh, zh ? '拍照换纹'"),
+      `brandBytes=${brandBytes}, launch=${appJsonLatest.pages[0]}`);
+
+    // 10ab. Local Account Register / VerifyCode / Login Flow
+    const vc = auth.requestVerifyCode('13800138000');
+    const vcOk = vc.ok && auth.verifyCode('13800138000', vc.code);
+    const regRes = auth.registerAccount({
+      nickname: '王阿妹',
+      contact: '13800138000',
+      password: 'li2026pass',
+      confirmPassword: 'li2026pass',
+      role: 'artisan',
+      agreedPrivacy: true
+    });
+    auth.logoutProfile();
+    const badLogin = auth.loginAccount({ contact: '13800138000', password: 'wrong' });
+    const goodLogin = auth.loginAccount({ contact: '13800138000', password: 'li2026pass' });
+    check('Local account verify-code, register & password login flow works cleanly',
+      vcOk && regRes.ok && !badLogin.ok && badLogin.reason === 'wrong_password' && goodLogin.ok && goodLogin.profile.nickname === '王阿妹',
+      `code=${vc.code}, loggedIn=${goodLogin.ok && goodLogin.profile.nickname}`);
+
+    // 10ac. Hasan Weaving Booklet PDFs (Color & B&W Symbols), Blank A4 Brick Paper & Symmetry Diagnostic
+    const exportersMod = require('../engine/exporters');
+    const sampleWoven = pinzi.weavePanel(exactPanel, { maxFloat: 6, tiePattern: 'twill' });
+    const colorBooklet = Buffer.from(exportersMod.generateWeavingBookletPdf(sampleWoven, { monochrome: false })).toString('latin1');
+    const bwBooklet = Buffer.from(exportersMod.generateWeavingBookletPdf(sampleWoven, { monochrome: true })).toString('latin1');
+    const blankPinziPdf = Buffer.from(exportersMod.generateBlankPaperPdf({ lattice: 'pinzi', cols: 60, rows: 40 })).toString('latin1');
+    const blankSqPdf = Buffer.from(exportersMod.generateBlankPaperPdf({ lattice: 'square', cols: 60, rows: 40 })).toString('latin1');
+
+    const symGrid = pixelOps.createCleanDiamondStarter(15, true);
+    const beforeBreak = pixelOps.analyzeGridSymmetry(symGrid, 15, true);
+    symGrid[4][1] = 2; // inject asymmetric cell on left
+    const afterBreak = pixelOps.analyzeGridSymmetry(symGrid, 15, true);
+    const fixedCnt = pixelOps.fixGridLeftRightSymmetry(symGrid, 15, true);
+    const afterFix = pixelOps.analyzeGridSymmetry(symGrid, 15, true);
+
+    check('Weaving Booklet PDFs (Color & B&W Symbols), Blank A4 Grid Paper & Symmetry Diagnostic work cleanly',
+      colorBooklet.startsWith('%PDF-1.4') && colorBooklet.includes('Before You Weave') && colorBooklet.includes('Quarter-Turned Chart') && colorBooklet.includes('Pass-by-Pass Checklist') && colorBooklet.includes('%%EOF') &&
+      bwBooklet.startsWith('%PDF-1.4') && bwBooklet.includes('Black & White Symbol Edition') && bwBooklet.includes('%%EOF') &&
+      blankPinziPdf.startsWith('%PDF-1.4') && blankPinziPdf.includes('Blank Pinzi Brick Paper') &&
+      blankSqPdf.startsWith('%PDF-1.4') && blankSqPdf.includes('Blank Square Grid Paper') &&
+      beforeBreak.isLR && !afterBreak.isLR && afterBreak.lrDiffPairs === 1 && fixedCnt === 1 && afterFix.isLR,
+      `colorPdf=${colorBooklet.length}B, bwPdf=${bwBooklet.length}B, blankPdf=${blankPinziPdf.length}B, symFix=${fixedCnt}`);
+
+    // 10ad. Toggle-Ready WeChat Official Phone Quick-Verify Component + CloudBase Function
+    const cfIdxPath = path.join(ROOT, 'cloudfunctions/getPhoneNumber/index.js');
+    const cfPkgPath = path.join(ROOT, 'cloudfunctions/getPhoneNumber/package.json');
+    const cfCode = fs.readFileSync(cfIdxPath, 'utf8');
+    const quickRes = auth.completeWechatPhoneLogin({ phone: '13912345678', nickname: '黎锦织娘', role: 'artisan', agreedPrivacy: true });
+    const welcomeWxmlNow = fs.readFileSync(path.join(ROOT, 'pages/welcome/index.wxml'), 'utf8');
+    check('WeChat Quick-Phone Verify button, CloudBase function & toggle flag ready for verified entity',
+      terms.FEATURE_FLAGS.enableWxPhoneQuickVerify === false &&
+      fs.existsSync(cfPkgPath) &&
+      cfCode.includes('cloud.openapi.phonenumber.getPhoneNumber') &&
+      welcomeWxmlNow.includes('open-type="getPhoneNumber"') &&
+      welcomeWxmlNow.includes('onWechatPhoneQuickVerify') &&
+      quickRes.ok && quickRes.profile.phone === '13912345678',
+      `defaultEnabled=${terms.FEATURE_FLAGS.enableWxPhoneQuickVerify}, phone=${quickRes.profile && quickRes.profile.phone}`);
+
+    // 10ae. Guard WeChat wx.showModal 4-Chinese-character limit on confirmText/cancelText across all pages
+    const modalFiles = ['app.js', 'pages/welcome/index.js', 'pages/create/index.js', 'pages/studio/index.js', 'pages/mine/index.js'];
+    const badModalBtns = [];
+    for (const rel of modalFiles) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      const re = /(confirmText|cancelText)\s*:\s*[^,\n]+/g;
+      let m;
+      while ((m = re.exec(src))) {
+        const lits = m[0].match(/'([^']*)'/g) || [];
+        for (const lit of lits) {
+          const txt = lit.slice(1, -1);
+          const hasCjk = /[\u4e00-\u9fff]/.test(txt);
+          if ((hasCjk && txt.length > 4) || (!hasCjk && txt.length > 8)) {
+            badModalBtns.push(`${rel}:${txt}`);
+          }
+        }
+      }
+    }
+    check('All wx.showModal confirmText/cancelText labels obey WeChat <=4 CJK / <=8 ASCII char limit',
+      badModalBtns.length === 0,
+      badModalBtns.length === 0 ? 'all modal buttons <=4 CJK' : `too long: ${badModalBtns.join(', ')}`);
+
+    // 10af. Built-in Developer Test Account (works on fresh device via 1-tap or credentials)
+    auth.logoutProfile();
+    const devBad = auth.loginAccount({ contact: '13800000000', password: 'wrong' });
+    const devByPhone = auth.loginAccount({ contact: '13800000000', password: auth.DEV_TEST_ACCOUNT.password });
+    auth.logoutProfile();
+    const devByEmail = auth.loginAccount({ contact: 'dev@librocode.cn', password: auth.DEV_TEST_ACCOUNT.password });
+    auth.logoutProfile();
+    const devOneTap = auth.loginDeveloperAccount();
+    check('Built-in developer test account supports 1-tap quick login and phone/email credentials',
+      !devBad.ok &&
+      devByPhone.ok && devByPhone.profile.uid === 'LB-DEV01' &&
+      devByEmail.ok && devByEmail.profile.uid === 'LB-DEV01' &&
+      devOneTap.ok && devOneTap.profile.nickname.includes('硕糖'),
+      `uid=${devOneTap.profile && devOneTap.profile.uid}, name=${devOneTap.profile && devOneTap.profile.nickname}`);
+  }
+
   setDesign({});
 }
 

@@ -1,21 +1,36 @@
 // Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 const app = getApp();
-const { PALETTES, PALETTE_LIST } = require('../../engine/palettes');
+const { PALETTES, PALETTE_LIST, DIALECT_COLORWAYS, applyYarnSlotOrder, getPaletteBrushHexes } = require('../../engine/palettes');
+const { FIBER_PROFILE_LIST } = require('../../engine/fibers');
 const {
   CENTRE_MODES, FIGURE_CATEGORIES, FIGURE_META, FIGURE_LIST,
+  MOTIF_TAXONOMY, getTaxonomyFigures, getMotifTaxonomy,
   getFigure, getMotifCulture, BANDS, STORIES, BLESSINGS, SUBTITLE_PRESETS
 } = require('../../engine/motifs');
 const {
-  composeSingleMotif, weavePanel,
+  WARP_STRIPE_PRESETS, WARP_JACQUARD_PRESETS,
+  composeSingleMotif, weavePanel, scanLongFloats, extractPatternRodPlan,
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
+const {
+  generatePdf, generateWeavingBookletPdf, generateBlankPaperPdf,
+  generateVectorChartSvg, generateBmp, generateTiff1Bit,
+  generateDst, generateExp, generatePes, generateJef, generateVp3,
+  generateEp, generateWea, generateS01, generateDat
+} = require('../../engine/exporters');
+const { buildRowCrossSection, renderCrossSection } = require('../../engine/cross-section');
 const {
   renderCloth, renderDraft, renderDraftCompare,
   renderWallpaper, renderPostcard, renderShareCard
 } = require('../../engine/renderer');
-const { renderMotifThumb } = require('../../engine/thumb');
+const { MOCKUP_SCENES, renderProductMockup } = require('../../engine/mockup');
+const { encodeRemixCode, decodeRemixCode } = require('../../engine/remix-qr');
+const { renderMotifThumb, renderColorwayThumb } = require('../../engine/thumb');
 const storage = require('../../engine/storage');
+const terms = require('../../engine/terms');
+const guide = require('../../engine/guide');
+const auth = require('../../engine/auth');
 
 const CORE_PALETTE_IDS = ['hainan_indigo', 'hainan_ochre', 'hainan_forest', 'hainan_festival', 'madder', 'porcelain'];
 const EXPORT_BG_LIST = [
@@ -54,6 +69,12 @@ function classifyScreening(screening, technique, zh) {
     return {
       level: 'good',
       label: zh ? '双面绣 · 正反同纹' : 'Double-Face · Identical Back'
+    };
+  }
+  if (technique === 'warp_jacquard') {
+    return {
+      level: 'good',
+      label: zh ? '经线提花 · 上下双层经锁色（田字格）' : 'Warp Pick-Up · Dual-Layer Locked'
     };
   }
   if (technique === 'ikat') {
@@ -99,29 +120,64 @@ Page({
   data: {
     zh: true,
     careMode: false,
+    isDevtools: false,
     canvasReady: false,
     navTop: 48,
     navHeight: 32,
     navRightPad: 100,
     isLandscape: false,
+    isDesktop: false,
+    isWideDesktop: false,
+    isMac: false,
     isRotated: false,
     canUndo: false,
     showSharedBanner: false,
     hasPreviousDraft: false,
     design: {},
     viewMode: 'face',
+    renderStyle: 'stitch', // 'stitch' (针迹) | 'dot' (点阵) | 'vector' (矢量)
     zoomLevel: 'full',
+    showTutorialModal: false,
+    loomGuideData: guide.getLoomGuide(true),
+    showTermsModal: false,
+    termsAgreedCheck: false,
+    termsData: terms.TERMS_ZH,
+    savedMotifUnits: [],
     draftMode: 'pinzi',
     draftStepMode: false,
     draftActiveRow: 0,
     draftTotalRows: 19,
     draftRowSummary: '',
+    draftPanelMode: '', // '' | 'rods' | 'cross'
+    rodPlanUnique: 0,
+    rodPlanReusePct: 0,
+    rodPlanList: [],
+    highlightRodId: 0,
+    crossSectionStartEnd: 0,
+    crossSectionRange: '#1–#20',
+    floatThreshold: 0,
+    floatMaxLen: 0,
+    floatFlaggedCount: 0,
     activeSheet: '',
     sheetTitle: '',
+    yarnTab: 'palettes',
     craftTab: 'format',
     exportTab: 'visual',
     activeGroundHex: '#2C5A80',
     activeThreadHex: '#E8DFB8',
+    fiberProfiles: FIBER_PROFILE_LIST,
+    activeYarnSwatches: [],
+    selectedSwapSlot: -1,
+    yarnSlotsPermuted: false,
+    dialectVariants: [],
+    warpStripePresets: WARP_STRIPE_PRESETS,
+    warpJacquardPresets: WARP_JACQUARD_PRESETS,
+    warpStripeItems: [],
+    stripePaletteSwatches: [],
+    stripePickColor: 2,
+    stripePickEnds: 2,
+    stripeEndOpts: [1, 2, 4, 6],
+    activeStripePresetId: 'default',
     stories: [],
     recentDesigns: [],
     centreModes: CENTRE_MODES,
@@ -132,8 +188,13 @@ Page({
     slotItems: [],
     activeSlotFigure: 'coconut',
     motifCulture: getMotifCulture('deer'),
+    motifTaxonomy: getMotifTaxonomy('deer'),
     categories: FIGURE_CATEGORIES,
     activeCategory: 'heritage',
+    taxonomyPrimaryList: MOTIF_TAXONOMY,
+    activePrimaryCat: 'traditional',
+    activeSubList: MOTIF_TAXONOMY[0].subcategories,
+    activeSubCat: MOTIF_TAXONOMY[0].subcategories[0].id,
     recentMotifItems: [],
     visibleFigures: [],
     displayedPalettes: [],
@@ -143,12 +204,18 @@ Page({
     blessings: BLESSINGS,
     subtitlePresets: SUBTITLE_PRESETS,
     exportKind: 'postcard',
+    exportImgFormat: 'png',
+    mockupScene: 'frame',
+    mockupScenes: MOCKUP_SCENES,
+    showRemixQr: false,
     exportBg: 'paper',
     exportBgList: EXPORT_BG_LIST,
     blessingId: 'coconut',
     subtitlePresetId: 'pinzi',
     customTitle: '椰风海韵',
     customSubtitle: '海南黎锦 · 踞腰织机品字斜格',
+    sealText: '',
+    showSealInput: false,
     showCustomTextInput: false,
     savingPng: false,
     sharingImg: false,
@@ -192,6 +259,7 @@ Page({
   rafPending: false,
   lastWoven: null,
   lastDraftWoven: null,
+  lastDraftLayout: null,
   cellRects: [],
   mixIdx: 0,
   undoStack: [],
@@ -202,6 +270,7 @@ Page({
   exportThumbTimer: null,
   _lastThumbKey: '',
   _lastPaletteKey: '',
+  _lastDialectKey: '',
 
   onLoad(query) {
     if (wx.showShareMenu) {
@@ -242,12 +311,18 @@ Page({
       : resolveSubtitlePreset(subtitlePresetId, zh);
 
     const nav = app.computeNavMetrics();
+    let isDevtools = false;
+    try {
+      const dev = wx.getDeviceInfo ? wx.getDeviceInfo() : (wx.getSystemInfoSync ? wx.getSystemInfoSync() : null);
+      isDevtools = !!(dev && dev.platform === 'devtools');
+    } catch (e) {}
     this.setData({
       ...nav,
       zh,
+      isDevtools,
       careMode: !!app.globalData.careMode,
       stories: enrichedStories,
-      viewMode: ui.viewMode || 'face',
+      viewMode: (ui.viewMode === 'draft' ? 'draft' : 'face'),
       zoomLevel: ui.zoomLevel || 'full',
       exportKind: pc.exportKind || 'postcard',
       exportBg: pc.exportBg || 'paper',
@@ -255,24 +330,93 @@ Page({
       subtitlePresetId,
       customTitle,
       customSubtitle,
+      sealText: typeof pc.sealText === 'string' ? pc.sealText.slice(0, 4) : '',
+      mockupScene: pc.mockupScene === 'scarf' || pc.mockupScene === 'pillow' ? pc.mockupScene : 'frame',
+      showRemixQr: !!pc.showRemixQr,
       showSharedBanner: !!app.globalData.launchedFromShare,
       hasPreviousDraft: !!app.globalData.previousDraft
     });
+
+    if (typeof wx.onWindowResize === 'function') {
+      this._onWinResize = (res) => {
+        if (this._winResizeTimer) clearTimeout(this._winResizeTimer);
+        this._winResizeTimer = setTimeout(() => {
+          this._winResizeTimer = null;
+          this.onResize(res);
+        }, 90);
+      };
+      wx.onWindowResize(this._onWinResize);
+    }
   },
 
   onShow() {
+    app.syncTabBarLang();
     const nav = app.computeNavMetrics();
     const patch = { ...nav, careMode: !!app.globalData.careMode };
     if (app.globalData.pendingStudioMode) {
-      patch.viewMode = app.globalData.pendingStudioMode;
+      patch.viewMode = app.globalData.pendingStudioMode === 'draft' ? 'draft' : 'face';
       app.globalData.pendingStudioMode = '';
       this.panX = 0;
       this.panY = 0;
       this.userScale = 1.0;
     }
-    this.setData(patch);
+    const isZh = app.globalData.lang !== 'en';
+    const needTerms = !terms.hasAcceptedTerms();
+    const needLoomGuide = !needTerms && !guide.hasSeenGuide('loom');
+    this.setData({
+      ...patch,
+      showTermsModal: needTerms,
+      termsData: terms.getTermsContent(isZh),
+      showTutorialModal: needLoomGuide,
+      loomGuideData: guide.getLoomGuide(isZh)
+    }, () => {
+      this.syncState();
+      if (!this.data.showTermsModal && !this.data.showTutorialModal) {
+        if (!this.canvasNode || (this.canvasW || 0) < 32 || (this.canvasH || 0) < 32) {
+          this.resizeAndRedraw();
+        } else {
+          this.initAndDraw();
+        }
+      }
+    });
+  },
+
+  onToggleTermsCheck() {
+    app.haptic();
+    this.setData({ termsAgreedCheck: !this.data.termsAgreedCheck });
+  },
+
+  onConfirmTerms() {
+    if (!this.data.termsAgreedCheck) {
+      wx.showToast({ title: this.data.zh ? '请先勾选同意使用须知' : 'Please check the box to agree', icon: 'none' });
+      return;
+    }
+    app.haptic('medium');
+    terms.acceptTerms();
+    const needLoomGuide = !guide.hasSeenGuide('loom');
+    if (needLoomGuide) {
+      this.setData({
+        showTermsModal: false,
+        showTutorialModal: true,
+        loomGuideData: guide.getLoomGuide(this.data.zh)
+      });
+    } else {
+      this.setData({ showTermsModal: false }, () => {
+        setTimeout(() => this.resizeAndRedraw(), 60);
+      });
+    }
+  },
+
+  onSwitchTermsLang() {
+    app.haptic();
+    app.toggleLang();
+    const zh = app.globalData.lang === 'zh';
+    this.setData({
+      zh,
+      termsData: terms.getTermsContent(zh),
+      loomGuideData: guide.getLoomGuide(zh)
+    });
     this.syncState();
-    this.initAndDraw();
   },
 
   onHide() {
@@ -282,6 +426,11 @@ Page({
 
   onUnload() {
     this.stopAnim();
+    if (this._onWinResize && typeof wx.offWindowResize === 'function') {
+      try { wx.offWindowResize(this._onWinResize); } catch (e) {}
+      this._onWinResize = null;
+    }
+    if (this._winResizeTimer) clearTimeout(this._winResizeTimer);
     if (this.shareRenderTimer) clearTimeout(this.shareRenderTimer);
     if (this.sliderRedrawTimer) clearTimeout(this.sliderRedrawTimer);
     if (this.exportThumbTimer) clearTimeout(this.exportThumbTimer);
@@ -296,7 +445,10 @@ Page({
       blessingId: this.data.blessingId,
       subtitlePresetId: this.data.subtitlePresetId,
       customTitle: this.data.customTitle,
-      customSubtitle: this.data.customSubtitle
+      customSubtitle: this.data.customSubtitle,
+      sealText: this.data.sealText || '',
+      mockupScene: this.data.mockupScene || 'frame',
+      showRemixQr: !!this.data.showRemixQr
     };
   },
 
@@ -322,7 +474,10 @@ Page({
     const d = app.globalData.design;
     const snap = {
       ...d,
-      figureSequence: Array.isArray(d.figureSequence) ? d.figureSequence.slice() : []
+      figureSequence: Array.isArray(d.figureSequence) ? d.figureSequence.slice() : [],
+      yarnSlotOrder: Array.isArray(d.yarnSlotOrder) ? d.yarnSlotOrder.slice() : [0, 1, 2, 3, 4],
+      warpStripeSeq: Array.isArray(d.warpStripeSeq) ? d.warpStripeSeq.map((s) => ({ ...s })) : [],
+      gauge: d.gauge ? { ...d.gauge } : undefined
     };
     this.undoStack.push(snap);
     if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
@@ -374,13 +529,22 @@ Page({
     });
   },
 
-  resizeAndRedraw() {
+  resizeAndRedraw(retry = 0) {
+    if (this.data.showTermsModal || this.data.showTutorialModal) return;
+    this.gestureSnapshot = null;
     const q = wx.createSelectorQuery().in(this);
     q.select('#studioCanvas').fields({ node: true, size: true }).exec((res) => {
-      if (!res || !res[0] || !res[0].node || res[0].width <= 0 || res[0].height <= 0) return;
+      if (!res || !res[0] || !res[0].node) return;
+      if (!res[0].width || !res[0].height || res[0].width < 32 || res[0].height < 32) {
+        if (retry < 6 && !this.data.showTermsModal) {
+          setTimeout(() => this.resizeAndRedraw(retry + 1), 90);
+        }
+        return;
+      }
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
-      const dpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
+      const rawDpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
+      const dpr = Math.min(2, Math.max(1, rawDpr));
       canvas.width = Math.round(res[0].width * dpr);
       canvas.height = Math.round(res[0].height * dpr);
       this.canvasNode = canvas;
@@ -422,7 +586,7 @@ Page({
     const seq = app.ensureFigureSequence(d);
     const pal = PALETTES[d.palette] || PALETTES.cobalt;
     const cm = app.globalData.customMotif;
-    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
+    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice, d.weaveDir);
 
     let activeSlot = this.data.activeSlot;
     if (activeSlot >= seq.length) activeSlot = -1;
@@ -445,6 +609,7 @@ Page({
       activeSlot,
       activeSlotFigure,
       motifCulture: getMotifCulture(activeSlotFigure),
+      motifTaxonomy: getMotifTaxonomy(activeSlotFigure, cm),
       slotItems: seq.map((fid) => ({ id: fid, label: this.getMotifShortName(fid, zh) })),
       hasCustomMotif: !!cm,
       customMotifName: cm ? (zh ? (cm.nameZh || '我的纹样') : (cm.nameEn || 'My Motif')) : '',
@@ -459,29 +624,45 @@ Page({
     const sheet = this.data.activeSheet;
     if (sheet === 'motif' || forceSheetData === 'motif') {
       const recentMotifItems = this.buildRecentMotifItems();
-      let catId = this.data.activeCategory;
+      let priId = this.data.activePrimaryCat || 'traditional';
+      let subId = this.data.activeSubCat || 'traditional_animal';
       let rawFigures = [];
-      if (catId === 'recent' && recentMotifItems.length > 0) {
+      let activeSubList = MOTIF_TAXONOMY[0].subcategories;
+
+      if (priId === 'recent' && recentMotifItems.length > 0) {
         rawFigures = recentMotifItems;
+        activeSubList = [];
       } else {
-        if (activeSlotFigure && activeSlotFigure !== 'custom' && FIGURE_META[activeSlotFigure] && catId !== 'recent') {
-          catId = FIGURE_META[activeSlotFigure].category;
-        }
-        const catObj = FIGURE_CATEGORIES.find((c) => c.id === catId) || FIGURE_CATEGORIES[0];
-        catId = catObj.id;
-        rawFigures = catObj.figures;
+        if (priId === 'recent') priId = 'traditional';
+        const priObj = MOTIF_TAXONOMY.find((p) => p.id === priId) || MOTIF_TAXONOMY[0];
+        priId = priObj.id;
+        activeSubList = priObj.subcategories;
+        const subObj = activeSubList.find((s) => s.id === subId) || activeSubList[0];
+        subId = subObj.id;
+        rawFigures = getTaxonomyFigures(priId, subId);
       }
-      const thumbKey = `${catId}|${d.palette}|${pal.ground}|${pal.threads[0]}|${cm ? cm.w + 'x' + cm.h : 0}|${recentMotifItems.length}`;
-      patch.activeCategory = catId;
+
+      patch.activePrimaryCat = priId;
+      patch.activeSubCat = subId;
+      patch.activeSubList = activeSubList;
       patch.recentMotifItems = recentMotifItems;
+      const units = storage.loadMotifUnits();
+      const thumbKey = `${priId}|${subId}|${d.palette}|${pal.ground}|${pal.threads[0]}|${cm ? cm.w + 'x' + cm.h : 0}|${recentMotifItems.length}|${units.length}`;
       if (thumbKey !== this._lastThumbKey) {
         this._lastThumbKey = thumbKey;
         patch.visibleFigures = this.decorateFiguresWithThumbs(rawFigures, pal);
         patch.customMotifThumb = cm ? renderMotifThumb('custom', cm, pal, 28) : '';
+        patch.savedMotifUnits = units.map((u) => ({
+          id: u.id,
+          nameZh: u.nameZh || '纹样单元',
+          nameEn: u.nameEn || 'Motif Unit',
+          creator: u.creator || '',
+          thumb: renderMotifThumb(u.id, u, pal, 28)
+        }));
       }
     }
 
-    // Only transfer palette grid when Yarn sheet is open and changed
+    // Only transfer palette grid, yarn slot swatches & 5-dialect thumbnails when Yarn sheet is open
     if (sheet === 'yarn' || forceSheetData === 'yarn' || !this._lastPaletteKey) {
       const palKey = `${this.data.showAllPalettes ? 'all' : 'core'}|${PALETTE_LIST.length}|${PALETTES.photo ? PALETTES.photo.ground : ''}`;
       if (palKey !== this._lastPaletteKey) {
@@ -491,22 +672,69 @@ Page({
           : PALETTE_LIST.filter((p) => p.id === 'photo' || CORE_PALETTE_IDS.indexOf(p.id) >= 0);
         patch.totalPaletteCount = PALETTE_LIST.length;
       }
+
+      const rawSwatches = getPaletteBrushHexes(pal).slice(1);
+      const slotOrder = Array.isArray(d.yarnSlotOrder) ? d.yarnSlotOrder : [0, 1, 2, 3, 4];
+      const orderedSwatches = applyYarnSlotOrder(rawSwatches, slotOrder);
+      patch.activeYarnSwatches = orderedSwatches;
+      patch.yarnSlotsPermuted = slotOrder.some((v, idx) => v !== idx);
+
+      // Stage 2 Warp-Stripe Builder state
+      const stripeSwatches = [pal.ground].concat(orderedSwatches);
+      const curSeq = Array.isArray(d.warpStripeSeq) ? d.warpStripeSeq : [];
+      patch.stripePaletteSwatches = stripeSwatches;
+      patch.warpStripeItems = curSeq.map((item) => ({
+        colorIdx: item.colorIdx,
+        ends: item.ends,
+        hex: stripeSwatches[item.colorIdx] || pal.ground
+      }));
+      const matchedPreset = WARP_STRIPE_PRESETS.find((pr) =>
+        pr.mode === (d.warpStripeMode || 'selvedge') &&
+        JSON.stringify(pr.seq) === JSON.stringify(curSeq)
+      );
+      patch.activeStripePresetId = matchedPreset ? matchedPreset.id : '';
+
+      if (sheet === 'yarn' || forceSheetData === 'yarn') {
+        const dialectKey = `${d.format}|${d.centreMode}|${(d.figureSequence || []).join(',')}|${d.band}|${d.lattice}|${d.seed}|${d.threadSize}|${d.warpStripeMode}|${JSON.stringify(curSeq)}|${cm ? cm.w + 'x' + cm.h : 0}`;
+        if (dialectKey !== this._lastDialectKey) {
+          this._lastDialectKey = dialectKey;
+          const woven = this.lastWoven || app.buildCurrentWoven();
+          const panel = woven && woven.panel;
+          patch.dialectVariants = DIALECT_COLORWAYS.map((dc) => {
+            const targetPal = PALETTES[dc.paletteId] || pal;
+            return {
+              ...dc,
+              thumb: panel ? renderColorwayThumb(panel, targetPal, 64) : ''
+            };
+          });
+        }
+      }
     }
 
     this.setData(patch);
   },
 
   initAndDraw(revealRatio = 1) {
-    if (this.canvasNode && this.canvasCtx) {
+    if (this.data.showTermsModal || this.data.showTutorialModal) return;
+    if (this.canvasNode && this.canvasCtx && (this.canvasW || 0) >= 32 && (this.canvasH || 0) >= 32) {
       this.redraw(revealRatio);
       return;
     }
+    this.canvasNode = null;
+    this.canvasCtx = null;
     const q = wx.createSelectorQuery().in(this);
     q.select('#studioCanvas').fields({ node: true, size: true }).exec((res) => {
       if (!res || !res[0] || !res[0].node) return;
+      if (!res[0].width || !res[0].height || res[0].width < 32 || res[0].height < 32) {
+        if (!this.data.showTermsModal) {
+          setTimeout(() => this.initAndDraw(revealRatio), 80);
+        }
+        return;
+      }
       const canvas = res[0].node;
       const ctx = canvas.getContext('2d');
-      const dpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
+      const rawDpr = (wx.getWindowInfo ? wx.getWindowInfo().pixelRatio : wx.getSystemInfoSync().pixelRatio) || 2;
+      const dpr = Math.min(2, Math.max(1, rawDpr));
       canvas.width = Math.round(res[0].width * dpr);
       canvas.height = Math.round(res[0].height * dpr);
       this.canvasNode = canvas;
@@ -541,7 +769,6 @@ Page({
         if (viewMode === 'draft') {
           const d = app.globalData.design;
           const activeFig = (d.figureSequence && d.figureSequence[activeSlot >= 0 ? activeSlot : 0]) || d.figure || 'coconut';
-          const useSingleMotif = d.centreMode === 'figures' || draftMode === 'compare';
 
           if (draftMode === 'compare') {
             const motif = (activeFig === 'custom' && app.globalData.customMotif)
@@ -568,43 +795,68 @@ Page({
             return;
           }
 
-          let wovenDraft;
-          if (useSingleMotif) {
-            const motif = (activeFig === 'custom' && app.globalData.customMotif)
-              ? app.globalData.customMotif
-              : getFigure(activeFig);
-            const tile = composeSingleMotif(motif, d.palette, {
-              lattice: draftMode === 'square' ? 'square' : 'pinzi',
-              skewTest: draftMode === 'skewed',
-              pad: 2,
-              seed: d.seed
-            });
-            wovenDraft = weavePanel(tile, { maxFloat: 5, tiePattern: 'twill' });
-          } else {
-            wovenDraft = app.buildCurrentWoven({
-              lattice: draftMode === 'square' ? 'square' : 'pinzi',
-              skewTest: draftMode === 'skewed'
-            });
-          }
+          // Always build the EXACT full active cloth for the weaver's draft so the grid matches the front cloth 1:1!
+          const wovenDraft = app.buildCurrentWoven({
+            lattice: draftMode === 'square' ? 'square' : 'pinzi',
+            skewTest: draftMode === 'skewed'
+          });
+          const isLand = w > h;
+          const fDir = wovenDraft.fringeDir || wovenDraft.panel.fringeDir || 'vertical';
+          const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, wovenDraft.panel.nc * 0.072) : Math.max(5.5, wovenDraft.panel.nr * 0.068));
+          const spanW = (wovenDraft.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (wovenDraft.warpAspect || 0.8);
+          const spanH = wovenDraft.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
+          const autoRot = isLand && h < 500 && (wovenDraft.panel.weaveDir !== 'vertical') && (spanH > spanW);
+          const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
 
           const totalRows = wovenDraft.panel.nr;
-          const activeRow = draftStepMode ? Math.max(0, Math.min(totalRows - 1, this.data.draftActiveRow)) : -1;
-          renderDraft(ctx, wovenDraft, w, h, {
+          const draftPanelMode = this.data.draftPanelMode || '';
+          const safeActiveRow = Math.max(0, Math.min(totalRows - 1, this.data.draftActiveRow));
+          const activeRow = (draftStepMode || draftPanelMode === 'cross') ? safeActiveRow : -1;
+          const floatThreshold = this.data.floatThreshold || 0;
+          const floatReport = scanLongFloats(wovenDraft, floatThreshold > 0 ? floatThreshold : 5);
+          const highlightRodId = draftPanelMode === 'rods' ? (this.data.highlightRodId || 0) : 0;
+          const topInset = this.data.isDevtools ? 4 : ((this.data.navTop || 48) + (this.data.navHeight || 32) + 42);
+          const baseBottom = this.data.isDevtools ? 4 : (148 + (draftStepMode ? 44 : 0));
+          const subPanelExtra = this.data.isDevtools ? 0 : (draftPanelMode === 'cross' ? 136 : (draftPanelMode === 'rods' ? 92 : 0));
+          const draftLayout = renderDraft(ctx, wovenDraft, w, h, {
             draftMode,
             guides: 8,
-            highlightPinzi: draftMode === 'pinzi' && !draftStepMode && useSingleMotif,
-            activeRow
+            highlightPinzi: false,
+            rotate90,
+            userScale: this.userScale || 1.0,
+            panX: this.panX || 0,
+            panY: this.panY || 0,
+            topInset,
+            activeRow,
+            floatThreshold,
+            floatReport: floatThreshold > 0 ? floatReport : null,
+            showPegPlan: draftPanelMode === 'rods',
+            highlightRodId,
+            bottomInset: baseBottom + subPanelExtra
           });
           this.lastDraftWoven = wovenDraft;
+          this.lastDraftLayout = draftLayout;
           const sc = classifyScreening(wovenDraft.screening, d.technique, zh);
-          this.setData({
+          const draftPatch = {
             canvasReady: true,
+            isRotated: rotate90,
             screening: wovenDraft.screening,
             screeningLevel: sc.level,
             screeningLevelLabel: sc.label,
+            floatMaxLen: floatReport.maxFloat,
+            floatFlaggedCount: floatThreshold > 0 ? floatReport.flaggedCount : 0,
             draftTotalRows: totalRows,
-            draftActiveRow: activeRow >= 0 ? activeRow : Math.min(this.data.draftActiveRow, totalRows - 1),
+            draftActiveRow: safeActiveRow,
             draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenDraft, activeRow, zh) : ''
+          };
+          if (draftPanelMode === 'rods') {
+            const rodPlan = extractPatternRodPlan(wovenDraft);
+            draftPatch.rodPlanUnique = rodPlan.uniqueRods;
+            draftPatch.rodPlanReusePct = rodPlan.reusePct;
+            draftPatch.rodPlanList = rodPlan.rods.slice(0, 60);
+          }
+          this.setData(draftPatch, () => {
+            if (draftPanelMode === 'cross') this.drawCrossSectionStrip();
           });
           return;
         }
@@ -615,12 +867,13 @@ Page({
         const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, woven.panel.nc * 0.072) : Math.max(5.5, woven.panel.nr * 0.068));
         const spanW = (woven.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (woven.warpAspect || 0.8);
         const spanH = woven.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
-        const autoRot = isLand && (spanH > spanW);
+        const autoRot = isLand && h < 500 && (woven.panel.weaveDir !== 'vertical') && (spanH > spanW);
         const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
         const highlightSlot = (activeSheet === 'motif' && app.globalData.design.centreMode === 'figures') ? activeSlot : -1;
 
         const layout = renderCloth(ctx, woven, w, h, {
           mode: viewMode,
+          renderStyle: this.data.renderStyle || 'stitch',
           zoomLevel,
           rotate90,
           userScale: this.userScale,
@@ -629,15 +882,16 @@ Page({
           panX: this.panX,
           panY: this.panY,
           highlightSlot,
-          interactive: this.isInteracting
+          interactive: this.isInteracting || revealRatio < 0.999
         });
         this.cellRects = (layout && layout.cellRects) || [];
         if (layout && typeof layout.baseCenterY === 'number') {
           this.lastBaseCenterY = layout.baseCenterY;
         }
-        // Snapshot the full-quality static cloth into an offscreen bitmap so pinch-to-zoom & pan run at 60 FPS
+        // Cache the FULL uncropped cloth (scale=1, pan=0, transparent bg) once per design so
+        // 2-finger pinch (zoom IN & OUT) and 1-finger pan run at 60 FPS with ZERO cut-off glitches!
         if (!this.isInteracting && revealRatio >= 1 && viewMode !== 'draft') {
-          this.captureGestureSnapshot(w, h, dpr, woven);
+          this.ensureFullClothCache(w, h, dpr, woven, rotate90);
         }
 
         const patch = {};
@@ -781,28 +1035,40 @@ Page({
     app.haptic();
     if (this.shareRenderTimer) { clearTimeout(this.shareRenderTimer); this.shareRenderTimer = null; }
     const key = e.currentTarget.dataset.sheet;
+    const hadSheet = !!this.data.activeSheet;
     const patch = { activeSheet: key, sheetTitle: this.getSheetTitle(key) };
     if (key === 'style') {
       patch.recentDesigns = storage.loadRecentDesigns();
     }
     this.setData(patch, () => {
       if (key === 'motif' || key === 'yarn') this.syncState(key);
-      if (key === 'motif') this.redraw(1);
+      if (this.data.isWideDesktop && !hadSheet) {
+        setTimeout(() => this.resizeAndRedraw(), 90);
+      } else if (key === 'motif') {
+        this.redraw(1);
+      }
     });
   },
 
   onOpenExport() {
     app.haptic();
-    this.setData({
-      activeSheet: 'export',
-      exportTab: 'visual',
-      sheetTitle: this.getSheetTitle('export')
-    }, () => {
-      setTimeout(() => {
-        this.drawExportThumb();
-        this.prepareShareCardImage();
-      }, 50);
-    });
+    const openSheet = () => {
+      const hadSheet = !!this.data.activeSheet;
+      this.setData({
+        activeSheet: 'export',
+        exportTab: 'visual',
+        sheetTitle: this.getSheetTitle('export')
+      }, () => {
+        if (this.data.isWideDesktop && !hadSheet) {
+          setTimeout(() => this.resizeAndRedraw(), 90);
+        }
+        setTimeout(() => {
+          this.drawExportThumb();
+          this.prepareShareCardImage();
+        }, 60);
+      });
+    };
+    app.guideRegistrationIfNeeded(this.data.zh, this.data.zh ? '导出作品' : 'exporting', openSheet);
   },
 
   onSwitchCraftTab(e) {
@@ -820,8 +1086,24 @@ Page({
 
   onCloseSheet() {
     const wasMotif = this.data.activeSheet === 'motif';
+    const wasOpen = !!this.data.activeSheet;
     this.setData({ activeSheet: '' }, () => {
-      if (wasMotif) this.redraw(1);
+      if (this.data.isWideDesktop && wasOpen) {
+        setTimeout(() => this.resizeAndRedraw(), 90);
+      } else if (wasMotif) {
+        this.redraw(1);
+      }
+    });
+  },
+
+  onResetView() {
+    app.haptic();
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.manualRotate = null;
+    this.setData({ isRotated: false, zoomLevel: 'full' }, () => {
+      this.redraw(1);
     });
   },
 
@@ -859,6 +1141,30 @@ Page({
     if (this.data.activeSheet) {
       this.onCloseSheet();
       return;
+    }
+
+    // Direct Tap-on-Row inside Loom Mode (织稿) to inspect that weft pick's Cross-Section Strip (supports rotated & zoomed drafts!)
+    if (this.data.viewMode === 'draft' && this.data.draftMode !== 'compare' && this.lastDraftLayout && this.lastDraftWoven) {
+      const L = this.lastDraftLayout;
+      const sc = L.userScale || 1;
+      const dx = (tx - (L.cx + (L.panX || 0))) / sc;
+      const dy = (ty - (L.cy + (L.panY || 0))) / sc;
+      // Inverse of +PI/2 rotation: (x', y') = (dy, -dx)
+      const lx = (L.rotate90 ? dy : dx) + (L.localW || 0) / 2;
+      const ly = (L.rotate90 ? -dx : dy) + (L.localH || 0) / 2;
+      if (lx >= L.ox && lx <= L.ox + L.chartW && ly >= L.oy && ly <= L.oy + L.chartH) {
+        const pickedRow = Math.max(0, Math.min(L.nr - 1, Math.floor((L.oy + L.chartH - ly) / L.cellH)));
+        const pickedCol = Math.max(0, Math.min(L.nc - 1, Math.floor((lx - L.ox) / L.cellW)));
+        const b = this.lastDraftWoven.stitch || 2;
+        const startEnd = Math.max(0, pickedCol * b - 10);
+        app.haptic();
+        this.setData({
+          draftActiveRow: pickedRow,
+          crossSectionStartEnd: startEnd,
+          draftPanelMode: this.data.draftPanelMode || 'cross'
+        }, () => this.redraw(1));
+        return;
+      }
     }
 
     const now = Date.now();
@@ -900,7 +1206,109 @@ Page({
     this.manualRotate = nextRot;
     this.panX = 0;
     this.panY = 0;
-    this.setData({ isRotated: nextRot, viewMode: this.data.viewMode === 'draft' ? 'face' : this.data.viewMode }, () => this.redraw(1));
+    this.setData({ isRotated: nextRot }, () => this.redraw(1));
+  },
+
+  onStepZoom(e) {
+    app.haptic();
+    const dir = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.dir;
+    const factor = dir === 'out' ? (1 / 1.35) : 1.35;
+    const prev = this.userScale || 1.0;
+    const next = Math.max(0.5, Math.min(6.0, +(prev * factor).toFixed(3)));
+    if (Math.abs(next - prev) < 0.001) return;
+    const ratio = next / prev;
+    this.userScale = next;
+    const maxPanX = Math.max(180, this.canvasW * 0.65 * next);
+    const maxPanY = Math.max(180, this.canvasH * 0.55 * next);
+    this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX * ratio));
+    this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY * ratio));
+    this.redraw(1);
+  },
+
+  onCycleRenderStyle() {
+    app.haptic();
+    const order = ['stitch', 'dot', 'vector'];
+    const next = order[(order.indexOf(this.data.renderStyle || 'stitch') + 1) % order.length];
+    this.gestureSnapshot = null;
+    this.setData({
+      renderStyle: next,
+      viewMode: this.data.viewMode === 'draft' ? 'face' : this.data.viewMode
+    }, () => this.redraw(1));
+  },
+
+  onOpenTutorial() {
+    app.haptic();
+    this.setData({
+      showTutorialModal: true,
+      loomGuideData: guide.getLoomGuide(this.data.zh)
+    });
+  },
+
+  onCloseTutorial() {
+    app.haptic();
+    guide.markGuideSeen('loom');
+    this.setData({ showTutorialModal: false }, () => {
+      setTimeout(() => this.resizeAndRedraw(), 50);
+    });
+  },
+
+  onSaveToMine() {
+    app.haptic('medium');
+    const zh = this.data.zh;
+    const doSave = () => {
+      const d = app.globalData.design;
+      const pal = PALETTES[d.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
+      const meta = app.getShareMeta();
+      const title = zh ? `${meta.formatZh} · ${meta.motifSummaryZh}` : `${meta.formatEn} · ${meta.motifSummaryEn}`;
+      let remixCode = '';
+      try { remixCode = encodeRemixCode(d); } catch (err) {}
+      const profile = auth.loadProfile();
+      storage.saveArchiveWork({
+        titleZh: title,
+        titleEn: title,
+        visibility: 'private',
+        priceCny: 0,
+        licenseNote: '',
+        creator: profile ? profile.nickname : '',
+        remixCode,
+        swatchBg: pal.ground,
+        swatchFg: (pal.threads && pal.threads[0]) || '#E8DFB8',
+        design: { ...d, figureSequence: (d.figureSequence || []).slice() }
+      });
+      app.persistState({ recordRecent: true });
+      app.globalData.justSavedWorkTitle = title;
+      this.setData({ activeSheet: '' });
+      wx.switchTab({ url: '/pages/mine/index' });
+    };
+    app.guideRegistrationIfNeeded(zh, zh ? '保存到我的作品' : 'saving your work', doSave);
+  },
+
+  onNoop() {},
+
+  onSelectMotifUnit(e) {
+    app.haptic();
+    const unitId = e.currentTarget.dataset.id;
+    const units = storage.loadMotifUnits();
+    const target = units.find((u) => u.id === unitId);
+    if (!target) return;
+    this.pushUndo();
+    app.globalData.customMotif = target;
+    const d = app.globalData.design;
+    d.centreMode = 'figures';
+    d.ikat = false;
+    const seq = app.ensureFigureSequence(d);
+    if (this.data.activeSlot >= 0 && this.data.activeSlot < seq.length) {
+      seq[this.data.activeSlot] = 'custom';
+    } else {
+      for (let i = 0; i < seq.length; i++) seq[i] = 'custom';
+    }
+    d.figureSequence = seq;
+    d.figure = 'custom';
+    this._lastThumbKey = '';
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist(true);
+    wx.showToast({ title: this.data.zh ? `已复用「${target.nameZh}」` : `Applied ${target.nameEn}`, icon: 'none' });
   },
 
   onCycleZoom() {
@@ -928,7 +1336,16 @@ Page({
   onToggleDraft() {
     app.haptic();
     const next = this.data.viewMode === 'draft' ? 'face' : 'draft';
-    this.setData({ viewMode: next }, () => {
+    const d = app.globalData.design || {};
+    const isSquareCloth = d.technique === 'warp_jacquard' || d.technique === 'embroidery' || d.lattice === 'square';
+    const patch = { viewMode: next };
+    if (next === 'draft' && this.data.draftMode !== 'compare') {
+      patch.draftMode = isSquareCloth ? 'square' : 'pinzi';
+    }
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.setData(patch, () => {
       this.redraw(1);
       this.queuePersist();
     });
@@ -956,11 +1373,84 @@ Page({
     this.setData({ draftActiveRow: nextRow }, () => this.redraw(1));
   },
 
-  captureGestureSnapshot(w, h, dpr, woven) {
-    if (!wx.createOffscreenCanvas || !this.canvasNode) return;
+  onCycleFloatThreshold() {
+    app.haptic();
+    const order = [0, 5, 3, 7];
+    const cur = this.data.floatThreshold || 0;
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    if (next > 0 && app.globalData.design && app.globalData.design.gauge) {
+      app.globalData.design.gauge.maxFloatWarn = next;
+    }
+    this.setData({ floatThreshold: next }, () => this.redraw(1));
+  },
+
+  onToggleDraftPanel(e) {
+    app.haptic();
+    const panel = e.currentTarget.dataset.panel;
+    const next = this.data.draftPanelMode === panel ? '' : panel;
+    const patch = { draftPanelMode: next };
+    if (next !== 'rods') patch.highlightRodId = 0;
+    this.setData(patch, () => this.redraw(1));
+  },
+
+  onSelectHighlightRod(e) {
+    app.haptic();
+    const rid = Number(e.currentTarget.dataset.rod) || 0;
+    const next = this.data.highlightRodId === rid ? 0 : rid;
+    this.setData({ highlightRodId: next }, () => this.redraw(1));
+  },
+
+  onClearHighlightRod() {
+    app.haptic();
+    this.setData({ highlightRodId: 0 }, () => this.redraw(1));
+  },
+
+  onShiftCrossSection(e) {
+    app.haptic();
+    const delta = Number(e.currentTarget.dataset.shift) || 0;
+    const woven = this.lastDraftWoven;
+    const totalEnds = woven && woven.panel ? woven.panel.nc * (woven.stitch || 2) : 40;
+    const maxStart = Math.max(0, totalEnds - 20);
+    const nextStart = Math.max(0, Math.min(maxStart, (this.data.crossSectionStartEnd || 0) + delta));
+    this.setData({ crossSectionStartEnd: nextStart }, () => this.drawCrossSectionStrip());
+  },
+
+  drawCrossSectionStrip() {
+    if (this.data.viewMode !== 'draft' || this.data.draftPanelMode !== 'cross') return;
+    const woven = this.lastDraftWoven;
+    if (!woven) return;
+    const section = buildRowCrossSection(woven, this.data.draftActiveRow || 0, this.data.crossSectionStartEnd || 0, 20);
+    const rangeTxt = `#${section.startEnd + 1}–#${section.startEnd + section.windowEnds}`;
+    if (rangeTxt !== this.data.crossSectionRange || section.startEnd !== this.data.crossSectionStartEnd) {
+      this.setData({ crossSectionRange: rangeTxt, crossSectionStartEnd: section.startEnd });
+    }
+    const q = wx.createSelectorQuery().in(this);
+    q.select('#crossSectionCanvas').fields({ node: true, size: true }).exec((res) => {
+      if (!res || !res[0] || !res[0].node || res[0].width <= 0 || res[0].height <= 0) return;
+      const canvas = res[0].node;
+      const ctx = canvas.getContext('2d');
+      const dpr = Math.min(2, this.canvasDpr || 2);
+      canvas.width = Math.round(res[0].width * dpr);
+      canvas.height = Math.round(res[0].height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderCrossSection(ctx, section, res[0].width, res[0].height, { zh: this.data.zh });
+    });
+  },
+
+  ensureFullClothCache(w, h, dpr, woven, rotate90) {
+    if (!wx.createOffscreenCanvas) return;
+    const viewMode = this.data.viewMode;
+    const zoomLevel = this.data.zoomLevel;
+    const snap = this.gestureSnapshot;
+    if (snap && snap.woven === woven && snap.viewMode === viewMode &&
+        snap.zoomLevel === zoomLevel && snap.rotate90 === rotate90 &&
+        snap.w === w && snap.h === h) {
+      return;
+    }
     try {
-      const pw = Math.round(w * dpr);
-      const ph = Math.round(h * dpr);
+      const cacheDpr = Math.min(2, dpr || 2);
+      const pw = Math.round(w * cacheDpr);
+      const ph = Math.round(h * cacheDpr);
       if (!this.gestureCacheCanvas) {
         this.gestureCacheCanvas = wx.createOffscreenCanvas({ type: '2d', width: pw, height: ph });
         this.gestureCacheCtx = this.gestureCacheCanvas.getContext('2d');
@@ -970,17 +1460,29 @@ Page({
         this.gestureCacheCanvas.height = ph;
       }
       const cctx = this.gestureCacheCtx;
-      cctx.setTransform(1, 0, 0, 1, 0, 0);
-      cctx.clearRect(0, 0, pw, ph);
-      cctx.drawImage(this.canvasNode, 0, 0, pw, ph);
+      cctx.setTransform(cacheDpr, 0, 0, cacheDpr, 0, 0);
+      cctx.clearRect(0, 0, w, h);
+      // Always render FULL uncropped cloth at 1.0x with transparent backdrop so zooming OUT never clips!
+      const info = renderCloth(cctx, woven, w, h, {
+        mode: viewMode,
+        zoomLevel,
+        rotate90,
+        userScale: 1.0,
+        fringe: zoomLevel === 'full',
+        revealRatio: 1,
+        panX: 0,
+        panY: 0,
+        bgStyle: 'transparent',
+        interactive: true
+      });
       this.gestureSnapshot = {
-        scale: this.userScale,
-        panX: this.panX,
-        panY: this.panY,
-        baseCenterY: this.lastBaseCenterY,
+        baseCenterY: (info && typeof info.baseCenterY === 'number') ? info.baseCenterY : this.lastBaseCenterY,
         woven,
-        viewMode: this.data.viewMode,
-        zoomLevel: this.data.zoomLevel
+        viewMode,
+        zoomLevel,
+        rotate90,
+        w,
+        h
       };
     } catch (e) {
       this.gestureSnapshot = null;
@@ -1000,13 +1502,12 @@ Page({
       const dpr = this.canvasDpr || 2;
       const ctx = this.canvasCtx;
 
-      // Fast GPU-accelerated bitmap transform (<1.5ms per frame = 60 FPS) when snapshot matches current cloth
+      // GPU-accelerated full-cloth bitmap transform (<1.5ms/frame = locked 60 FPS, zero clipping on zoom-out or pan!)
       if (snap && this.gestureCacheCanvas && snap.woven === this.lastWoven &&
           snap.viewMode === this.data.viewMode && snap.zoomLevel === this.data.zoomLevel) {
         try {
-          const ratio = this.userScale / Math.max(0.1, snap.scale);
-          const baseCX = w / 2 + snap.panX;
-          const baseCY = snap.baseCenterY + snap.panY;
+          const baseCX = w / 2;
+          const baseCY = snap.baseCenterY;
           const newCX = w / 2 + this.panX;
           const newCY = snap.baseCenterY + this.panY;
 
@@ -1015,7 +1516,7 @@ Page({
           ctx.fillRect(0, 0, w, h);
           ctx.save();
           ctx.translate(newCX, newCY);
-          ctx.scale(ratio, ratio);
+          ctx.scale(this.userScale, this.userScale);
           ctx.translate(-baseCX, -baseCY);
           ctx.drawImage(this.gestureCacheCanvas, 0, 0, w, h);
           ctx.restore();
@@ -1035,12 +1536,12 @@ Page({
   },
 
   onCanvasTouchStart(e) {
-    if (this.data.viewMode === 'draft' || !e.touches) return;
+    if ((this.data.viewMode === 'draft' && this.data.draftMode === 'compare') || !e.touches) return;
     if (this.interactEndTimer) { clearTimeout(this.interactEndTimer); this.interactEndTimer = null; }
-    if (e.touches.length === 2) {
+    if (e.touches.length >= 2) {
       const dx = e.touches[0].x - e.touches[1].x;
       const dy = e.touches[0].y - e.touches[1].y;
-      this.pinchStartDist = Math.hypot(dx, dy) || 1;
+      this.pinchStartDist = Math.max(12, Math.hypot(dx, dy));
       this.pinchStartScale = this.userScale;
       this.pinchMidX = 0.5 * (e.touches[0].x + e.touches[1].x);
       this.pinchMidY = 0.5 * (e.touches[0].y + e.touches[1].y);
@@ -1055,31 +1556,47 @@ Page({
   },
 
   onCanvasTouchMove(e) {
-    if (this.data.viewMode === 'draft' || !e.touches) return;
-    if (e.touches.length === 2 && this.pinchStartDist > 0) {
-      this.isInteracting = true;
+    if ((this.data.viewMode === 'draft' && this.data.draftMode === 'compare') || !e.touches) return;
+    if (e.touches.length >= 2) {
+      // 2-finger pinch strictly zooms IN & OUT around the midpoint between both fingers
       const dx = e.touches[0].x - e.touches[1].x;
       const dy = e.touches[0].y - e.touches[1].y;
-      const dist = Math.hypot(dx, dy);
-      const nextScale = Math.max(0.55, Math.min(4.0, this.pinchStartScale * (dist / this.pinchStartDist)));
-      const sRatio = nextScale / Math.max(0.1, this.pinchStartScale);
+      const dist = Math.max(12, Math.hypot(dx, dy));
       const mx = 0.5 * (e.touches[0].x + e.touches[1].x);
       const my = 0.5 * (e.touches[0].y + e.touches[1].y);
+      if (this.pinchStartDist <= 0) {
+        this.pinchStartDist = dist;
+        this.pinchStartScale = this.userScale;
+        this.pinchMidX = mx;
+        this.pinchMidY = my;
+        this.pinchStartPanX = this.panX;
+        this.pinchStartPanY = this.panY;
+        this.lastTouch = null;
+      }
+      this.isInteracting = true;
+      const nextScale = Math.max(0.55, Math.min(4.0, this.pinchStartScale * (dist / this.pinchStartDist)));
+      const sRatio = nextScale / Math.max(0.1, this.pinchStartScale);
       const cx0 = this.canvasW / 2;
       const cy0 = this.lastBaseCenterY || (this.canvasH / 2);
+      const maxPanX = Math.max(180, this.canvasW * 0.55 * nextScale);
+      const maxPanY = Math.max(180, this.canvasH * 0.48 * nextScale);
 
       this.userScale = nextScale;
-      this.panX = Math.max(-520, Math.min(520, (mx - cx0) - (this.pinchMidX - cx0 - this.pinchStartPanX) * sRatio));
-      this.panY = Math.max(-440, Math.min(440, (my - cy0) - (this.pinchMidY - cy0 - this.pinchStartPanY) * sRatio));
+      this.panX = Math.max(-maxPanX, Math.min(maxPanX, (mx - cx0) - (this.pinchMidX - cx0 - this.pinchStartPanX) * sRatio));
+      this.panY = Math.max(-maxPanY, Math.min(maxPanY, (my - cy0) - (this.pinchMidY - cy0 - this.pinchStartPanY) * sRatio));
       this.blitGestureFrame();
-    } else if (e.touches.length === 1 && this.lastTouch) {
+    } else if (e.touches.length === 1 && this.lastTouch && this.pinchStartDist === 0) {
+      // 1-finger drag pans smoothly across the cloth (4px deadzone prevents micro-jiggle on tap)
       const t = e.touches[0];
       const ddx = t.x - this.lastTouch.x;
       const ddy = t.y - this.lastTouch.y;
+      if (!this.isInteracting && Math.hypot(ddx, ddy) < 4) return;
       if (Math.abs(ddx) + Math.abs(ddy) < 0.8) return;
       this.isInteracting = true;
-      this.panX = Math.max(-520, Math.min(520, this.panX + ddx));
-      this.panY = Math.max(-440, Math.min(440, this.panY + ddy));
+      const maxPanX = Math.max(180, this.canvasW * 0.55 * this.userScale);
+      const maxPanY = Math.max(180, this.canvasH * 0.48 * this.userScale);
+      this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX + ddx));
+      this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY + ddy));
       this.lastTouch = { x: t.x, y: t.y };
       this.blitGestureFrame();
     }
@@ -1088,6 +1605,7 @@ Page({
   onCanvasTouchEnd(e) {
     const remaining = (e && e.touches) ? e.touches.length : 0;
     if (remaining === 1) {
+      // Clean handoff from 2-finger pinch to 1-finger pan with zero jump
       this.pinchStartDist = 0;
       this.lastTouch = { x: e.touches[0].x, y: e.touches[0].y };
       return;
@@ -1096,12 +1614,11 @@ Page({
     this.pinchStartDist = 0;
     if (this.isInteracting) {
       if (this.interactEndTimer) clearTimeout(this.interactEndTimer);
-      // Immediately sharpen to full vector yarn resolution once fingers lift
       this.interactEndTimer = setTimeout(() => {
         this.interactEndTimer = null;
         this.isInteracting = false;
         this.redraw(1);
-      }, 75);
+      }, 85);
     }
   },
 
@@ -1113,7 +1630,14 @@ Page({
     const tech = e.currentTarget.dataset.tech;
     const d = app.globalData.design;
     d.technique = tech;
-    if (tech === 'embroidery') {
+    let tip = '';
+    if (tech === 'warp_jacquard') {
+      d.lattice = 'square';
+      d.ikat = false;
+      d.warpJacquardPreset = d.warpJacquardPreset || 'festival_dual';
+      if (d.centreMode === 'ikat') d.centreMode = 'figures';
+      tip = this.data.zh ? '经线提花（田字格）：双层经线按列锁色，点「背面」看阴阳双面' : 'Warp Pick-Up (Square): dual-layer warp colours locked by column';
+    } else if (tech === 'embroidery') {
       d.lattice = 'square';
       d.ikat = false;
       if (d.centreMode === 'ikat') d.centreMode = 'figures';
@@ -1127,7 +1651,22 @@ Page({
       d.lattice = 'pinzi';
       d.ikat = false;
       if (d.centreMode === 'ikat') d.centreMode = 'figures';
+      tip = this.data.zh ? '单面织（纬线显花 · 品字格）：花纬可随时自由换色' : 'Weft Brocade (Pinzi): freely swap pattern weft colours';
     }
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist(true);
+    if (tip) wx.showToast({ title: tip, icon: 'none', duration: 2200 });
+  },
+
+  onSelectWarpJacquardPreset(e) {
+    app.haptic();
+    this.pushUndoSnapshot();
+    const pid = e.currentTarget.dataset.preset;
+    const d = app.globalData.design;
+    d.technique = 'warp_jacquard';
+    d.lattice = 'square';
+    d.warpJacquardPreset = pid;
     this.syncState();
     this.redraw(1);
     this.queuePersist(true);
@@ -1165,7 +1704,7 @@ Page({
     const d = app.globalData.design;
     const preset = MIX_PRESETS[this.mixIdx % MIX_PRESETS.length];
     this.mixIdx++;
-    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
+    const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice, d.weaveDir);
     d.centreMode = 'figures';
     d.ikat = false;
     if (d.technique === 'ikat') d.technique = 'brocade';
@@ -1205,7 +1744,7 @@ Page({
     if (d.centreMode === 'figures' && d.figure !== 'custom') {
       const fA = FIGURE_LIST[Math.floor(Math.random() * FIGURE_LIST.length)].id;
       const fB = FIGURE_LIST[Math.floor(Math.random() * FIGURE_LIST.length)].id;
-      const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice);
+      const spec = app.getThreadSpec(d.threadSize, d.format, d.lattice, d.weaveDir);
       d.figureSequence = Array.from({ length: spec.cells }, (_, i) => (i === 1 || i === spec.cells - 2) ? fB : fA);
       d.figure = fA;
     }
@@ -1268,6 +1807,43 @@ Page({
     this.queuePersist(true);
   },
 
+  onSelectPrimaryCat(e) {
+    app.haptic();
+    const id = e.currentTarget.dataset.id;
+    const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
+    this._lastThumbKey = '';
+    if (id === 'recent') {
+      const items = this.buildRecentMotifItems();
+      this.setData({
+        activePrimaryCat: 'recent',
+        activeSubList: [],
+        recentMotifItems: items,
+        visibleFigures: this.decorateFiguresWithThumbs(items, pal)
+      });
+      return;
+    }
+    const pri = MOTIF_TAXONOMY.find((p) => p.id === id) || MOTIF_TAXONOMY[0];
+    const sub = pri.subcategories[0];
+    this.setData({
+      activePrimaryCat: pri.id,
+      activeSubList: pri.subcategories,
+      activeSubCat: sub.id,
+      visibleFigures: this.decorateFiguresWithThumbs(getTaxonomyFigures(pri.id, sub.id), pal)
+    });
+  },
+
+  onSelectSubCat(e) {
+    app.haptic();
+    const subId = e.currentTarget.dataset.id;
+    const priId = this.data.activePrimaryCat === 'innovative' ? 'innovative' : 'traditional';
+    const pal = PALETTES[app.globalData.design.palette] || PALETTES.cobalt;
+    this._lastThumbKey = '';
+    this.setData({
+      activeSubCat: subId,
+      visibleFigures: this.decorateFiguresWithThumbs(getTaxonomyFigures(priId, subId), pal)
+    });
+  },
+
   onSelectCategory(e) {
     app.haptic();
     const id = e.currentTarget.dataset.id;
@@ -1319,7 +1895,187 @@ Page({
     app.haptic();
     this.pushUndoSnapshot();
     app.globalData.design.palette = e.currentTarget.dataset.id;
-    this.syncState();
+    this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onSelectFiber(e) {
+    app.haptic();
+    const fid = e.currentTarget.dataset.fiber;
+    if (!fid || app.globalData.design.fiberProfile === fid) return;
+    this.pushUndoSnapshot();
+    app.globalData.design.fiberProfile = fid;
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onTapYarnSlot(e) {
+    app.haptic();
+    const slot = Number(e.currentTarget.dataset.slot);
+    if (Number.isNaN(slot) || slot < 0 || slot > 4) return;
+    const prev = this.data.selectedSwapSlot;
+    if (prev < 0) {
+      this.setData({ selectedSwapSlot: slot });
+      return;
+    }
+    if (prev === slot) {
+      this.setData({ selectedSwapSlot: -1 });
+      return;
+    }
+    this.pushUndoSnapshot();
+    const cur = Array.isArray(app.globalData.design.yarnSlotOrder)
+      ? app.globalData.design.yarnSlotOrder.slice()
+      : [0, 1, 2, 3, 4];
+    const tmp = cur[prev];
+    cur[prev] = cur[slot];
+    cur[slot] = tmp;
+    app.globalData.design.yarnSlotOrder = cur;
+    this.gestureSnapshot = null;
+    this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onRotateYarnSlots() {
+    app.haptic();
+    this.pushUndoSnapshot();
+    const cur = Array.isArray(app.globalData.design.yarnSlotOrder)
+      ? app.globalData.design.yarnSlotOrder.slice()
+      : [0, 1, 2, 3, 4];
+    const rotated = cur.slice(1).concat(cur[0]);
+    app.globalData.design.yarnSlotOrder = rotated;
+    this.gestureSnapshot = null;
+    this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onResetYarnSlots() {
+    app.haptic();
+    this.pushUndoSnapshot();
+    app.globalData.design.yarnSlotOrder = [0, 1, 2, 3, 4];
+    this.gestureSnapshot = null;
+    this.setData({ selectedSwapSlot: -1 });
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  // -------------------- STAGE 2: WARP-STRIPE SEQUENCE BUILDER --------------------
+
+  onSwitchYarnTab(e) {
+    app.haptic();
+    this.setData({ yarnTab: e.currentTarget.dataset.tab || 'palettes' }, () => this.syncState('yarn'));
+  },
+
+  onSetWarpStripeMode(e) {
+    app.haptic();
+    const mode = e.currentTarget.dataset.mode === 'full' ? 'full' : 'selvedge';
+    this.pushUndoSnapshot();
+    app.globalData.design.warpStripeMode = mode;
+    // If user switches to Full-Width Stripes while empty, apply the authentic Li Skirt preset immediately
+    if (mode === 'full' && (!Array.isArray(app.globalData.design.warpStripeSeq) || app.globalData.design.warpStripeSeq.length === 0)) {
+      const skirt = WARP_STRIPE_PRESETS.find((p) => p.id === 'li_skirt');
+      if (skirt) app.globalData.design.warpStripeSeq = skirt.seq.map((s) => ({ ...s }));
+    }
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onApplyWarpStripePreset(e) {
+    app.haptic();
+    const pid = e.currentTarget.dataset.preset;
+    const preset = WARP_STRIPE_PRESETS.find((p) => p.id === pid);
+    if (!preset) return;
+    this.pushUndoSnapshot();
+    app.globalData.design.warpStripeMode = preset.mode;
+    app.globalData.design.warpStripeSeq = preset.seq.map((s) => ({ ...s }));
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onPickStripeColor(e) {
+    app.haptic();
+    const cidx = Math.max(0, Math.min(5, Number(e.currentTarget.dataset.cidx) || 0));
+    this.setData({ stripePickColor: cidx });
+  },
+
+  onPickStripeEnds(e) {
+    app.haptic();
+    const ends = Math.max(1, Math.min(12, Number(e.currentTarget.dataset.ends) || 2));
+    this.setData({ stripePickEnds: ends });
+  },
+
+  onAddWarpStripe() {
+    app.haptic();
+    this.pushUndoSnapshot();
+    const seq = Array.isArray(app.globalData.design.warpStripeSeq)
+      ? app.globalData.design.warpStripeSeq.map((s) => ({ ...s }))
+      : [];
+    if (seq.length >= 16) {
+      wx.showToast({ title: this.data.zh ? '最多添加 16 段色条' : 'Max 16 stripe segments', icon: 'none' });
+      return;
+    }
+    seq.push({ colorIdx: this.data.stripePickColor || 0, ends: this.data.stripePickEnds || 2 });
+    app.globalData.design.warpStripeSeq = seq;
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onStepWarpStripeEnds(e) {
+    app.haptic();
+    const idx = Number(e.currentTarget.dataset.idx);
+    const seq = Array.isArray(app.globalData.design.warpStripeSeq)
+      ? app.globalData.design.warpStripeSeq.map((s) => ({ ...s }))
+      : [];
+    if (idx < 0 || idx >= seq.length) return;
+    this.pushUndoSnapshot();
+    const cycle = [1, 2, 4, 6];
+    const cur = seq[idx].ends || 1;
+    const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+    seq[idx].ends = next;
+    app.globalData.design.warpStripeSeq = seq;
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onRemoveWarpStripe(e) {
+    app.haptic();
+    const idx = Number(e.currentTarget.dataset.idx);
+    const seq = Array.isArray(app.globalData.design.warpStripeSeq)
+      ? app.globalData.design.warpStripeSeq.map((s) => ({ ...s }))
+      : [];
+    if (idx < 0 || idx >= seq.length) return;
+    this.pushUndoSnapshot();
+    seq.splice(idx, 1);
+    app.globalData.design.warpStripeSeq = seq;
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onClearWarpStripes() {
+    app.haptic();
+    this.pushUndoSnapshot();
+    app.globalData.design.warpStripeSeq = [];
+    app.globalData.design.warpStripeMode = 'selvedge';
+    this.gestureSnapshot = null;
+    this.syncState('yarn');
     this.redraw(1);
     this.queuePersist(true);
   },
@@ -1348,6 +2104,21 @@ Page({
     this.panX = 0;
     this.panY = 0;
     this.userScale = 1.0;
+    if (fmt === 'belt') this.manualRotate = false;
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist(true);
+  },
+
+  onSelectWeaveDir(e) {
+    app.haptic();
+    this.pushUndoSnapshot();
+    const wdir = e.currentTarget.dataset.wdir || 'auto';
+    app.globalData.design.weaveDir = wdir;
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.manualRotate = false;
     this.syncState();
     this.redraw(1);
     this.queuePersist(true);
@@ -1388,7 +2159,7 @@ Page({
     app.globalData.design.threadSize = rounded;
 
     if (deferredRedraw) {
-      const spec = app.getThreadSpec(rounded, app.globalData.design.format, app.globalData.design.lattice);
+      const spec = app.getThreadSpec(rounded, app.globalData.design.format, app.globalData.design.lattice, app.globalData.design.weaveDir);
       const zh = this.data.zh;
       this.setData({
         threadSliderVal: Math.round(spec.threadSize * 100),
@@ -1434,6 +2205,14 @@ Page({
     let switchedMsg = '';
     if (key === 'lattice') {
       d.lattice = d.lattice === 'pinzi' ? 'square' : 'pinzi';
+      if (d.lattice === 'pinzi' && d.technique === 'warp_jacquard') {
+        d.technique = 'brocade';
+      }
+    } else if (key === 'customFitMode') {
+      d.customFitMode = d.customFitMode === 'stretch' ? 'exact' : 'stretch';
+      switchedMsg = d.customFitMode === 'exact'
+        ? (this.data.zh ? '已切回按你画的格子一比一原样织出' : 'Exact 1:1 stitch-for-stitch mode')
+        : (this.data.zh ? '已切换为自动放大铺满织面' : 'Auto-stretch to fill cloth');
     } else {
       d[key] = !d[key];
       if (key === 'paneSeeds' && (String(d.format || '').startsWith('heritage_') || d.centreMode !== 'figures')) {
@@ -1485,30 +2264,39 @@ Page({
   },
 
   onWeaveAnimate() {
-    app.haptic();
+    app.haptic('medium');
     this.stopAnim();
-    this.setData({ activeSheet: '', viewMode: 'face' });
+    this.panX = 0;
+    this.panY = 0;
+    this.userScale = 1.0;
+    this.isInteracting = false;
+    this.setData({ activeSheet: '', viewMode: 'face', zoomLevel: 'full' });
     let step = 0;
-    const total = 26;
+    const total = 56;
     this.animTimer = setInterval(() => {
       step++;
       this.redraw(step / total);
       if (step >= total) this.stopAnim();
-    }, 30);
+    }, 36);
   },
 
   onGoDoodle() {
     app.haptic();
     this.flushPersist(false);
     this.setData({ activeSheet: '' });
-    wx.navigateTo({ url: '/pages/create/index?tab=doodle' });
+    app.globalData.pendingCreateTab = 'doodle';
+    wx.switchTab({ url: '/pages/create/index' });
   },
 
   onGoPhoto() {
     app.haptic();
-    this.flushPersist(false);
-    this.setData({ activeSheet: '' });
-    wx.navigateTo({ url: '/pages/create/index?tab=upload' });
+    const zh = this.data.zh;
+    app.guideRegistrationIfNeeded(zh, zh ? '拍照换纹' : 'photo scanning', () => {
+      this.flushPersist(false);
+      this.setData({ activeSheet: '' });
+      app.globalData.pendingCreateTab = 'upload';
+      wx.switchTab({ url: '/pages/create/index' });
+    });
   },
 
   // -------------------- EXPORT & ZERO-TYPING SHARE SUITE --------------------
@@ -1595,6 +2383,108 @@ Page({
     });
   },
 
+  onSetSealPreset(e) {
+    app.haptic();
+    const val = String(e.currentTarget.dataset.seal || '').slice(0, 4);
+    this.setData({
+      sealText: val,
+      showSealInput: false
+    }, () => {
+      this.drawExportThumb();
+      this.queuePersist();
+    });
+  },
+
+  onToggleSealInput() {
+    app.haptic();
+    this.setData({ showSealInput: !this.data.showSealInput });
+  },
+
+  onSealTextInput(e) {
+    const val = String((e && e.detail && e.detail.value) || '').slice(0, 4);
+    this.setData({ sealText: val });
+    this.scheduleExportThumb();
+    this.queuePersist();
+  },
+
+  onOpenArtisanSpec() {
+    app.haptic();
+    this.flushPersist(false);
+    this.setData({ activeSheet: '' });
+    wx.navigateTo({ url: '/packages/artisan/spec/index' });
+  },
+
+  onSelectMockupScene(e) {
+    app.haptic();
+    const sc = e.currentTarget.dataset.scene;
+    if (!sc) return;
+    this.setData({ mockupScene: sc }, () => {
+      this.drawExportThumb();
+      this.queuePersist();
+    });
+  },
+
+  onToggleRemixQr() {
+    app.haptic();
+    this.setData({ showRemixQr: !this.data.showRemixQr }, () => {
+      this.drawExportThumb();
+      this.queuePersist();
+    });
+  },
+
+  onCopyRemixCode() {
+    app.haptic('medium');
+    const zh = this.data.zh;
+    const code = encodeRemixCode(app.globalData.design);
+    wx.setClipboardData({
+      data: code,
+      success: () => {
+        wx.showToast({
+          title: zh ? `已复制续织码：${code.slice(0, 12)}…` : `Copied ${code.slice(0, 12)}…`,
+          icon: 'none',
+          duration: 2000
+        });
+      }
+    });
+  },
+
+  onImportRemixCode() {
+    app.haptic();
+    const zh = this.data.zh;
+    wx.showModal({
+      title: zh ? '输入好友 32 位续织码' : 'Load 32-Char Remix Code',
+      editable: true,
+      placeholderText: 'LB3-XXXX-XXXX-XXXX-XXXX-XXXX',
+      confirmText: zh ? '立即续织' : 'Load',
+      success: (res) => {
+        if (!res.confirm) return;
+        const decoded = decodeRemixCode(String(res.content || '').trim());
+        if (!decoded) {
+          wx.showToast({
+            title: zh ? '续织码无效，请检查是否完整复制' : 'Invalid remix code — please check and retry',
+            icon: 'none'
+          });
+          return;
+        }
+        this.pushUndoSnapshot();
+        Object.assign(app.globalData.design, decoded);
+        app.ensureFigureSequence(app.globalData.design);
+        this.gestureSnapshot = null;
+        this.panX = 0;
+        this.panY = 0;
+        this.userScale = 1.0;
+        this.setData({ activeSheet: '' });
+        this.syncState();
+        this.redraw(1);
+        this.queuePersist(true);
+        wx.showToast({
+          title: zh ? '已加载好友同款黎锦 ✨' : 'Loaded shared brocade ✨',
+          icon: 'success'
+        });
+      }
+    });
+  },
+
   scheduleExportThumb() {
     if (this.exportThumbTimer) clearTimeout(this.exportThumbTimer);
     this.exportThumbTimer = setTimeout(() => this.drawExportThumb(), 120);
@@ -1606,6 +2496,7 @@ Page({
     const clothGroundHex = pal.paneGround || pal.ground;
     const kind = this.data.exportKind;
     const bgStyle = this.data.exportBg || 'paper';
+    const remixCode = this.data.showRemixQr ? encodeRemixCode(app.globalData.design) : '';
 
     if (kind === 'card') {
       const meta = app.getShareMeta({
@@ -1619,6 +2510,17 @@ Page({
         subtitle: meta.cardSubtitle,
         highQuality
       });
+    } else if (kind === 'mockup') {
+      renderProductMockup(ctx, woven, w, h, this.data.mockupScene || 'frame', {
+        bgStyle,
+        clothGroundHex,
+        highQuality,
+        title: this.data.customTitle,
+        subtitle: this.data.customSubtitle,
+        sealText: this.data.sealText || '',
+        showRemixQr: !!this.data.showRemixQr,
+        remixCode
+      });
     } else if (kind === 'wallpaper') {
       renderWallpaper(ctx, woven, w, h, clothGroundHex, bgStyle, { highQuality });
     } else if (kind === 'draft') {
@@ -1628,7 +2530,12 @@ Page({
         highlightPinzi: false
       });
     } else {
-      renderPostcard(ctx, woven, w, h, this.data.customTitle, this.data.customSubtitle, bgStyle, clothGroundHex, { highQuality });
+      renderPostcard(ctx, woven, w, h, this.data.customTitle, this.data.customSubtitle, bgStyle, clothGroundHex, {
+        highQuality,
+        sealText: this.data.sealText || '',
+        showRemixQr: !!this.data.showRemixQr,
+        remixCode
+      });
     }
   },
 
@@ -1646,8 +2553,15 @@ Page({
     });
   },
 
-  renderHdTempFile(cb) {
+  onSetExportImgFormat(e) {
+    app.haptic();
+    const fmt = e.currentTarget.dataset.fmt === 'jpg' ? 'jpg' : 'png';
+    this.setData({ exportImgFormat: fmt });
+  },
+
+  renderHdTempFile(cb, imgFmtOverride) {
     const kind = this.data.exportKind;
+    const fileType = (imgFmtOverride || this.data.exportImgFormat) === 'jpg' ? 'jpg' : 'png';
     // Print/Retina Ultra-HD output dimensions (4x pixel count vs earlier 1200x1500, within 4096px GPU texture cap)
     const outW = kind === 'wallpaper' ? 1620 : (kind === 'card' ? 2000 : 2400);
     const outH = kind === 'wallpaper' ? 3510 : (kind === 'card' ? 1600 : (kind === 'draft' ? 1920 : 3000));
@@ -1667,8 +2581,8 @@ Page({
           canvas,
           x: 0, y: 0, width: outW, height: outH,
           destWidth: outW, destHeight: outH,
-          fileType: 'png',
-          quality: 1,
+          fileType,
+          quality: fileType === 'jpg' ? 0.95 : 1,
           success: (tmp) => cb(tmp && tmp.tempFilePath ? tmp.tempFilePath : null),
           fail: () => cb(null)
         });
@@ -1700,7 +2614,7 @@ Page({
         wx.showToast({ title: this.data.zh ? '生成失败' : 'Failed', icon: 'none' });
         return;
       }
-      if (wx.showShareImageMenu) {
+      if (!app.globalData.isDesktop && wx.showShareImageMenu) {
         wx.showShareImageMenu({
           path: filePath,
           fail: (err) => {
@@ -1709,7 +2623,7 @@ Page({
           }
         });
       } else {
-        wx.previewImage({ current: filePath, urls: [filePath] });
+        app.saveImageSmart(filePath, this.data.zh);
       }
     });
   },
@@ -1724,18 +2638,37 @@ Page({
         wx.showToast({ title: this.data.zh ? '导出失败' : 'Failed', icon: 'none' });
         return;
       }
-      wx.saveImageToPhotosAlbum({
-        filePath,
-        success: () => {
-          this.setData({ savingPng: false });
+      app.saveImageSmart(filePath, this.data.zh, (ok) => {
+        this.setData({ savingPng: false });
+        if (ok && !app.globalData.isDesktop) {
           wx.showToast({ title: this.data.zh ? '已保存到相册' : 'Saved to album', icon: 'success' });
-        },
-        fail: (err) => {
-          this.setData({ savingPng: false });
-          app.explainPermissionFailure(err, this.data.zh);
         }
       });
     });
+  },
+
+  onExportJpg() {
+    if (this.data.sharingImg) return;
+    app.haptic();
+    this.setData({ sharingImg: true });
+    this.renderHdTempFile((filePath) => {
+      this.setData({ sharingImg: false });
+      if (!filePath) {
+        wx.showToast({ title: this.data.zh ? 'JPG 生成失败' : 'JPG failed', icon: 'none' });
+        return;
+      }
+      if (!app.globalData.isDesktop && wx.showShareImageMenu) {
+        wx.showShareImageMenu({
+          path: filePath,
+          fail: (err) => {
+            if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+            wx.previewImage({ current: filePath, urls: [filePath] });
+          }
+        });
+      } else {
+        app.saveImageSmart(filePath, this.data.zh);
+      }
+    }, 'jpg');
   },
 
   onExportFile(e) {
@@ -1743,28 +2676,101 @@ Page({
     const fmt = e.currentTarget.dataset.fmt;
     try {
       const woven = app.buildCurrentWoven();
-      let content = '';
+      const meta = app.getShareMeta();
+      const title = meta.formatEn || 'Li Brocade Pinzi Cloth';
+      let content = null;
+      let isBinary = false;
       let fileName = `librocade-pinzi.${fmt}`;
-      if (fmt === 'wif') content = generateWif(woven, 'Li Brocade Pinzi Draft');
-      else if (fmt === 'svg') content = generateSvg(woven, 'Li Brocade Pinzi Cloth');
-      else if (fmt === 'txt') content = generateChart(woven, 'txt');
-      else if (fmt === 'csv') content = generateChart(woven, 'csv');
-      else if (fmt === 'json') content = generateJson(woven, 'Li Brocade Pinzi Cloth');
-      else return;
+
+      if (fmt === 'booklet-color') {
+        content = generateWeavingBookletPdf(woven, { title: `${title} - Weaving Booklet`, monochrome: false });
+        isBinary = true;
+        fileName = 'librocade-weaving-booklet-color.pdf';
+      } else if (fmt === 'booklet-bw') {
+        content = generateWeavingBookletPdf(woven, { title: `${title} - B&W Symbol Booklet`, monochrome: true });
+        isBinary = true;
+        fileName = 'librocade-weaving-booklet-bw.pdf';
+      } else if (fmt === 'blank-paper') {
+        const lat = (woven && woven.panel && woven.panel.lattice) || 'pinzi';
+        content = generateBlankPaperPdf({ lattice: lat, cols: 60, rows: 40 });
+        isBinary = true;
+        fileName = lat === 'pinzi' ? 'librocade-blank-pinzi-paper.pdf' : 'librocade-blank-square-paper.pdf';
+      } else if (fmt === 'pdf') {
+        content = generatePdf(woven, { title: `${title} - Vector Chart`, showGrid: true });
+        isBinary = true;
+      } else if (fmt === 'svg-cad') {
+        content = generateVectorChartSvg(woven, `${title} CAD Vector`, { showGrid: true });
+        fileName = 'librocade-cad-vector.svg';
+      } else if (fmt === 'svg') {
+        content = generateSvg(woven, title);
+      } else if (fmt === 'wif') {
+        content = generateWif(woven, 'Li Brocade Pinzi Draft');
+      } else if (fmt === 'tif') {
+        content = generateTiff1Bit(woven);
+        isBinary = true;
+        fileName = 'librocade-1bit.tif';
+      } else if (fmt === 'bmp') {
+        content = generateBmp(woven, { scale: 1 });
+        isBinary = true;
+        fileName = 'librocade-jacquard.bmp';
+      } else if (fmt === 'ep') {
+        content = generateEp(woven, title);
+        isBinary = true;
+        fileName = 'librocade-jacquard.ep';
+      } else if (fmt === 'wea') {
+        content = generateWea(woven, title);
+        fileName = 'librocade-weave.wea';
+      } else if (fmt === 's01') {
+        content = generateS01(woven, title);
+        isBinary = true;
+        fileName = 'librocade-card.s01';
+      } else if (fmt === 'dat') {
+        content = generateDat(woven, title);
+        isBinary = true;
+        fileName = 'librocade-matrix.dat';
+      } else if (fmt === 'dst') {
+        content = generateDst(woven, title);
+        isBinary = true;
+        fileName = 'librocade-embroidery.dst';
+      } else if (fmt === 'pes') {
+        content = generatePes(woven, title);
+        isBinary = true;
+        fileName = 'librocade-brother.pes';
+      } else if (fmt === 'exp') {
+        content = generateExp(woven);
+        isBinary = true;
+        fileName = 'librocade-melco.exp';
+      } else if (fmt === 'jef') {
+        content = generateJef(woven);
+        isBinary = true;
+        fileName = 'librocade-janome.jef';
+      } else if (fmt === 'vp3') {
+        content = generateVp3(woven, title);
+        isBinary = true;
+        fileName = 'librocade-pfaff.vp3';
+      } else if (fmt === 'txt') {
+        content = generateChart(woven, 'txt');
+      } else if (fmt === 'csv') {
+        content = generateChart(woven, 'csv');
+      } else if (fmt === 'json') {
+        content = generateJson(woven, title);
+      } else {
+        return;
+      }
 
       const fs = wx.getFileSystemManager();
       const filePath = `${wx.env.USER_DATA_PATH}/${fileName}`;
-      fs.writeFileSync(filePath, content, 'utf8');
+      if (isBinary) {
+        fs.writeFileSync(filePath, content);
+      } else {
+        fs.writeFileSync(filePath, content, 'utf8');
+      }
 
-      wx.shareFileMessage({
-        filePath,
-        fileName,
-        fail: () => {
-          wx.setClipboardData({
-            data: content.slice(0, 6000),
-            success: () => wx.showToast({ title: this.data.zh ? `${fmt.toUpperCase()} 已复制` : `${fmt.toUpperCase()} copied`, icon: 'none' })
-          });
-        }
+      app.saveFileSmart(filePath, fileName, {
+        zh: this.data.zh,
+        isBinary,
+        textContent: isBinary ? null : content,
+        fmt: (fmt === 'booklet-color' || fmt === 'booklet-bw' || fmt === 'blank-paper') ? 'pdf' : fmt
       });
     } catch (err) {
       console.error('[librocade] export file error:', err);
