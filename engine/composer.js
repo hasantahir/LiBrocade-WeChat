@@ -208,16 +208,65 @@ function weaveFigure(region, prims) {
  * Rows from one long edge (\li@layoutside): border, outer chain, band (centre row),
  * inner chain, dividers; -1 where an element is absent.
  */
-function layoutSide(o, hasBand) {
+function layoutSide(o, hasBand, hasCompanion = false) {
   let r = 2;
-  const s = { border: -1, chainOuter: -1, band: -1, chainInner: -1, divider: -1 };
+  const s = { border: -1, chainOuter: -1, band: -1, companionBand: -1, chainInner: -1, divider: -1 };
   if (o.border !== 'none') { s.border = r; r += 6; }
   if (o.chainRows === 'both') { s.chainOuter = r + 2; r += 6; }
   if (hasBand) { s.band = r + 7; r += 16; }
+  if (hasCompanion) { s.companionBand = r + 4; r += 10; }
   if (o.chainRows !== 'none') { s.chainInner = r + 2; r += 6; }
   if (o.dividers) { s.divider = r; r += 4; }
   s.used = r;
   return s;
+}
+
+/**
+ * Counted Tier Budget (layoutBudget='auto', matching LaTeX layout-budget=auto):
+ * Keeps every band, border, chain row, and divider 1:1 counted on the stitch lattice
+ * (zero non-integer scaling distortion of 45-degree diagonals), while choosing whole
+ * counted border tiers so borders stay near ~44-52% of cloth height across fine (24/cm)
+ * through chunky (10/cm) threads and never starve the central motif field.
+ */
+function resolveLayoutBudget(o, nr, hasLowerBand, hasUpperBand) {
+  const eff = {
+    border: o.border || 'dotted',
+    chainRows: o.chainRows || 'inner',
+    dividers: o.dividers !== false,
+    paneEdge: o.paneEdge || 'teeth',
+    companionBand: false
+  };
+  if (o.layoutBudget === 'fixed') return eff;
+
+  const hasAnyBand = hasLowerBand || hasUpperBand;
+  const sideMax = () => Math.max(
+    layoutSide(eff, hasLowerBand, eff.companionBand).used,
+    layoutSide(eff, hasUpperBand, eff.companionBand).used
+  );
+
+  // Fine-thread enrichment (nr >= 176, e.g. 0.042 cm / 24 stitches/cm):
+  // add whole counted tiers so borders maintain visual weight beside large motifs.
+  if (nr >= 176 && hasAnyBand) {
+    if (2 * sideMax() < 0.38 * nr) {
+      if (eff.chainRows === 'none') eff.chainRows = 'inner';
+      else if (eff.chainRows === 'inner') eff.chainRows = 'both';
+    }
+    if (2 * sideMax() < 0.44 * nr && o.density !== 'sparse') {
+      eff.companionBand = true;
+    }
+  }
+
+  // Coarse-thread protection: keep 2 * side <= 54% of nr AND leave >= 34 rows for the pane.
+  const maxSide = Math.max(14, Math.floor(Math.min(0.27 * nr, (nr - 34) / 2)));
+  if (sideMax() > maxSide && eff.companionBand) eff.companionBand = false;
+  if (sideMax() > maxSide && eff.chainRows === 'both') eff.chainRows = 'inner';
+  if (sideMax() > maxSide && eff.chainRows === 'inner') eff.chainRows = 'none';
+  if (sideMax() > maxSide && eff.border !== 'none') eff.border = 'none';
+  if (sideMax() > maxSide && eff.dividers) eff.dividers = false;
+
+  const paneRows = nr - 2 * sideMax();
+  if (paneRows < 48) eff.paneEdge = 'none';
+  return eff;
 }
 
 /**
@@ -403,6 +452,26 @@ function composeLatexLayout(panel, cols, opts) {
     }
   };
 
+  // Crisp 9-row counted companion frieze (used at fine thread under layoutBudget='auto')
+  const companionBand = (y, off) => {
+    const cA = pick(off);
+    const cB = pick(off + 1);
+    const cC = pick(off + 2);
+    const period = 10;
+    const halfP = 5;
+    const lastK = Math.max(0, Math.ceil(((nc - 1) / 2 - halfP) / halfP - 0.001));
+    const shift = Math.floor((nc - 1 - 2 * halfP) / 2) - halfP * lastK;
+    for (const i of range(-1, lastK + 2)) {
+      const k = fold(Math.max(0, i), lastK);
+      const x = period * i + shift + halfP + 0.5;
+      P.stroke(lozenge(x, y, 4), pick(off + (k % 2)));
+      P.fill(lozenge(x, y, 2), k % 2 === 0 ? cB : cA);
+      P.onestitch(x, y, cC);
+      P.onestitch(x + halfP, y + 3, cC);
+      P.onestitch(x + halfP, y - 3, cC);
+    }
+  };
+
   // a band on its own (\liband: a strip 17 rows tall, the band about row 8.5)
   if (opts.layout === 'band') {
     drawBand(opts.band || 'wave', opts.bandY !== undefined ? opts.bandY : nr / 2, false, opts.bandOff || 0);
@@ -413,8 +482,9 @@ function composeLatexLayout(panel, cols, opts) {
   // ---------------- panel ----------------
   const lowerBand = opts.lowerBand || 'wave';
   const upperBand = opts.upperBand || lowerBand;
-  const low = layoutSide(opts, lowerBand !== 'none');
-  const high = layoutSide(opts, upperBand !== 'none');
+  const eff = resolveLayoutBudget(opts, nr, lowerBand !== 'none', upperBand !== 'none');
+  const low = layoutSide(eff, lowerBand !== 'none', eff.companionBand);
+  const high = layoutSide(eff, upperBand !== 'none', eff.companionBand);
   const yRow = (r) => r + 0.5;
   const paneLow = low.used;
   const paneHigh = nr - 1 - high.used;
@@ -422,6 +492,7 @@ function composeLatexLayout(panel, cols, opts) {
   info.paneLo = paneLow;
   info.paneHi = paneHigh;
   info.paneRows = paneRows;
+  info.budget = eff;
 
   // the pane ground (the whole width; the selvedges are woven over it)
   if (paneRows > 0) {
@@ -435,7 +506,7 @@ function composeLatexLayout(panel, cols, opts) {
 
   const tb = !!opts.symmetryTB;
   // border
-  if (opts.border !== 'none') {
+  if (eff.border !== 'none') {
     // \li@border: three rows two apart from its lowest row r0; the draws are kept so
     // that with top-bottom symmetry the upper border is the lower one reflected
     const draws = () => {
@@ -447,7 +518,7 @@ function composeLatexLayout(panel, cols, opts) {
         const strand = pick(d.off + j);
         const strandB = pick(d.off + j + 2);
         const y = yRow(reflect ? r0 + 4 - 2 * j : r0 + 2 * j);
-        if (opts.border === 'dashed') {
+        if (eff.border === 'dashed') {
           stitchRow(y, strand, d.dashes[j][0], d.dashes[j][1], 0);
         } else if (j === 1) {
           stitchRow(y, strand, 2, 2, 0);
@@ -462,14 +533,14 @@ function composeLatexLayout(panel, cols, opts) {
     borderAt(nr - 1 - (high.border + 4), tb ? dLow : draws(), tb);
   }
   // dividers
-  if (opts.dividers) {
+  if (eff.dividers) {
     const off = randInt(0, 3);
     for (const j of [0, 1]) {
       const cA = pick(off + j), cB = pick(off + j + 1);
       const yLow = yRow(low.divider + 2 * j);
       const yHigh = yRow(nr - 1 - (high.divider + 2) + 2 * (1 - j));
       for (const y of [yLow, yHigh]) {
-        if (opts.border === 'dashed') stitchRow(y, cA, 2, 1, 0);
+        if (eff.border === 'dashed') stitchRow(y, cA, 2, 1, 0);
         else { stitchRow(y, cA, 1, 1, j); stitchRow(y, cB, 1, 1, 1 - j); }
       }
     }
@@ -478,13 +549,18 @@ function composeLatexLayout(panel, cols, opts) {
   const bandOff = randInt(0, 3);
   if (lowerBand !== 'none') drawBand(lowerBand, yRow(low.band), false, bandOff);
   if (upperBand !== 'none') drawBand(tb ? lowerBand : upperBand, yRow(nr - 1 - high.band), tb, tb ? bandOff : randInt(0, 3));
+  if (eff.companionBand && low.companionBand >= 0 && high.companionBand >= 0) {
+    const compOff = (bandOff + 1) % 4;
+    companionBand(yRow(low.companionBand), compOff);
+    companionBand(yRow(nr - 1 - high.companionBand), tb ? compOff : (compOff + 2) % 4);
+  }
   info.bandRows = [low.band, nr - 1 - high.band].filter((r) => r >= 0 && r < nr);
   // chain rows
-  if (opts.chainRows !== 'none') {
+  if (eff.chainRows !== 'none') {
     const off = randInt(0, 3);
     chainRow(yRow(low.chainInner), off);
     chainRow(yRow(nr - 1 - high.chainInner), tb ? off : randInt(0, 3));
-    if (opts.chainRows === 'both') {
+    if (eff.chainRows === 'both') {
       const off2 = randInt(0, 3);
       chainRow(yRow(low.chainOuter), off2);
       chainRow(yRow(nr - 1 - high.chainOuter), tb ? off2 : randInt(0, 3));
@@ -499,10 +575,10 @@ function composeLatexLayout(panel, cols, opts) {
     if (opts.drawPane) {
       opts.drawPane(paneLow, paneHigh);
     } else {
-      figurePane(yPaneLow, yPaneHigh, yCentre, paneRows);
+      figurePane(yPaneLow, yPaneHigh, yCentre, paneRows, eff.paneEdge);
     }
-    if (opts.paneEdge !== 'none') paneEdgeRow(yPaneLow, yPaneHigh);
-    if (opts.seeds) seedLattice(paneLow, paneHigh);
+    if (eff.paneEdge !== 'none') paneEdgeRow(yPaneLow, yPaneHigh);
+    if (opts.seeds) seedLattice(paneLow, paneHigh, info.unit || 3);
   } else {
     info.noPane = true;
   }
@@ -510,17 +586,27 @@ function composeLatexLayout(panel, cols, opts) {
   return info;
 
   // ---------------------------------------------------------------------------
-  function figurePane(yPaneLow, yPaneHigh, yCentre, panerows) {
+  function figurePane(yPaneLow, yPaneHigh, yCentre, panerows, effectivePaneEdge) {
     const seq = (opts.figures && opts.figures.length) ? opts.figures : ['deer'];
     const nFig = opts.nCells || seq.length;
     const figx = panel.lattice === 'pinzi' ? 2 : 1;
     const stcCm = opts.stcCm;
     const cellW = (nc - 2 * xs) / nFig; // stitches
-    const edgerows = opts.paneEdge !== 'none' ? 5 : 1;
-    const maxunit = Math.max(0.5, (panerows - 2 * edgerows - 2) / 15.4);
+    const activeEdge = effectivePaneEdge !== undefined ? effectivePaneEdge : opts.paneEdge;
+    const edgerows = activeEdge !== 'none' ? 5 : 1;
     const scale = opts.figureScale || 1;
-    // about 0.15 cm per unit, less if the cells are too narrow (2.8 cm), or the pane too low
-    const u0 = Math.max(1, Math.round(scale * Math.min(0.15 * Math.min(1, cellW * stcCm * figx / 2.8) / stcCm, maxunit)));
+    let u0;
+    if (opts.layoutBudget === 'fixed') {
+      const maxunit = Math.max(0.5, (panerows - 2 * edgerows - 2) / 15.4);
+      u0 = Math.max(1, Math.round(scale * Math.min(0.15 * Math.min(1, cellW * stcCm * figx / 2.8) / stcCm, maxunit)));
+    } else {
+      // Field-proportional integer motif unit (uncapped from 0.15 cm/unit):
+      // fills ~70-85% of the central field across fine (24/cm) through coarse (10/cm) threads,
+      // while fitFigures guarantees exact stitch clearance for wider/taller motifs.
+      const maxUnitH = Math.max(0.5, (panerows - 2 * edgerows - 2) / 15.0);
+      const maxUnitW = (cellW * 0.92) / (13.0 / figx);
+      u0 = Math.max(1, Math.round(scale * Math.min(maxUnitH, maxUnitW)));
+    }
     const last = nFig - 1;
     const offset = randInt(0, 9);
     const mirror = !!opts.symmetryLR;
@@ -543,32 +629,44 @@ function composeLatexLayout(panel, cols, opts) {
     const sepXs = [];
     for (let i = 1; i <= last; i++) sepXs.push(xs + i * cellW);
 
-    // separators (\li@separator), drawn into any region
+    // separators (\li@separator), sized proportionally to motif unit u0
+    const fixedMode = opts.layoutBudget === 'fixed';
+    const sepR = fixedMode ? 1 : Math.max(1, Math.min(3, Math.round(u0 * 0.42)));
+    const sparseStep = fixedMode ? 8 : Math.max(7, Math.round(2.6 * u0));
+    const colStep = fixedMode ? 6 : Math.max(6, Math.round(2.1 * u0));
+    const halfStep = Math.max(3, Math.round(colStep / 2));
+    const arrowW = fixedMode ? 2 : Math.max(2, Math.round(0.75 * u0));
+    const arrowLineW = fixedMode ? 1 : Math.max(1, Math.round(u0 * 0.35));
+
     const drawSep = (Pn, x) => {
       const style = opts.separator || 'diamonds';
       if (style === 'none') return;
       if (style === 'diamonds' && opts.density === 'sparse') {
-        for (const dy of [-8, 0, 8]) Pn.fill(lozenge(x, yCentre + dy, 1), sepCol);
+        for (const dy of [-sparseStep, 0, sparseStep]) Pn.fill(lozenge(x, yCentre + dy, sepR), sepCol);
       } else if (style === 'diamonds' || style === 'arrows') {
         if (style === 'diamonds' || opts.density !== 'sparse') {
-          // \li@sepcolumn{x}{gap}
-          const gap = style === 'arrows' ? 9 : 0;
-          const nSteps = Math.floor(sepReach / 6);
+          const gap = style === 'arrows' ? Math.max(9, Math.round(3 * u0)) : 0;
+          const nSteps = Math.floor(sepReach / colStep);
           for (let j = 0; j <= nSteps; j++) {
-            const dy = 6 * j;
+            const dy = colStep * j;
             if (dy >= gap - 0.001) {
-              Pn.fill(lozenge(x, yCentre + dy, 1), sepCol);
-              Pn.fill(lozenge(x, yCentre - dy, 1), sepCol);
+              Pn.fill(lozenge(x, yCentre + dy, sepR), sepCol);
+              Pn.fill(lozenge(x, yCentre - dy, sepR), sepCol);
             }
-            if (dy + 3 <= sepReach && dy + 3 >= gap) {
-              Pn.onestitch(x, yCentre + dy + 3, sepColB);
-              Pn.onestitch(x, yCentre - dy - 3, sepColB);
+            if (dy + halfStep <= sepReach && dy + halfStep >= gap) {
+              if (sepR >= 2) {
+                Pn.fill(lozenge(x, yCentre + dy + halfStep, 1), sepColB);
+                Pn.fill(lozenge(x, yCentre - dy - halfStep, 1), sepColB);
+              } else {
+                Pn.onestitch(x, yCentre + dy + halfStep, sepColB);
+                Pn.onestitch(x, yCentre - dy - halfStep, sepColB);
+              }
             }
           }
         }
         if (style === 'arrows') {
-          for (const dx of [-1, 2]) {
-            Pn.line([[x + dx - 2, yCentre + 2], [x + dx, yCentre], [x + dx - 2, yCentre - 2]], sepCol);
+          for (const dx of [-Math.ceil(arrowW * 0.5), Math.ceil(arrowW * 0.8)]) {
+            Pn.line([[x + dx - arrowW, yCentre + arrowW], [x + dx, yCentre], [x + dx - arrowW, yCentre - arrowW]], sepCol, arrowLineW);
           }
         }
       } else if (style === 'stripes') {
@@ -580,7 +678,7 @@ function composeLatexLayout(panel, cols, opts) {
     };
 
     // ---- the fit (librocade figure-fit, version 3.6) ----
-    const fit = fitFigures(cells, sepXs, drawSep, u0, yPaneLow, yPaneHigh, yCentre);
+    const fit = fitFigures(cells, sepXs, drawSep, u0, yPaneLow, yPaneHigh, yCentre, activeEdge);
 
     // figures
     const region = { nc, nr, lattice: panel.lattice, put(c, r, prim) { panel.grid[c * nr + r] = prim.col; } };
@@ -616,7 +714,7 @@ function composeLatexLayout(panel, cols, opts) {
     info.edgeRows = edgerows;
   }
 
-  function fitFigures(cells, sepXs, drawSep, u0, yPaneLow, yPaneHigh, yCentre) {
+  function fitFigures(cells, sepXs, drawSep, u0, yPaneLow, yPaneHigh, yCentre, activeEdge) {
     const keys = {};
     const F = {
       c0: Math.floor(xs + 1e-6), c1: Math.floor(nc - xs - 1e-6),
@@ -665,7 +763,7 @@ function composeLatexLayout(panel, cols, opts) {
         drawSep(painter, s.x);
       });
     };
-    if (opts.paneEdge !== 'none') {
+    if ((activeEdge !== undefined ? activeEdge : opts.paneEdge) !== 'none') {
       F.edge = measure((scratch) => paneEdgeRow(yPaneLow, yPaneHigh, scratch));
       const rc = Math.floor(yCentre);
       for (const i of F.edge) {
@@ -927,16 +1025,26 @@ function composeLatexLayout(panel, cols, opts) {
     }
   }
 
-  // the seed lattice (pane seeds, density=rich): crosses where the pane is still empty
-  function seedLattice(paneLo, paneHi) {
-    const sp = 16, k = 1, margin = 2, reach = k + margin;
+  // the seed lattice (pane seeds, density=rich): quiet crosses scaled by motif unit u0
+  function seedLattice(paneLo, paneHi, u0 = 3) {
+    const fixedMode = opts.layoutBudget === 'fixed';
+    const u = Math.max(1, u0 || 3);
+    const k = 1;
+    // Scale spacing and quiet breathing halo by motif unit so fine threads don't fill with confetti
+    const sp = fixedMode ? 16 : Math.max(16, Math.round(5.5 * u));
+    const margin = fixedMode ? 2 : Math.max(3, Math.round(1.2 * u));
+    const reach = k + margin;
     const half = Math.max(1, Math.floor(sp / 2));
     const g = cols.centre;
     const c0 = xs, c1 = nc - xs - 1, r0 = paneLo, r1 = paneHi;
     const axis = (nc - 1) / 2;
+    const nSeedCols = fixedMode ? nF : Math.min(2, cols.seedThreads ? cols.seedThreads.length : nF);
     let row = 0;
     const pts = [];
-    for (let r = r0 + reach; r <= r1 - reach; r += half) {
+    // Centre the vertical seed rows symmetrically about the middle of the pane
+    const rSpan = (r1 - reach) - (r0 + reach);
+    const rStart = rSpan >= 0 ? (r0 + reach + Math.floor((rSpan % half) / 2)) : (r0 + reach);
+    for (let r = rStart; r <= r1 - reach; r += half) {
       let start = c0 + reach + ((row % 2 === 1) ? half : 0);
       if (axis === Math.floor(axis)) {
         const a = axis + ((row % 2 === 1) ? half : 0);
@@ -949,7 +1057,7 @@ function composeLatexLayout(panel, cols, opts) {
             if (panel.grid[cc * nr + rr] !== g) { free = false; break; }
           }
         }
-        if (free) pts.push([c, r, row % nF]);
+        if (free) pts.push([c, r, row % Math.max(1, nSeedCols)]);
       }
       row++;
     }
@@ -1067,5 +1175,6 @@ module.exports = {
   weaveFigure,
   hasFigure,
   layoutSide,
+  resolveLayoutBudget,
   gray
 };

@@ -807,7 +807,8 @@ Page({
           const spanW = (wovenDraft.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (wovenDraft.warpAspect || 0.8);
           const spanH = wovenDraft.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
           const autoRot = isLand && h < 500 && (wovenDraft.panel.weaveDir !== 'vertical') && (spanH > spanW);
-          const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
+          const autoRot = false;
+          const rotate90 = this.manualRotate === true;
 
           const totalRows = wovenDraft.panel.nr;
           const draftPanelMode = this.data.draftPanelMode || '';
