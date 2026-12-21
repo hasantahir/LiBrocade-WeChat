@@ -16,7 +16,10 @@ const {
   PALETTES, mod, hash, makeRng, hexToRgb, rgbToHex, mixScalar, scaleRgb, selectFigureThreads, getPaletteBrushHexes, applyYarnSlotOrder
 } = require('./palettes');
 const { getFigure } = require('./motifs');
-const { composeLatexLayout, LIBROCADE_BANDS } = require('./composer');
+const {
+  composeLatexLayout, LIBROCADE_BANDS, clothStitches, exactStitchCm, resolveLayoutBudget, layoutSide,
+  librocadeUnit, figureUnit
+} = require('./composer');
 const { ATTRIBUTION_EN, SEAL_NAME, SEAL_ASPECT, sealSvg } = require('./seal');
 
 /**
@@ -1494,6 +1497,7 @@ function composePanel(state, customMotif) {
         seeds: centreModeL === 'figures' && (!!state.paneSeeds || densityL === 'rich'),
         rng,
         extraBand: (name, yMid, off) => drawBand(grid, nc, nr, name, yMid, cLo, cHi, bandSlots, off, !!state.symmetryLR, lattice, 7),
+        customSize: usesCustom ? { w: customMotif.w, h: customMotif.h } : null,
         stampCustom: (cx, cy, flip, maxW, maxH) => stampFitted('custom', Math.floor(cx), Math.floor(cy), maxW, maxH, customSlots, flip < 0),
         drawPane: centreModeL !== 'figures' ? (lo, hi) => { paneLo = lo; paneHi = hi; legacyCentre(); } : null
       });
@@ -1655,8 +1659,10 @@ function composePanel(state, customMotif) {
     fringeDir: resolvedFringeDir,
     twinedCord: {
       orientation: resolvedFringeDir === 'horizontal' ? 'vertical' : 'horizontal',
-      rowBottom: headingRows,
-      rowTop: nr - headingRows - 1,
+      // on the patch in the two plain rows outside the border, on the belt in the edge row
+      // (before the first chain row): the cord never crosses the pattern
+      rowBottom: format === 'panel' ? 0.5 : (format === 'belt' ? 0 : headingRows),
+      rowTop: format === 'panel' ? nr - 1.5 : (format === 'belt' ? nr - 1 : nr - headingRows - 1),
       colLeft: Math.max(2, cLo - 1),
       colRight: Math.min(nc - 3, cHi),
       colA: cordRgbA,
@@ -2669,9 +2675,102 @@ const LATEX_PALETTES = ['traditional', 'indigo', 'madder', 'earth', 'sea', 'ink'
   'cotton', 'cobalt', 'jade', 'gilt', 'peacock', 'ember', 'orchid', 'neon', 'porcelain', 'vermilion',
   'terracotta', 'hainan-indigo', 'hainan-ochre', 'hainan-forest', 'hainan-festival', 'hainan-neon'];
 
+// Centre fields of the app that librocade does not have, written out as stitch shaders
+// (\DeclareLiShader): x, y, i, j are stitches from the middle of the pane.
+const LATEX_FIELDS = {
+  key: (d) => {
+    const p = d === 'rich' ? 10 : (d === 'sparse' ? 16 : 12);
+    return [
+      `  local p, hp = ${p}, ${Math.floor(p / 2)}`,
+      '  local tx, ty = floor((i + hp) / p), floor((j + hp) / p)',
+      '  local u, v = mod(i + hp, p), mod(j + hp, p)',
+      '  if mod(tx, 2) == 1 then u = p - 1 - u end',
+      '  if mod(ty, 2) == 1 then v = p - 1 - v end',
+      '  local ring = min(u, v, p - 1 - u, p - 1 - v)',
+      '  local wall = mod(ring, 2) == 0',
+      '  if ring == 0 and u == 0 and v == 1 then wall = false end',
+      '  if ring == 2 and u == p - 3 and v == 2 then wall = false end',
+      '  if ring == 1 and u == 1 and v == 2 then wall = true end',
+      '  if ring == 3 and u == p - 4 and v == 3 then wall = true end',
+      '  if not wall then return 0 end',
+      '  if ring == floor((p - 1) / 2) then return 3 end',
+      '  return 1 + mod(tx + ty, 2)'
+    ];
+  },
+  waves: (d) => {
+    const px = d === 'rich' ? 12 : (d === 'sparse' ? 20 : 16);
+    const amp = d === 'rich' ? 3 : (d === 'sparse' ? 6 : 4);
+    const h = Math.floor(px / 2);
+    const q = Math.max(1, Math.floor(h / 2));
+    const per = 2 * amp + 2;
+    return [
+      `  local w = floor((abs(mod(i + ${h}, ${px}) - ${h}) - ${q}) * ${amp} / ${q} + 0.5)`,
+      `  local b = mod(j - w, ${per})`,
+      '  if b == 0 then return 1 end',
+      '  if b == 2 then return 2 end',
+      '  if b == 4 then return 3 end',
+      ...(per >= 8 ? ['  if b == 6 then return 1 end'] : []),
+      '  return 0'
+    ];
+  },
+  stones: (d, symLR) => {
+    const step = d === 'rich' ? 11 : (d === 'sparse' ? 18 : 14);
+    return [
+      `  local d1, d2, id = voronoi(${symLR ? 'abs(x)' : 'x'}, y, ${step}, "l1", P.seed)`,
+      '  if d2 - d1 <= 1.25 then return 1 end',
+      '  if d1 <= 2.2 or mod(floor(d1), 3) == 0 then return 1 + mod(id, P.n) end',
+      '  return 0'
+    ];
+  }
+};
+
+/** The rows of a chart, top row first, with at most four symbols (librocade has a to d). */
+function chartForLatex(motif, brushHexes) {
+  const used = [];
+  for (const row of motif.rows) {
+    for (let c = 0; c < motif.w; c++) {
+      const v = row[c] || 0;
+      if (v > 0 && used.indexOf(v) < 0) used.push(v);
+    }
+  }
+  used.sort((x, y) => x - y);
+  const hexOf = (v) => brushHexes[(v - 1) % brushHexes.length] || '#000000';
+  // a fifth colour is woven with the most similar of the others
+  const same = new Map();
+  while (used.length > 4) {
+    let best = null;
+    for (let i = 0; i < used.length; i++) {
+      for (let j = i + 1; j < used.length; j++) {
+        const x = hexToRgb(hexOf(used[i])), y = hexToRgb(hexOf(used[j]));
+        const d = (x[0] - y[0]) ** 2 + (x[1] - y[1]) ** 2 + (x[2] - y[2]) ** 2;
+        if (!best || d < best.d) best = { d, keep: used[i], drop: used[j] };
+      }
+    }
+    same.set(best.drop, best.keep);
+    used.splice(used.indexOf(best.drop), 1);
+  }
+  const syms = 'abcd';
+  const symOf = (v) => {
+    if (!v) return '.';
+    while (same.has(v)) v = same.get(v);
+    return syms[used.indexOf(v)];
+  };
+  const rows = [];
+  for (let r = motif.h - 1; r >= 0; r--) {
+    let line = '';
+    for (let c = 0; c < motif.w; c++) line += symOf(motif.rows[r][c] || 0);
+    rows.push(line);
+  }
+  const colours = {};
+  used.forEach((v, k) => { colours[syms[k]] = hexOf(v).replace('#', '').toUpperCase(); });
+  return { rows, colours, merged: same.size > 0 };
+}
+
 /**
- * The \librocade call that weaves the same cloth in LuaLaTeX (v3.5/v3.6).
- * Uses \DeclareLiChartFigure for custom hand-drawn motifs so charts stay crisp and compact.
+ * The \librocade call that weaves the same cloth in LuaLaTeX (v3.5/v3.6): size, thread,
+ * lattice, bands and motifs, and the rows and motif size that the app chose for this thread
+ * size (librocade itself keeps every row at every thread size). Custom motifs are written as
+ * \DeclareLiChartFigure.
  */
 function generateLatex(state, customMotif) {
   const fmt = state.format === 'belt' ? 'belt' : 'panel';
@@ -2686,57 +2785,117 @@ function generateLatex(state, customMotif) {
     ? 'embroidery'
     : (state.technique === 'warp_jacquard' ? 'warp patterning' : (state.lattice !== 'square' ? 'single-face' : 'brocade'));
   const density = state.fieldDensity === 'dense' ? 'rich' : (state.fieldDensity || 'medium');
+  const lattice = (tech === 'embroidery' || tech === 'warp patterning' || state.lattice === 'square') ? 'square' : 'pinzi';
+  const hex = (h) => String(h).replace('#', '').toUpperCase();
 
   let pre = '';
   let palKey = String(state.palette || 'hainan_indigo').replace(/_/g, '-');
-  const pal = PALETTES[state.palette];
-  if (LATEX_PALETTES.indexOf(palKey) < 0 && pal) {
-    const hex = (h) => String(h).replace('#', '').toUpperCase();
-    pre += `\\DeclareLiPalette{app}{${hex(pal.ground)}}{${pal.threads.map(hex).join(',')}}\n`;
+  const pal = PALETTES[state.palette] || PALETTES.hainan_indigo;
+  const order = Array.isArray(state.yarnSlotOrder) ? state.yarnSlotOrder : [];
+  const swapped = order.some((v, i) => v !== i);
+  if (LATEX_PALETTES.indexOf(palKey) < 0 || swapped) {
+    const threads = swapped ? applyYarnSlotOrder(pal.threads, order) : pal.threads;
+    pre += `\\DeclareLiPalette{app}{${hex(pal.ground)}}{${threads.map(hex).join(',')}}\n`;
     palKey = 'app';
   }
 
   const latexBand = (b) => {
+    if (b === 'none') return 'none';
     const id = b === 'zigzag' ? 'wave' : (b || 'wave');
-    return ['wave', 'lattice', 'road', 'mountain', 'frogs'].indexOf(id) >= 0 ? id : null;
+    return LIBROCADE_BANDS.indexOf(id) >= 0 ? id : null;
   };
   const band = latexBand(state.band);
   const upper = state.symmetryTB ? band : (latexBand(state.upperBand || state.band));
+
+  // librocade gives a dark palette a near-black pane (40 % of the ground); the app's palettes
+  // may set the pane themselves
+  const groundRgb = hexToRgb(pal.ground);
+  const paneRgb = hexToRgb(pal.paneGround || pal.ground);
+  const gray = 0.3 * groundRgb[0] + 0.59 * groundRgb[1] + 0.11 * groundRgb[2];
+  const autoRgb = gray < 0.5 ? groundRgb.map((v) => v * 0.4) : groundRgb;
+  const ownPane = autoRgb.some((v, k) => Math.abs(v - paneRgb[k]) > 0.02);
+  if (ownPane) pre += `\\definecolor{appcentre}{HTML}{${hex(pal.paneGround || pal.ground)}}\n`;
 
   const parts = [];
   if (fmt === 'belt') parts.push('layout=belt');
   else parts.push('width=12cm', 'height=8cm');
   parts.push(gridName ? `grid=${gridName}` : `stitch size=${ts.toFixed(3)}cm`);
-  parts.push(`lattice=${state.lattice === 'square' ? 'square' : 'pinzi'}`);
+  parts.push(`lattice=${lattice}`);
   if (tech !== 'brocade') parts.push(`technique=${tech}`);
   parts.push('material=cotton', 'grain-shape=pill');
-  parts.push(`palette=${palKey}`, `seed=${state.seed || 21}`, `symmetry=${sym}`);
+  parts.push(`palette=${palKey}`);
+  if (ownPane) parts.push('centre ground=appcentre');
+  parts.push(`seed=${state.seed || 21}`, `symmetry=${sym}`);
   if (state.symmetryTB) parts.push('top-bottom=structural');
-  if (state.border && state.border !== 'dotted') parts.push(`border=${state.border}`);
   if (state.fringeDir === 'none') parts.push('fringe=none');
+
+  const seqIn = Array.isArray(state.figureSequence) && state.figureSequence.length > 0
+    ? state.figureSequence
+    : [state.figure || 'deer'];
+  const usesCustom = !!customMotif && (seqIn.indexOf('custom') >= 0 || state.figure === 'custom');
+  let seq = usesCustom && state.customLayout === 'hero'
+    ? ['custom']
+    : (usesCustom && seqIn.indexOf('custom') < 0 ? ['custom'] : seqIn);
+
   if (fmt === 'panel') {
+    // one motif alone is repeated in four cells, as the app does
+    if (seq.length === 1 && !(usesCustom && state.customLayout === 'hero')) {
+      seq = new Array(state.nCells || 4).fill(seq[0]);
+    }
     if (density !== 'medium') parts.push(`density=${density}`);
-    if (state.dividers === false) parts.push('dividers=false');
+    // the rows that the app keeps at this thread size
+    const wanted = {
+      layoutBudget: state.layoutBudget || 'auto',
+      border: state.border || 'dotted',
+      chainRows: state.chainRows || (density === 'rich' ? 'both' : (density === 'sparse' ? 'none' : 'inner')),
+      dividers: state.dividers !== false,
+      paneEdge: state.paneEdge || (density === 'sparse' ? 'none' : 'teeth')
+    };
+    const stc = exactStitchCm(ts);
+    const { nc, nr } = clothStitches(12, 8, ts, lattice);
+    const hasLow = state.band !== 'none';
+    const hasHigh = (state.symmetryTB ? state.band : (state.upperBand || state.band)) !== 'none';
+    const eff = resolveLayoutBudget(wanted, nr, hasLow, hasHigh);
+    if (cm !== 'figures') eff.paneEdge = 'none';
+    const own = { sparse: ['none', 'none'], medium: ['inner', 'teeth'], rich: ['both', 'teeth'] }[density] || ['inner', 'teeth'];
+    if (eff.border !== 'dotted') parts.push(`border=${eff.border}`);
+    if (eff.chainRows !== own[0]) parts.push(`chain rows=${eff.chainRows}`);
+    if (!eff.dividers) parts.push('dividers=false');
+    if (eff.paneEdge !== own[1]) parts.push(`pane edge=${eff.paneEdge}`);
     if (band) parts.push(`lower band=${band}`);
-    if (upper && upper !== band) parts.push(`upper band=${upper}`);
-    else if (band) parts.push(`upper band=${band}`);
-  } else if (state.beltSeparator && state.beltSeparator !== 'triple') {
-    parts.push(`belt separator=${state.beltSeparator}`);
+    if (upper) parts.push(`upper band=${upper}`);
+
+    if (cm === 'figures') {
+      const paneRows = nr - layoutSide(eff, hasLow).used - layoutSide(eff, hasHigh).used;
+      const edgeRows = eff.paneEdge !== 'none' ? 5 : 1;
+      const figx = lattice === 'pinzi' ? 2 : 1;
+      const cellW = (nc - 2 * Math.min(5, Math.floor(nc / 4))) / seq.length;
+      const u = figureUnit(wanted.layoutBudget, paneRows, edgeRows, cellW, figx, stc, state.figureScale || 1);
+      const raw = librocadeUnit(paneRows, edgeRows, cellW, figx, stc);
+      parts.push(`figure sequence={${seq.join(', ')}}`);
+      // librocade rounds (figure scale x its own unit) to stitches: this gives the app's unit
+      if (Math.max(1, Math.round(raw)) !== u) parts.push(`figure scale=${(u / raw).toFixed(3)}`);
+      if (state.paneSeeds || density === 'rich') {
+        if (density !== 'rich') parts.push('pane seeds=true');
+        parts.push(`seed spacing=${Math.max(10, 2 * Math.round(1.7 * u))}`);
+      }
+      if (state.separator && state.separator !== 'diamonds') parts.push(`separator=${state.separator}`);
+    }
+  } else {
+    if (state.border && state.border !== 'dotted') parts.push(`border=${state.border}`);
+    if (state.beltSeparator && state.beltSeparator !== 'triple') parts.push(`belt separator=${state.beltSeparator}`);
+    if (cm === 'figures') {
+      parts.push(`figure sequence={${seq.join(', ')}}`);
+      if (state.figureScale && state.figureScale !== 1) parts.push(`figure scale=${state.figureScale}`);
+    }
   }
 
-  if (cm === 'figures') {
-    const seq = state.figure === 'custom' && customMotif
-      ? ['custom']
-      : (Array.isArray(state.figureSequence) && state.figureSequence.length > 0
-        ? state.figureSequence
-        : [state.figure || 'deer', state.figure || 'deer', state.figure || 'deer']);
-    parts.push(`figure sequence={${seq.join(', ')}}`);
-    if (state.paneSeeds && density !== 'rich') parts.push('pane seeds=true');
-    if (state.separator && state.separator !== 'diamonds') parts.push(`separator=${state.separator}`);
-    if (state.figureScale && state.figureScale !== 1) parts.push(`figure scale=${state.figureScale}`);
-  } else if (cm === 'medallions') {
+  if (cm === 'medallions') {
     parts.push('centre=medallions');
-  } else {
+  } else if (LATEX_FIELDS[cm]) {
+    pre += `\\DeclareLiShader{field:app${cm}}{\n${LATEX_FIELDS[cm](density, !!state.symmetryLR).join('\n')}\n}\n`;
+    parts.push('centre=field', `field=field:app${cm}`);
+  } else if (cm !== 'figures') {
     parts.push('centre=field', `field=${cm}`);
   }
 
@@ -2745,20 +2904,18 @@ function generateLatex(state, customMotif) {
     code += `% The app's "${state.band}" band is not one of librocade's; its bands are wave, lattice,\n% road, mountain and frogs.\n`;
   }
   code += pre;
-  if (state.figure === 'custom' && customMotif) {
-    const syms = ['.', 'a', 'b', 'c', 'd'];
-    const cLat = customMotif.nativePinzi ? 'pinzi' : 'square';
-    const chartLines = [];
-    for (let r = customMotif.h - 1; r >= 0; r--) {
-      let line = '';
-      for (let c = 0; c < customMotif.w; c++) {
-        line += syms[customMotif.rows[r][c] || 0] || '.';
-      }
-      chartLines.push(`  ${line}`);
+  if (usesCustom && cm === 'figures') {
+    const brush = applyYarnSlotOrder(getPaletteBrushHexes(pal).slice(1), state.yarnSlotOrder);
+    const chart = chartForLatex(customMotif, brush);
+    if (chart.merged) {
+      code += '% A chart in librocade has four colours: the two most alike of the five are one here.\n';
     }
-    code += `\\DeclareLiChartFigure[lattice=${cLat}, category=original]{custom}{\n${chartLines.join(',\n')}\n}\n`;
+    const cols = Object.keys(chart.colours).map((k) => `${k}=${chart.colours[k]}`).join(', ');
+    code += `\\DeclareLiChartFigure[lattice=${customMotif.nativePinzi ? 'pinzi' : 'square'}, category=original, colours={${cols}}]{custom}{\n  ${chart.rows.join(',\n  ')}\n}\n`;
   }
 
+  // the % keeps the line end out of the first option (librocade reads a leading space into
+  // the first key's name)
   code += `\\librocade[%\n  ${parts.join(',\n  ')}\n]`;
   return code;
 }
@@ -2787,8 +2944,8 @@ function generateRecipeJson(state, customMotif, meta = {}) {
       palette: palName,
       lattice,
       layout: state.format === 'belt' ? 'belt' : 'panel',
-      width: `${meta.widthCm || 12}cm`,
-      height: `${meta.heightCm || 8}cm`,
+      width: `${meta.widthCm || (state.format === 'belt' ? 4 : 12)}cm`,
+      height: `${meta.heightCm || (state.format === 'belt' ? 24 : 8)}cm`,
       'stitch-size': `${(Number(state.threadSize) || 0.057).toFixed(3)}cm`,
       seed: state.seed || 21,
       symmetry: state.symmetryLR && state.symmetryTB
@@ -2798,22 +2955,14 @@ function generateRecipeJson(state, customMotif, meta = {}) {
   };
 
   if (customMotif && Array.isArray(customMotif.rows)) {
-    const syms = ['.', 'a', 'b', 'c', 'd'];
-    const chartRows = [];
-    for (let r = customMotif.h - 1; r >= 0; r--) {
-      let line = '';
-      for (let c = 0; c < customMotif.w; c++) {
-        line += syms[customMotif.rows[r][c] || 0] || '.';
-      }
-      chartRows.push(line);
-    }
+    const chart = chartForLatex(customMotif, applyYarnSlotOrder(getPaletteBrushHexes(pal).slice(1), state.yarnSlotOrder));
     const chartId = String(meta.chartId || 'custom-motif').replace(/[^a-zA-Z0-9-]/g, '-');
     recipe.charts[chartId] = {
       lattice: customMotif.nativePinzi ? 'pinzi' : 'square',
       category: meta.category || 'original',
       creator: meta.creator || 'Artisan',
-      colours: { a: 1, b: 2, c: 3, d: 4 },
-      rows: chartRows
+      colours: chart.colours,
+      rows: chart.rows
     };
     recipe.options['figure-sequence'] = [chartId];
   } else if (Array.isArray(state.figureSequence) && state.figureSequence.length > 0) {
@@ -3305,9 +3454,7 @@ function composeBandPreview(bandId, paletteId, seed = 21) {
       { ground: 1, centre: 1, threads: bandSlots, figThreads: bandSlots },
       { layout: 'band', band: bandId, bandY: 8.5, bandOff: 0, xs: 0, rng: makeRng(seed) });
   } else {
-    drawBraidBorder(grid, nc, nr, 0, 1, nc - 1, bandSlots[0], bandSlots[1 % bandSlots.length]);
-    drawBand(grid, nc, nr, bandId || 'crosses', 8, 1, nc - 1, bandSlots, 0, true, 'pinzi', 4);
-    drawBraidBorder(grid, nc, nr, nr - 3, 1, nc - 1, bandSlots[0], bandSlots[1 % bandSlots.length]);
+    drawBand(grid, nc, nr, bandId || 'crosses', 8, 1, nc - 1, bandSlots, 0, true, 'pinzi');
   }
   return {
     nc, nr, grid, gground, warpDyed, warpCol, colours, isGround,

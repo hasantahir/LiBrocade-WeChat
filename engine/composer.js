@@ -222,7 +222,8 @@ function layoutSide(o, hasBand, hasCompanion = false) {
 }
 
 /**
- * Counted Tier Budget (layoutBudget='auto', matching LaTeX layout-budget=auto):
+ * Counted Tier Budget (layoutBudget='auto'). The LaTeX package has no such option yet
+ * (artisan-feedback, 0bfa7db); the LaTeX export writes out the rows chosen here instead:
  * Keeps every band, border, chain row, and divider 1:1 counted on the stitch lattice
  * (zero non-integer scaling distortion of 45-degree diagonals), while choosing whole
  * counted border tiers so borders stay near ~44-52% of cloth height across fine (24/cm)
@@ -264,6 +265,26 @@ function resolveLayoutBudget(o, nr, hasLowerBand, hasUpperBand) {
   const paneRows = nr - 2 * sideMax();
   if (paneRows < 42) eff.paneEdge = 'none';
   return eff;
+}
+
+/**
+ * librocade's rule for the motif unit before the figure scale, not rounded: about 0.15 cm,
+ * less if the cells are narrow or the pane low.
+ */
+function librocadeUnit(panerows, edgerows, cellW, figx, stcCm) {
+  const maxunit = Math.max(0.5, (panerows - 2 * edgerows - 2) / 15.4);
+  return Math.min(0.15 * Math.min(1, cellW * stcCm * figx / 2.8) / stcCm, maxunit);
+}
+
+/**
+ * The motif unit in stitches. 'fixed': librocade's rule. 'auto': the motifs fill about 70 to
+ * 85 % of the pane at every thread size (the figure fit keeps wide motifs clear).
+ */
+function figureUnit(budget, panerows, edgerows, cellW, figx, stcCm, scale = 1) {
+  const raw = budget === 'fixed'
+    ? librocadeUnit(panerows, edgerows, cellW, figx, stcCm)
+    : Math.min(Math.max(0.5, (panerows - 2 * edgerows - 2) / 15.0), (cellW * 0.92) / (13.0 / figx));
+  return Math.max(1, Math.round(scale * raw));
 }
 
 /**
@@ -593,18 +614,7 @@ function composeLatexLayout(panel, cols, opts) {
     const activeEdge = effectivePaneEdge !== undefined ? effectivePaneEdge : opts.paneEdge;
     const edgerows = activeEdge !== 'none' ? 5 : 1;
     const scale = opts.figureScale || 1;
-    let u0;
-    if (opts.layoutBudget === 'fixed') {
-      const maxunit = Math.max(0.5, (panerows - 2 * edgerows - 2) / 15.4);
-      u0 = Math.max(1, Math.round(scale * Math.min(0.15 * Math.min(1, cellW * stcCm * figx / 2.8) / stcCm, maxunit)));
-    } else {
-      // Field-proportional integer motif unit (uncapped from 0.15 cm/unit):
-      // fills ~70-85% of the central field across fine (24/cm) through coarse (10/cm) threads,
-      // while fitFigures guarantees exact stitch clearance for wider/taller motifs.
-      const maxUnitH = Math.max(0.5, (panerows - 2 * edgerows - 2) / 15.0);
-      const maxUnitW = (cellW * 0.92) / (13.0 / figx);
-      u0 = Math.max(1, Math.round(scale * Math.min(maxUnitH, maxUnitW)));
-    }
+    const u0 = figureUnit(opts.layoutBudget || 'auto', panerows, edgerows, cellW, figx, stcCm, scale);
     const last = nFig - 1;
     const offset = randInt(0, 9);
     const mirror = !!opts.symmetryLR;
@@ -615,7 +625,10 @@ function composeLatexLayout(panel, cols, opts) {
       const name = seq[i % seq.length];
       cells.push({
         i, k, name,
-        x: xs + (i + 0.5) * cellW,
+        // Lines an even number of stitches wide cannot lie centred on a column: the loom puts
+        // the axis of such a motif on the column edge to its right. The mirrored motifs right
+        // of the middle take the edge to their left, so that the halves of the cloth match.
+        x: xs + (i + 0.5) * cellW - (mirror && i > last - i ? 1e-4 : 0),
         flip: i > k ? -1 : 1,
         colourOf: (role) => (role < 0 ? cols.centre : pickFig(offset + 2 * k + role))
       });
@@ -625,21 +638,25 @@ function composeLatexLayout(panel, cols, opts) {
     const sepColC = pickFig(offset + 5);
     const sepReach = Math.max(0, panerows / 2 - 7);
     const sepXs = [];
-    for (let i = 1; i <= last; i++) sepXs.push(xs + i * cellW);
+    for (let i = 1; i <= last; i++) sepXs.push(xs + i * cellW - (mirror && 2 * i > nFig ? 1e-4 : 0));
 
     // separators (\li@separator), sized proportionally to motif unit u0
     const fixedMode = opts.layoutBudget === 'fixed';
-    const sepR = fixedMode ? 1 : Math.max(1, Math.min(3, Math.round(u0 * 0.42)));
+    const sepR0 = fixedMode ? 1 : Math.max(1, Math.min(3, Math.round(u0 * 0.42)));
+    // a separator that touches a motif is woven narrower before it is left out
+    const sepLevels = (opts.separator || 'diamonds') === 'diamonds' && sepR0 > 1 ? [0, 1, 2] : [0, 2];
     const sparseStep = fixedMode ? 8 : Math.max(7, Math.round(2.6 * u0));
     const colStep = fixedMode ? 6 : Math.max(6, Math.round(2.1 * u0));
     const halfStep = Math.max(3, Math.round(colStep / 2));
     const arrowW = fixedMode ? 2 : Math.max(2, Math.round(0.75 * u0));
     const arrowLineW = fixedMode ? 1 : Math.max(1, Math.round(u0 * 0.35));
 
-    const drawSep = (Pn, x, slim = false) => {
+    // level 0: sized by the motif unit; 1: librocade's own small lozenges; 2: single stitches
+    const drawSep = (Pn, x, level = 0) => {
       const style = opts.separator || 'diamonds';
       if (style === 'none') return;
-      if (slim) {
+      const sepR = level === 1 ? 1 : sepR0;
+      if (level >= 2) {
         // Slim 1-stitch vertical bead & micro-diamond fallback so motifs remain framed even on tight panels
         const sx = Math.floor(x) + 0.5;
         const step = Math.max(4, Math.round(1.6 * u0));
@@ -689,7 +706,7 @@ function composeLatexLayout(panel, cols, opts) {
     };
 
     // ---- the fit (librocade figure-fit, version 3.6) ----
-    const fit = fitFigures(cells, sepXs, drawSep, u0, yPaneLow, yPaneHigh, yCentre, activeEdge);
+    const fit = fitFigures(cells, sepXs, drawSep, u0, yPaneLow, yPaneHigh, yCentre, activeEdge, sepLevels);
 
     // figures
     const region = { nc, nr, lattice: panel.lattice, put(c, r, prim) { panel.grid[c * nr + r] = prim.col; } };
@@ -716,7 +733,7 @@ function composeLatexLayout(panel, cols, opts) {
       if (s && s.on === false) return;
       const a = seq[j % seq.length], b = seq[(j + 1) % seq.length];
       if (a === 'blank' && b === 'blank') return;
-      drawSep(P, s ? s.x : x, !!(s && s.slim));
+      drawSep(P, s ? s.x : x, s ? s.level : 0);
     });
     info.unit = u0;
     info.fit = fit;
@@ -725,7 +742,7 @@ function composeLatexLayout(panel, cols, opts) {
     info.edgeRows = edgerows;
   }
 
-  function fitFigures(cells, sepXs, drawSep, u0, yPaneLow, yPaneHigh, yCentre, activeEdge) {
+  function fitFigures(cells, sepXs, drawSep, u0, yPaneLow, yPaneHigh, yCentre, activeEdge, sepLevels = [0, 2]) {
     const keys = {};
     const F = {
       c0: Math.floor(xs + 1e-6), c1: Math.floor(nc - xs - 1e-6),
@@ -742,9 +759,7 @@ function composeLatexLayout(panel, cols, opts) {
       c.sg = Math.abs(c.x - F.xaxis) > 1e-6 ? (c.x < F.xaxis ? 1 : -1) : 0;
       if (!keys[c.name]) keys[c.name] = { u: u0, w: wauto(u0), dy: 0, centred: false, dx: 0 };
     }
-    sepXs.forEach((x, j) => { F.seps[j] = { x, on: true, slim: false, shift: 0 }; });
-    if (opts.figureFit === false || !hasAnyFigure()) return { keys, seps: F.seps };
-
+    sepXs.forEach((x, j) => { F.seps[j] = { x, on: true, level: 0, shift: 0 }; });
     function hasAnyFigure() { return cells.some((c) => hasFigure(c.name)); }
     // scratch rasters: the stitches a motif, separator or the edge rows would take
     const measure = (draw) => {
@@ -756,7 +771,16 @@ function composeLatexLayout(panel, cols, opts) {
     const measureCell = (ci) => {
       const c = cells[ci];
       const K = keys[c.name];
-      if (!hasFigure(c.name)) { c.ras = []; return; }
+      if (!hasFigure(c.name)) {
+        c.ras = [];
+        // a drawn motif is woven stitch for stitch about the middle of its cell
+        if (c.name === 'custom' && opts.customSize) {
+          const a = Math.floor(c.x) - Math.floor(opts.customSize.w / 2);
+          const b = Math.floor(yCentre) - Math.floor(opts.customSize.h / 2);
+          c.ext = [a, a + opts.customSize.w - 1, b, b + opts.customSize.h - 1];
+        }
+        return;
+      }
       const prims = figurePrims(c.name, panel.lattice, K.u, K.w, c.x + c.sg * K.dx, yCentre + K.dy, c.flip, (r) => (r < 0 ? -1 : 1), opts.stcCm);
       c.ras = measure((scratch) => {
         weaveFigure({ ...scratch, put(cc, r, prim) { if (prim.col !== -1) scratch.put(cc, r); } }, prims);
@@ -771,7 +795,7 @@ function composeLatexLayout(panel, cols, opts) {
           line(pts, col, width = 1, dash = null, phase = 0) { this.stroke([{ pts, closed: false }], col, width, dash, phase); },
           onestitch(x, y) { this.fill([rectSub(x - 0.5, y - 0.5, x + 0.5, y + 0.5)]); }
         };
-        drawSep(painter, s.x, !!s.slim);
+        drawSep(painter, s.x, s.level);
       });
     };
     if ((activeEdge !== undefined ? activeEdge : opts.paneEdge) !== 'none') {
@@ -831,6 +855,55 @@ function composeLatexLayout(panel, cols, opts) {
     // first measurement
     cells.forEach((c, ci) => measureCell(ci));
     F.seps.forEach((s, j) => measureSep(j));
+    // a separator that would run into a drawn motif is woven narrower, then left out
+    const clearDrawn = () => {
+      F.seps.forEach((s, j) => {
+        for (const c of [cells[j], cells[j + 1]]) {
+          if (!c || c.name !== 'custom' || !c.ext) continue;
+          while (s.on) {
+            const [a, b] = fitcolumns(s.ras);
+            if (b < c.ext[0] - 1 || a > c.ext[1] + 1) break;
+            const nextLevel = sepLevels[sepLevels.indexOf(s.level) + 1];
+            if (nextLevel === undefined) { s.on = false; break; }
+            s.level = nextLevel;
+            measureSep(j);
+          }
+        }
+      });
+    };
+    // With left-right symmetry a separator is woven like its mirror partner: the same width
+    // and the same distance from the axis, also when only one of the two had to give way (a
+    // deer in the middle turns its antlers to one side).
+    const mirrorSeps = () => {
+      if (!opts.symmetryLR) return;
+      const clearAt = (j) => {
+        const [a, b] = fitcolumns(F.seps[j].ras);
+        const Lc = cells[j], Rc = cells[j + 1];
+        return (!Lc || !Lc.ext || a > Lc.ext[1] + 1) && (!Rc || !Rc.ext || b < Rc.ext[0] - 1);
+      };
+      const n = F.seps.length;
+      for (let j = 0; j < Math.floor(n / 2); j++) {
+        const q = n - 1 - j;
+        const a = F.seps[j], b = F.seps[q];
+        a.on = b.on = a.on && b.on;
+        if (!a.on) continue;
+        a.level = b.level = Math.max(a.level, b.level);
+        const xa = a.x, xb = b.x;
+        measureSep(j); measureSep(q);
+        const before = [clearAt(j), clearAt(q)];
+        b.x = nc - xa - 1e-4; measureSep(q);
+        if (clearAt(q) || !before[1]) continue;
+        b.x = xb; measureSep(q);
+        a.x = nc - xb - 1e-4; measureSep(j);
+        if (clearAt(j) || !before[0]) continue;
+        a.x = xa; measureSep(j);
+      }
+    };
+    if (opts.figureFit === false || !hasAnyFigure()) {
+      clearDrawn();
+      mirrorSeps();
+      return { keys, seps: F.seps };
+    }
     const thinnable = (k) => auto && keys[k].w > 1;
     let phase = 'fix';
     let trial = null;
@@ -952,7 +1025,8 @@ function composeLatexLayout(panel, cols, opts) {
             if (!thinned) {
               const clear = !((bl && bl.figs.has(j + 1)) || (br && br.figs.has(j)));
               if (clear) {
-                if (!s.slim) { s.slim = true; changed = true; remeasure.add('sep' + j); }
+                const nextLevel = sepLevels[sepLevels.indexOf(s.level) + 1];
+                if (nextLevel !== undefined) { s.level = nextLevel; changed = true; remeasure.add('sep' + j); }
                 else { s.on = false; changed = true; }
               }
             }
@@ -1012,6 +1086,8 @@ function composeLatexLayout(panel, cols, opts) {
       cells.forEach((c, ci) => { if (remeasure.has(c.name)) measureCell(ci); });
       F.seps.forEach((s, j) => { if (remeasure.has('sep' + j) && s.on) measureSep(j); });
     }
+    clearDrawn();
+    mirrorSeps();
     const least = Math.min(u0, ...Object.values(keys).map((K) => K.u));
     return { keys, seps: F.seps, u0, least, stuck: Object.keys(F.stuck) };
   }
@@ -1045,32 +1121,42 @@ function composeLatexLayout(panel, cols, opts) {
     const u = Math.max(1, u0 || 3);
     const k = 1;
     // Tight, balanced spacing and a clean 2-3 stitch halo so quiet crosses fill open ground evenly
-    const sp = fixedMode ? 12 : Math.max(10, Math.round(3.4 * u));
+    // (an even spacing, so that the offset rows are placed evenly about the axis)
+    const sp = fixedMode ? 16 : Math.max(10, 2 * Math.round(1.7 * u));
     const margin = fixedMode ? 2 : Math.max(2, Math.min(3, Math.round(0.75 * u)));
     const reach = k + margin;
-    const half = Math.max(5, Math.floor(sp / 2));
+    const half = sp / 2;
+    // rows of seeds: on a pinzi cloth on even rows only, where bricks lie centred on the axis
+    const pinziSeeds = panel.lattice === 'pinzi';
+    const rowStep = pinziSeeds ? half + (half & 1) : half;
     const g = cols.centre;
     const c0 = xs, c1 = nc - xs - 1, r0 = paneLo, r1 = paneHi;
     const axis = (nc - 1) / 2;
     const nSeedCols = fixedMode ? nF : Math.min(3, cols.seedThreads ? cols.seedThreads.length : nF);
     let row = 0;
     const pts = [];
+    const roomForSeed = (c, r) => {
+      for (let cc = c - reach; cc <= c + reach; cc++) {
+        if (cc < 0 || cc >= nc) return false;
+        for (let rr = r - reach; rr <= r + reach; rr++) {
+          if (panel.grid[cc * nr + rr] !== g) return false;
+        }
+      }
+      return true;
+    };
     // Centre the vertical seed rows symmetrically about the middle of the pane
     const rSpan = (r1 - reach) - (r0 + reach);
-    const rStart = rSpan >= 0 ? (r0 + reach + Math.floor((rSpan % half) / 2)) : (r0 + reach);
-    for (let r = rStart; r <= r1 - reach; r += half) {
+    let rStart = rSpan >= 0 ? (r0 + reach + Math.floor((rSpan % rowStep) / 2)) : (r0 + reach);
+    if (pinziSeeds && (rStart & 1) === 1) rStart += 1;
+    for (let r = rStart; r <= r1 - reach; r += rowStep) {
       let start = c0 + reach + ((row % 2 === 1) ? half : 0);
       if (axis === Math.floor(axis)) {
         const a = axis + ((row % 2 === 1) ? half : 0);
         start = c0 + reach + ((((a - (c0 + reach)) % sp) + sp) % sp);
       }
       for (let c = start; c <= c1 - reach; c += sp) {
-        let free = true;
-        for (let cc = c - reach; cc <= c + reach && free; cc++) {
-          for (let rr = r - reach; rr <= r + reach; rr++) {
-            if (panel.grid[cc * nr + rr] !== g) { free = false; break; }
-          }
-        }
+        // with left-right symmetry a seed needs room on both sides of the axis
+        const free = roomForSeed(c, r) && (!opts.symmetryLR || roomForSeed(nc - 1 - c, r));
         if (free) pts.push([c, r, row % Math.max(1, nSeedCols)]);
       }
       row++;
@@ -1193,6 +1279,8 @@ const LIBROCADE_BANDS = ['wave', 'lattice', 'road', 'mountain', 'frogs'];
 module.exports = {
   LIBROCADE_BANDS,
   exactStitchCm,
+  librocadeUnit,
+  figureUnit,
   GRID_PER_CM,
   CLOTHS,
   GRIDS,
