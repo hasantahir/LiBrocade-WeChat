@@ -1,17 +1,20 @@
-<view class="studio-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}} {{activeSheet ? 'has-sheet' : ''}} {{careMode ? 'care-mode' : ''}}">
-  <!-- Full-Bleed Interactive Brocade Canvas -->
+<view class="studio-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}} {{activeSheet ? 'has-sheet' : ''}} {{uiZen ? 'is-zen' : ''}} {{careMode ? 'care-mode' : ''}}">
+  <!-- Full-Bleed Seamless Brocade Tabletop Canvas -->
   <canvas
     type="2d"
     id="studioCanvas"
     class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{(showTermsModal || showTutorialModal || (isDevtools && activeSheet)) ? 'full-canvas-devtools-hidden' : ''}}"
+    style="{{isDevtools && !showTermsModal && !showTutorialModal && !activeSheet ? ('top: ' + (navTop + navHeight + (showSharedBanner ? 76 : 36)) + 'px; bottom: calc(' + (viewMode === 'draft' ? 148 : 108) + 'px + env(safe-area-inset-bottom));') : ''}}"
     bindtap="onTapCanvas"
     bindlongpress="onLongPressCanvas"
+    disable-scroll="true"
     bindtouchstart="onCanvasTouchStart"
-    bindtouchmove="onCanvasTouchMove"
+    catchtouchmove="onCanvasTouchMove"
     bindtouchend="onCanvasTouchEnd"
+    bindtouchcancel="onCanvasTouchEnd"
   ></canvas>
 
-  <!-- Perceived-Speed Woven Cloth Skeleton (fades out the instant first frame paints) -->
+  <!-- Perceived-Speed Woven Cloth Skeleton -->
   <view class="cloth-skeleton {{canvasReady ? 'cloth-skeleton-done' : ''}}">
     <view class="skel-frame">
       <view class="skel-band skeleton-shimmer"></view>
@@ -25,26 +28,40 @@
     </view>
   </view>
 
-  <!-- Floating Top Glass Navigation Bar (strictly bounded left of WeChat capsule — never overflows) -->
-  <view class="top-bar" style="top: {{navTop}}px; height: {{navHeight}}px; right: {{navRightPad}}px;">
-    <view class="glass nav-pill nav-pill-brand">
-      <image class="nav-brand-logo" src="/assets/brand/logo-light.png" mode="aspectFit" />
-      <text class="nav-brand">{{zh ? '海岛天书' : 'LIBROCODE'}}</text>
-      <view class="nav-divider"></view>
-      <text class="nav-action" catchtap="onToggleLang">{{zh ? '中 | EN' : 'EN | 中'}}</text>
+  <!-- Calm 1-Row Canvas-First Top Bar (strictly bounded left of WeChat capsule) -->
+  <view class="top-bar ui-chrome {{uiZen ? 'ui-chrome-hidden' : ''}}" style="top: {{navTop}}px; height: {{navHeight}}px; right: {{navRightPad}}px;">
+    <!-- Core Artisan Loop: Cloth | Draft Segmented Toggle -->
+    <view class="seg-mode-pill">
+      <view
+        class="seg-mode-opt {{viewMode !== 'draft' ? 'seg-mode-opt-active' : ''}}"
+        catchtap="onSetViewModeCloth"
+        hover-class="pill-press"
+      >
+        <text>{{zh ? '实织' : 'Cloth'}}</text>
+      </view>
+      <view
+        class="seg-mode-opt {{viewMode === 'draft' ? 'seg-mode-opt-active' : ''}}"
+        catchtap="onSetViewModeDraft"
+        hover-class="pill-press"
+      >
+        <text>{{zh ? '织稿' : 'Draft'}}</text>
+      </view>
     </view>
 
+    <!-- Minimal Right Utility Cluster: Undo (conditional) + Export + Overflow -->
     <view class="row top-actions">
-      <view wx:if="{{canUndo}}" class="glass icon-pill" catchtap="onUndo" hover-class="pill-press" aria-label="Undo">↩</view>
-      <view class="glass icon-pill" catchtap="onOpenTutorial" hover-class="pill-press" aria-label="Tutorial">?</view>
-      <view class="glass icon-pill" catchtap="onSurprise" hover-class="pill-press" aria-label="Surprise">🎲</view>
+      <view wx:if="{{canUndo}}" class="calm-icon-pill" catchtap="onUndo" hover-class="pill-press" aria-label="Undo">↩</view>
+      <view class="top-export-pill" catchtap="onOpenExport" hover-class="pill-press">
+        <text>{{zh ? '导出' : 'Export'}}</text>
+      </view>
+      <view class="calm-icon-pill {{showMoreMenu ? 'calm-icon-pill-active' : ''}}" catchtap="onToggleMoreMenu" hover-class="pill-press" aria-label="More">⋯</view>
     </view>
   </view>
 
-  <!-- Shared-Arrival Context Strip (shown when opened from a friend's WeChat chat card) -->
-  <view wx:if="{{showSharedBanner && !activeSheet}}" class="glass shared-banner" style="top: {{navTop + navHeight + 8}}px;">
+  <!-- Shared-Arrival Context Strip -->
+  <view wx:if="{{showSharedBanner && !activeSheet && !uiZen}}" class="glass shared-banner" style="top: {{navTop + navHeight + 8}}px;">
     <view class="row shared-banner-left">
-      <text class="shared-banner-txt">{{zh ? '✨ 好友分享的黎锦 · 点底部可改版' : '✨ Shared Brocade · Tap below to remix'}}</text>
+      <text class="shared-banner-txt">{{zh ? '好友分享的黎锦 · 点底部可改版' : 'Shared Brocade · Tap below to remix'}}</text>
     </view>
     <view class="row shared-banner-actions">
       <text wx:if="{{hasPreviousDraft}}" class="shared-restore-btn" catchtap="onRestorePreviousDraft">{{zh ? '我的草稿' : 'My Draft'}}</text>
@@ -52,11 +69,11 @@
     </view>
   </view>
 
-  <!-- Live Format, Centre Mode & Thread Gauge Pill -->
+  <!-- Quiet Borderless Spec Metadata Line (tappable to open Craft sheet) -->
   <view
     wx:if="{{!activeSheet}}"
-    class="glass gauge-badge"
-    style="top: {{navTop + navHeight + (showSharedBanner ? 50 : 8)}}px;"
+    class="quiet-spec-line ui-chrome {{uiZen ? 'ui-chrome-hidden' : ''}}"
+    style="top: {{navTop + navHeight + (showSharedBanner ? 48 : 6)}}px;"
     data-sheet="craft"
     catchtap="onOpenSheet"
     hover-class="pill-press"
@@ -64,69 +81,44 @@
     <text>{{(design.technique === 'warp_jacquard' ? (zh ? '经线提花(田字格)' : 'Warp Pick-Up') : formatLabel) + ' · ' + centreLabel + ' · ' + threadSizeText}}</text>
   </view>
 
-  <!-- Bottom-Left Quick Return to Draw Page & Share -->
-  <view wx:if="{{viewMode !== 'draft'}}" class="canvas-left-stack {{activeSheet ? 'stack-hidden' : ''}}">
-    <view class="glass back-sketch-fab" catchtap="onGoDoodle" hover-class="pill-press">
-      <text>‹ {{zh ? '回去改草稿' : 'Edit Sketch'}}</text>
-    </view>
-    <view class="row left-sub-row">
-      <view class="glass left-mini-btn" catchtap="onGoPhoto" hover-class="pill-press">
-        <text>{{isDesktop ? (zh ? '🖼️ 电脑传图' : '🖼️ Local Img') : (zh ? '📷 拍图换纹' : '📷 Scan')}}</text>
+  <!-- Quiet 1-Row View Control Strip (sits cleanly below the canvas & above the dock — zero canvas overlap) -->
+  <view wx:if="{{viewMode !== 'draft'}}" class="view-strip-wrap ui-chrome {{(activeSheet || uiZen) ? 'stack-hidden' : ''}}">
+    <view class="view-strip-bar">
+      <view class="view-strip-btn {{isRotated ? 'view-strip-btn-on' : ''}}" catchtap="onToggleRotate" hover-class="pill-press">
+        <text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
       </view>
-      <button class="glass left-share-btn" open-type="share" hover-class="pill-press">
-        <view class="wechat-dot"></view>
-        <text>{{zh ? '转发' : 'Share'}}</text>
-      </button>
+      <view class="view-strip-sep"></view>
+      <view class="view-strip-btn {{viewMode === 'back' ? 'view-strip-btn-on' : ''}}" catchtap="onToggleBack" hover-class="pill-press">
+        <text>⇄ {{viewMode === 'back' ? (zh ? '正面' : 'Front') : (zh ? '背面' : 'Back')}}</text>
+      </view>
+      <view class="view-strip-sep"></view>
+      <view class="view-strip-btn {{zoomLevel !== 'full' ? 'view-strip-btn-on' : ''}}" catchtap="onCycleZoom" hover-class="pill-press">
+        <text>⊕ {{zoomLevel === 'hero' ? (zh ? '特写' : 'Hero') : (zoomLevel === 'macro' ? (zh ? '微距' : 'Macro') : (zh ? '放大' : 'Zoom'))}}</text>
+      </view>
+      <view class="view-strip-sep"></view>
+      <view class="view-strip-btn {{renderStyle !== 'stitch' ? 'view-strip-btn-on' : ''}}" catchtap="onCycleRenderStyle" hover-class="pill-press">
+        <text>⊞ {{renderStyle === 'dot' ? (zh ? '点阵' : 'Dot') : (renderStyle === 'vector' ? (zh ? '矢量' : 'Vector') : (zh ? '棉线' : 'Woven'))}}</text>
+      </view>
+      <block wx:if="{{isDesktop}}">
+        <view class="view-strip-sep"></view>
+        <view class="view-strip-btn view-strip-zoom" data-dir="out" catchtap="onStepZoom" hover-class="pill-press">－</view>
+        <view class="view-strip-btn view-strip-zoom" data-dir="in" catchtap="onStepZoom" hover-class="pill-press">＋</view>
+      </block>
     </view>
   </view>
 
-  <!-- Bottom-Right Mobile Thumb-Zone Primary CTAs: Save to Mine + Export -->
-  <view wx:if="{{viewMode !== 'draft'}}" class="canvas-right-cta {{activeSheet ? 'stack-hidden' : ''}}">
-    <view class="studio-save-pill" catchtap="onSaveToMine" hover-class="pill-press">
-      <text>✓ {{zh ? '存我的' : 'Save'}}</text>
-    </view>
-    <view class="studio-export-fab" catchtap="onOpenExport" hover-class="pill-press">
-      <text>📥 {{zh ? '导出' : 'Export'}}</text>
-    </view>
-  </view>
-
-  <!-- Floating Contextual Canvas Controls (Right Edge) -->
-  <view class="canvas-float-stack {{activeSheet ? 'stack-hidden' : ''}}">
-    <view class="zoom-step-row">
-      <view class="glass-dark float-zoom-btn" data-dir="in" catchtap="onStepZoom" hover-class="pill-press" aria-label="Zoom In">＋</view>
-      <view class="glass-dark float-zoom-btn" data-dir="out" catchtap="onStepZoom" hover-class="pill-press" aria-label="Zoom Out">－</view>
-    </view>
-    <view wx:if="{{isDesktop}}" class="glass-dark float-btn" catchtap="onResetView" hover-class="pill-press">
-      <text>⟲ {{zh ? '复位' : 'Reset'}}</text>
-    </view>
-    <view class="glass-dark float-btn {{isRotated ? 'float-btn-active' : ''}}" catchtap="onToggleRotate" hover-class="pill-press">
-      <text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
-    </view>
-    <view wx:if="{{viewMode !== 'draft'}}" class="glass-dark float-btn" catchtap="onCycleZoom" hover-class="pill-press">
-      <text>{{zoomLevel === 'hero' ? (zh ? '全幅' : 'Full') : (zoomLevel === 'full' ? (zh ? '微距' : 'Macro') : (zh ? '特写' : 'Hero'))}}</text>
-    </view>
-    <view wx:if="{{viewMode !== 'draft'}}" class="glass-dark float-btn {{renderStyle !== 'stitch' ? 'float-btn-active' : ''}}" catchtap="onCycleRenderStyle" hover-class="pill-press">
-      <text>{{renderStyle === 'dot' ? (zh ? '点阵' : 'Dot') : (renderStyle === 'vector' ? (zh ? '矢量' : 'Vector') : (zh ? '针迹' : 'Stitch'))}}</text>
-    </view>
-    <view class="glass-dark float-btn {{viewMode === 'draft' ? 'float-btn-active' : ''}}" catchtap="onToggleDraft" hover-class="pill-press">
-      <text>{{viewMode === 'draft' ? (zh ? '实织' : 'Cloth') : (zh ? '织稿' : 'Draft')}}</text>
-    </view>
-  </view>
-
-  <!-- Draft Mode Switcher + Diagnostic Float Checker + Stage 2 Waist-Loom Panels (Loom Mode ONLY) -->
-  <view wx:if="{{viewMode === 'draft' && !activeSheet}}" class="draft-controls-wrap">
-    <!-- Read-Only Diagnostic Float Checker Pill (Loom Mode ONLY) -->
+  <!-- Draft Mode Switcher + Diagnostic Float Checker + Waist-Loom Panels (Draft Mode ONLY) -->
+  <view wx:if="{{viewMode === 'draft' && !activeSheet && !uiZen}}" class="draft-controls-wrap">
     <view wx:if="{{draftMode !== 'compare'}}" class="glass float-diag-pill {{floatThreshold > 0 && floatFlaggedCount > 0 ? 'float-diag-warn' : ''}}" catchtap="onCycleFloatThreshold" hover-class="pill-press">
       <text class="float-diag-dot {{floatThreshold > 0 ? (floatFlaggedCount > 0 ? 'dot-warn' : 'dot-ok') : ''}}"></text>
       <text>{{zh ? '最长浮线 ' + floatMaxLen + ' 针' : 'Max Float ' + floatMaxLen + ' st'}}</text>
       <text class="float-diag-sep">·</text>
-      <text class="float-diag-mode">{{floatThreshold > 0 ? (zh ? '警戒 >' + floatThreshold + ' (' + floatFlaggedCount + ')' : '>' + floatThreshold + ' (' + floatFlaggedCount + ')') : (zh ? '点此检测浮线' : 'Float Check: Off')}}</text>
+      <text class="float-diag-mode">{{floatThreshold > 0 ? (zh ? '警戒 >' + floatThreshold + ' (' + floatFlaggedCount + ')' : '>' + floatThreshold + ' (' + floatFlaggedCount + ')') : (zh ? '浮线检查' : 'Float Check')}}</text>
     </view>
 
-    <!-- Stage 2A: Bamboo Pick-Up Rod Deduplication Checklist (挑花杆清单) -->
     <view wx:if="{{draftPanelMode === 'rods' && draftMode !== 'compare'}}" class="glass loom-subpanel">
       <view class="row-between loom-subhead">
-        <text class="loom-sub-title">🎋 {{zh ? '挑花杆清单 · 共 ' + rodPlanUnique + ' 根（复用 ' + rodPlanReusePct + '%）' : 'Pick-Up Rods · ' + rodPlanUnique + ' unique (' + rodPlanReusePct + '% reused)'}}</text>
+        <text class="loom-sub-title">{{zh ? '挑花杆清单 · 共 ' + rodPlanUnique + ' 根（复用 ' + rodPlanReusePct + '%）' : 'Pick-Up Rods · ' + rodPlanUnique + ' unique (' + rodPlanReusePct + '% reused)'}}</text>
         <text wx:if="{{highlightRodId > 0}}" class="loom-clear-link" catchtap="onClearHighlightRod">{{zh ? '取消高亮' : 'Clear'}}</text>
       </view>
       <scroll-view scroll-x class="rod-list-scroll">
@@ -151,7 +143,6 @@
       </scroll-view>
     </view>
 
-    <!-- Stage 2B: Scrollable 16-to-24-End Weft/Warp Cross-Section Strip (经纬截面剖视图) -->
     <view wx:if="{{draftPanelMode === 'cross' && draftMode !== 'compare'}}" class="glass loom-subpanel">
       <view class="row-between loom-subhead">
         <view class="row" style="gap: 8rpx;">
@@ -172,7 +163,6 @@
       </view>
     </view>
 
-    <!-- Row-by-Row Stepper (Weaver's Companion Mode) -->
     <view wx:if="{{draftStepMode && draftPanelMode !== 'cross'}}" class="glass row-stepper-bar">
       <view class="stepper-arrow" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">◀</view>
       <view class="stepper-info">
@@ -182,7 +172,6 @@
       <view class="stepper-arrow" data-delta="1" catchtap="onStepDraftRow" hover-class="pill-press">▶</view>
     </view>
 
-    <!-- Mode Bar: Pinzi | Compare | Square | Rods (杆单) | X-Sec (剖面) | Step -->
     <view class="glass draft-float-bar">
       <view class="draft-opt {{draftMode === 'pinzi' ? 'draft-opt-active' : ''}}" data-dmode="pinzi" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '品字稿' : 'Pinzi'}}</view>
       <view class="draft-opt {{draftMode === 'compare' ? 'draft-opt-active' : ''}}" data-dmode="compare" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '对照' : 'Cmp'}}</view>
@@ -193,23 +182,23 @@
     </view>
   </view>
 
-  <!-- ==================== FLOATING BOTTOM DOCK (4 Flat Tabs) ==================== -->
-  <view class="dock-wrap {{activeSheet && !isWideDesktop ? 'dock-hidden' : ''}}">
+  <!-- ==================== SINGLE SLIM FLOATING DOCK (Monochrome Craft Icons) ==================== -->
+  <view class="dock-wrap ui-chrome {{(activeSheet && !isWideDesktop) || uiZen ? 'dock-hidden' : ''}}">
     <view class="glass dock-pill">
       <view class="dock-item {{activeSheet === 'style' ? 'dock-item-active' : ''}}" data-sheet="style" catchtap="onOpenSheet" hover-class="pill-press">
-        <text class="dock-ico">✨</text>
-        <text class="dock-lbl">{{zh ? '风格' : 'Style'}}</text>
+        <view class="dock-glyph dock-glyph-style"></view>
+        <text class="dock-lbl">{{zh ? '版式' : 'Style'}}</text>
       </view>
       <view class="dock-item {{activeSheet === 'motif' ? 'dock-item-active' : ''}}" data-sheet="motif" catchtap="onOpenSheet" hover-class="pill-press">
-        <text class="dock-ico">🌺</text>
-        <text class="dock-lbl">{{zh ? '中心织面' : 'Centre'}}</text>
+        <view class="dock-glyph dock-glyph-centre"></view>
+        <text class="dock-lbl">{{zh ? '织面' : 'Centre'}}</text>
       </view>
       <view class="dock-item {{activeSheet === 'yarn' ? 'dock-item-active' : ''}}" data-sheet="yarn" catchtap="onOpenSheet" hover-class="pill-press">
         <view class="dock-yarn-dot" style="background: {{activeGroundHex}}; border-color: {{activeThreadHex}};"></view>
         <text class="dock-lbl">{{zh ? '配色' : 'Yarn'}}</text>
       </view>
       <view class="dock-item {{activeSheet === 'craft' ? 'dock-item-active' : ''}}" data-sheet="craft" catchtap="onOpenSheet" hover-class="pill-press">
-        <text class="dock-ico">⚙️</text>
+        <view class="dock-glyph dock-glyph-craft"></view>
         <text class="dock-lbl">{{zh ? '工艺' : 'Craft'}}</text>
       </view>
     </view>
@@ -506,9 +495,9 @@
             </view>
           </view>
 
-          <!-- 5 Hainan Li Dialect Colorway Variants (Live Re-Tinted Active Pattern Previews) -->
+          <!-- Live Colorway Preview Strip (Re-Tinted Active Pattern Previews) -->
           <view wx:if="{{dialectVariants.length > 0}}" style="margin-bottom: 18rpx;">
-            <view class="sub-label">{{zh ? '黎族五大方言配色对照（当前纹样）' : '5 Hainan Li Dialect Colorways (Live Pattern)'}}</view>
+            <view class="sub-label">{{zh ? '当前纹样实时换色预览' : 'Live Colorway Preview (Current Pattern)'}}</view>
             <scroll-view scroll-x class="dialect-scroll">
               <view class="dialect-row">
                 <view
@@ -520,8 +509,8 @@
                   hover-class="pill-press"
                 >
                   <image wx:if="{{item.thumb}}" class="dialect-thumb" src="{{item.thumb}}" mode="aspectFill" />
-                  <text class="dialect-name">{{zh ? item.dialectZh : item.dialectEn}}</text>
-                  <text class="dialect-sub">{{zh ? item.nameZh : item.nameEn}}</text>
+                  <text class="dialect-name">{{zh ? item.nameZh : item.nameEn}}</text>
+                  <text class="dialect-sub">{{zh ? item.roleZh : item.roleEn}}</text>
                 </view>
               </view>
             </scroll-view>
@@ -788,6 +777,14 @@
 
       <!-- 5. EXPORT & SHARE SHEET (Task-Isolated: Share & Image | Pro Loom Files) -->
       <view wx:if="{{activeSheet === 'export'}}" class="sheet-body-flex">
+        <view class="export-quick-bar">
+          <view class="export-quick-btn" catchtap="onSaveToMine" hover-class="pill-press">
+            <text>✓ {{zh ? '保存到「我的」' : 'Save to Mine'}}</text>
+          </view>
+          <button class="export-quick-btn export-quick-share" open-type="share" hover-class="pill-press">
+            <text>↗ {{zh ? '直接转发好友' : 'Share to Chat'}}</text>
+          </button>
+        </view>
         <view class="seg-bar">
           <view class="seg-item {{exportTab === 'visual' ? 'seg-item-active' : ''}}" data-tab="visual" catchtap="onSwitchExportTab">
             {{zh ? '分享卡片与高清图' : 'Share & Image'}}

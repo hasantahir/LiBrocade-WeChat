@@ -4,11 +4,11 @@
 // Features:
 //   * Rounded matte cotton yarn grains (grain-shape=pill, grain-roundness=0.45) with 2-ply helical twist
 //   * Measured hand=1 & material=cotton irregularity (float-end jitter, batten waves, ground mottle, dye lots)
-//   * Fast 2D directional relief shadow & ambient occlusion pass (light-angle=135 deg, relief-depth=0.45)
+//   * Tight per-grain underside shadows (zero blocky ground-tile relief boxes on pale cloths)
 //   * Strict separation of look='woven' (natural ground gaps, zero dark grid lines) and look='chart'
 //   * Warp-Jacquard vertical warp floats + dual-layer ground pinstripes (warp-layers=true)
 //   * Countered-twining chevron heading cord (双色辫子边) & paired 2-ply classic / knotted / dense fringes
-//   * Scaled 1 cm physical ruler bar (scale-bar), optional soft drape folds, and 1:1 Actual-Size Swatch export
+//   * Seamless warm rice-paper studio backdrop (#F2ECE2), explicit padTop/padBot/padX insets, opt-in scale-bar
 //   * Unaliased artisan weaving drafts (upright numbers under rotate90, monochrome printable charts)
 
 const { lum, hexToRgb, mixScalar, scaleRgb, rgbCss, hash } = require('./palettes');
@@ -84,11 +84,6 @@ function smoothMottle(c, r, block, seed) {
   return top + (bot - top) * uy;
 }
 
-/**
- * Sanitize user-entered text for Android/iOS Canvas 2D fillText():
- * Removes Variation Selectors (U+FE00-FE0F), stray zero-width marks, control chars,
- * and lone UTF-16 surrogates.
- */
 function sanitizeCanvasText(raw) {
   if (raw === undefined || raw === null) return '';
   const s = String(raw)
@@ -112,9 +107,6 @@ function sanitizeCanvasText(raw) {
   return out.trim();
 }
 
-/**
- * Draw crisp vector subdivision flags inline on Canvas 2D.
- */
 function drawInlineSubdivisionFlag(ctx, code, x, y, w, h) {
   const r = Math.max(1.2, Math.min(w, h) * 0.12);
   ctx.save();
@@ -329,26 +321,30 @@ function drawCustomSealStamp(ctx, cx, cy, size, sealText) {
   ctx.restore();
 }
 
+/**
+ * Seamless warm Xuan rice-paper studio backdrop (#F2ECE2) matching .studio-root
+ * so the canvas has zero visible box border around the woven cloth.
+ */
 function drawBambooMatBackdrop(ctx, width, height) {
   ctx.fillStyle = '#F2ECE2';
   ctx.fillRect(0, 0, width, height);
-
-  ctx.save();
-  const rad = ctx.createRadialGradient(
-    width * 0.5, height * 0.46, Math.min(width, height) * 0.14,
-    width * 0.5, height * 0.5, Math.max(width, height) * 0.72
-  );
-  rad.addColorStop(0, 'rgba(255, 253, 249, 0.55)');
-  rad.addColorStop(1, 'rgba(92, 66, 44, 0.14)');
-  ctx.fillStyle = rad;
-  ctx.fillRect(0, 0, width, height);
-  ctx.restore();
 }
 
 function drawExportBackdrop(ctx, width, height, bgStyle = 'paper', clothGroundHex = '#164A6C') {
   const style = bgStyle || 'paper';
   if (style === 'bamboo') {
-    drawBambooMatBackdrop(ctx, width, height);
+    ctx.fillStyle = '#F2ECE2';
+    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    const rad = ctx.createRadialGradient(
+      width * 0.5, height * 0.46, Math.min(width, height) * 0.14,
+      width * 0.5, height * 0.5, Math.max(width, height) * 0.72
+    );
+    rad.addColorStop(0, 'rgba(255, 253, 249, 0.55)');
+    rad.addColorStop(1, 'rgba(92, 66, 44, 0.14)');
+    ctx.fillStyle = rad;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
     return {
       isDark: false,
       borderCol: 'rgba(110, 86, 56, 0.35)',
@@ -402,8 +398,7 @@ function drawExportBackdrop(ctx, width, height, bgStyle = 'paper', clothGroundHe
 }
 
 /**
- * Draw countered-twining two-tone heading cord (双色辫子边, librocade v3.5 Section 2.11):
- * Two rows of short slanted opposite-twist stitches meeting in crisp interlocking chevrons.
+ * Draw countered-twining two-tone heading cord (双色辫子边, librocade v3.5 Section 2.11).
  */
 function drawTwinedCord(ctx, clothW, clothH, Px, Py, tc) {
   if (!tc) return;
@@ -437,7 +432,6 @@ function drawTwinedCord(ctx, clothW, clothH, Px, Py, tc) {
         const dk = rgbCss(isA ? colADk : colBDk);
         const lt = rgbCss(isA ? colA : colB);
 
-        // Left half of countered chevron
         ctx.strokeStyle = dk;
         ctx.lineWidth = segW * 1.15;
         ctx.beginPath();
@@ -451,7 +445,6 @@ function drawTwinedCord(ctx, clothW, clothH, Px, Py, tc) {
         ctx.lineTo(xc - 0.06 * Px, y1 - 0.05 * pitch);
         ctx.stroke();
 
-        // Right half of countered chevron (opposite slant)
         ctx.strokeStyle = dk;
         ctx.lineWidth = segW * 1.15;
         ctx.beginPath();
@@ -488,7 +481,6 @@ function drawTwinedCord(ctx, clothW, clothH, Px, Py, tc) {
         const dk = rgbCss(isA ? colADk : colBDk);
         const lt = rgbCss(isA ? colA : colB);
 
-        // Lower half of countered chevron
         ctx.strokeStyle = dk;
         ctx.lineWidth = segW * 1.15;
         ctx.beginPath();
@@ -502,7 +494,6 @@ function drawTwinedCord(ctx, clothW, clothH, Px, Py, tc) {
         ctx.lineTo(x1 - 0.05 * pitch, yc - 0.06 * Py);
         ctx.stroke();
 
-        // Upper half of countered chevron (opposite slant)
         ctx.strokeStyle = dk;
         ctx.lineWidth = segW * 1.15;
         ctx.beginPath();
@@ -522,11 +513,7 @@ function drawTwinedCord(ctx, clothW, clothH, Px, Py, tc) {
 }
 
 /**
- * Draw authentic hand-twisted multi-strand cotton fringes (librocade v3.5 Section 2.11 & 4.8):
- *   * fringeStyle='classic' (default): paired thin 2-ply twisted cords emerging at the hem
- *     and splaying gently toward natural tips (replaces single thick tube strokes).
- *   * fringeStyle='knotted': pairs gathered into overhand knots below the hem with dual tassels.
- *   * fringeStyle='dense': fine multi-layer hanging curtain with shared-lock curl.
+ * Draw authentic hand-twisted multi-strand cotton fringes (paired 2-ply classic / knotted / dense).
  */
 function drawTwistedFringe(ctx, params) {
   const {
@@ -632,7 +619,6 @@ function drawTwistedFringe(ctx, params) {
             );
           }
         } else {
-          // Classic: pair of thin 2-ply cords emerging together and splaying gently
           for (const sgn of [-1, 1]) {
             const splay = sgn * Py * (0.45 + 0.35 * hash(r, sgn > 0 ? 41 : 43, seed));
             const tipY = droop + splay * 1.5 + (hash(r, sgn > 0 ? 53 : 59, seed) - 0.5) * Py * 1.2;
@@ -723,27 +709,20 @@ function drawTwistedFringe(ctx, params) {
   ctx.restore();
 }
 
-/**
- * Draw a single matte rounded yarn grain directly in Canvas 2D (fallback when offscreen
- * canvas sprites are unavailable, e.g. headless Node tests or very small micro-grains).
- */
 function drawVectorPillGrain(ctx, x, y, w, h, rad, baseRgb, fiber, finish, isBack) {
   const baseCss = rgbCss(baseRgb);
   const dkCss = rgbCss(mixScalar(baseRgb, 0, Math.min(0.42, (fiber.shadowDepth || 0.28) * 1.1)));
   const ltCss = rgbCss(mixScalar(baseRgb, 1, finish === 'glossy' ? (0.12 + fiber.sheen * 0.7) : (0.06 + fiber.sheen * 0.5)));
 
-  // Soft underside / rim capsule
   roundedPillPath(ctx, x, y, w, h, rad);
   ctx.fillStyle = dkCss;
   ctx.fill();
 
-  // Main matte body shifted slightly towards upper-left light (+y in cloth-up coordinates)
   const rim = Math.min(h * 0.14, 1.3);
   roundedPillPath(ctx, x + rim * 0.4, y + rim * 0.9, Math.max(0.5, w - rim * 0.8), Math.max(0.5, h - rim * 1.15), Math.max(0, rad - rim * 0.4));
   ctx.fillStyle = baseCss;
   ctx.fill();
 
-  // Soft diffuse upper crest (never harsh specular bar in matte mode)
   if (h >= 3.2) {
     const ch = h * (finish === 'glossy' ? 0.28 : 0.22);
     const cy = y + h * 0.62;
@@ -752,7 +731,6 @@ function drawVectorPillGrain(ctx, x, y, w, h, rad, baseRgb, fiber, finish, isBac
     ctx.fill();
   }
 
-  // Helical 2-ply twist crevices clipped cleanly inside the grain
   if (h >= 4.5 && (fiber.twistAlpha || 0) > 0.01) {
     ctx.save();
     roundedPillPath(ctx, x, y, w, h, rad);
@@ -772,9 +750,6 @@ function drawVectorPillGrain(ctx, x, y, w, h, rad, baseRgb, fiber, finish, isBac
   }
 }
 
-/**
- * Draw a scaled 1 cm physical ruler bar below the cloth (librocade v3.5 scale-bar).
- */
 function drawScaleBar(ctx, x, y, cmPx, isDark) {
   if (!(cmPx >= 8 && cmPx <= 420)) return;
   ctx.save();
@@ -801,20 +776,7 @@ function drawScaleBar(ctx, x, y, cmPx, isDark) {
 }
 
 /**
- * Render woven cloth with calibrated matte cotton grains, hand-woven micro-variation,
- * and fast 2D relief shadows (librocade v3.5/v3.6 parity).
- *
- * Key options:
- *   * mode: 'face' | 'back'
- *   * look: 'woven' (default) | 'chart' (flat unlit cells with crisp cell lines)
- *   * grainShape: 'pill' (default) | 'brick'
- *   * grainRoundness: 0..0.5 (default 0.45)
- *   * hand: 0..1 (default 1.0 in woven mode, 0 when material='plain')
- *   * relief: boolean (default true)
- *   * reliefDepth: 0..1 (default 0.45)
- *   * fringeStyle: 'classic' | 'knotted' | 'dense'
- *   * scaleBar: boolean (default true on zoomLevel='full')
- *   * drape: number of soft vertical folds (default 0)
+ * Render woven cloth with calibrated matte cotton grains and hand-woven micro-variation.
  */
 function renderCloth(ctx, woven, width, height, opts = {}) {
   const mode = opts.mode || 'face';
@@ -841,7 +803,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   const showFringe = zoomLevel === 'full' && effectiveFringeDir !== 'none';
   const fringeStyle = opts.fringeStyle || 'classic';
 
-  // Backdrop
   ctx.save();
   let backdropIsDark = false;
   if (opts.bgStyle === 'transparent' || opts.bgStyle === 'none') {
@@ -869,13 +830,12 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   const clothSpanW = (nc + fringeCols * 2) * aspect;
   const clothSpanH = nr + fringeRows * 2;
   const rotate90 = opts.rotate90 !== undefined
-  ? !!opts.rotate90
-  : (opts.autoRotateLandscape === true && isLandscape && clothSpanH > clothSpanW);
+    ? !!opts.rotate90
+    : (opts.autoRotateLandscape === true && isLandscape && clothSpanH > clothSpanW);
 
-
-  const padX = opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 16 : 12) : 0);
-  const padTop = opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 42 : 88) : 0);
-  const padBot = opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 54 : 96) : 0);
+  const padX = opts.padX !== undefined ? opts.padX : (opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 14 : 4) : 0));
+  const padTop = opts.padTop !== undefined ? opts.padTop : (opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 42 : 84) : 0));
+  const padBot = opts.padBot !== undefined ? opts.padBot : (opts.pad !== undefined ? opts.pad : (zoomLevel === 'full' ? (isLandscape ? 54 : 92) : 0));
   const availW = Math.max(10, width - padX * 2);
   const availH = Math.max(10, height - padTop - padBot);
 
@@ -899,8 +859,35 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   const clothW = nc * Px;
   const clothH = nr * Py;
 
+  const visClothTotalH = rotate90 ? (clothSpanW * P) : (clothSpanH * P);
+  const freeVertSpace = availH - visClothTotalH;
+  const canShowMacroInset = !!opts.showMacroInset
+    && zoomLevel === 'full'
+    && !isLandscape
+    && !rotate90
+    && revealRatio >= 0.999
+    && Math.abs(userScale - 1) < 0.03
+    && Math.abs(panX) < 2
+    && Math.abs(panY) < 2
+    && freeVertSpace >= 122;
+
+  // Reserve vertical space for the Live Macro Loupe & Yarn Spec card when a horizontal patch
+  // sits inside a tall portrait canvas, placing the cloth at a natural optical top-third position.
+  const insetCardH = canShowMacroInset ? Math.min(168, Math.max(114, Math.round(freeVertSpace - 24))) : 0;
+  const insetGap = canShowMacroInset ? 14 : 0;
+  const blockH = visClothTotalH + insetGap + insetCardH;
+  const blockTop = canShowMacroInset
+    ? (padTop + Math.max(6, Math.round((availH - blockH) * 0.44)))
+    : 0;
+
   const centerX = width / 2 + panX;
-  const centerY = (zoomLevel === 'full' ? (padTop + availH / 2) : (height / 2)) + panY;
+  let baseCenterY = zoomLevel === 'full' ? (padTop + availH / 2) : (height / 2);
+  if (opts.centerYOverride !== undefined) {
+    baseCenterY = opts.centerYOverride;
+  } else if (canShowMacroInset) {
+    baseCenterY = blockTop + visClothTotalH * 0.5;
+  }
+  const centerY = baseCenterY + panY;
 
   ctx.save();
   ctx.translate(centerX, centerY);
@@ -913,11 +900,10 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     ctx.scale(-1, 1);
   }
 
-  // Soft layered cloth contact shadow (never blocks Skia GPU)
   if (zoomLevel === 'full' && opts.shadow !== false) {
-    ctx.fillStyle = 'rgba(20, 16, 10, 0.07)';
+    ctx.fillStyle = 'rgba(20, 16, 10, 0.06)';
     ctx.fillRect(5, -9, clothW, clothH);
-    ctx.fillStyle = 'rgba(20, 16, 10, 0.13)';
+    ctx.fillStyle = 'rgba(20, 16, 10, 0.11)';
     ctx.fillRect(2.5, -4.5, clothW, clothH);
     ctx.fillStyle = rgbCss(colours[1] || [0.1, 0.2, 0.25]);
     ctx.fillRect(0, 0, clothW, clothH);
@@ -940,7 +926,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     ? 0
     : Math.max(0, Math.min(1, opts.hand !== undefined ? opts.hand : (woven.hand !== undefined ? woven.hand : 1)));
 
-  // Exact viewport culling bounds in cloth coordinates
   let xMin, xMax, yMin, yMax;
   if (rotate90) {
     xMin = clothW / 2 - centerY - 28;
@@ -964,7 +949,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   const visRowLo = Math.max(0, Math.floor(yMin / Py));
   const visRowHi = Math.min(maxRow - 1, Math.ceil(yMax / Py));
 
-  // 1. Hand-twisted cotton fringes (paired 2-ply cords / knotted / dense)
+  // 1. Hand-twisted cotton fringes
   if (showFringe) {
     drawTwistedFringe(ctx, {
       fringeDir: effectiveFringeDir,
@@ -986,7 +971,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
   for (let r = visRowLo; r <= visRowHi; r++) {
     const rTone = (rowTone && rowTone[r]) ? rowTone[r] : 1;
-    // Slow batten band beat variance (~2% over ~10 picks)
     const battenWave = hand > 0 ? (1 + hand * 0.018 * Math.sin(r * 0.48 + (seed % 17))) : 1;
     const y = r * Py;
     const yc = (r + 0.5) * Py;
@@ -1009,10 +993,8 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       }
       const x = c * Px;
       const spanW = (c1 - c) * Px;
-      // Appendix A.3: calibrated ground dye mottle (+/-3% over 7-stitch blocks, SD ~1.4%)
       const mottle = hand > 0 ? (1 + hand * 0.03 * smoothMottle((c + c1) * 0.5, r, 7, seed + 91)) : 1;
       const base = scaleRgb(colours[gi] || colours[1], rTone * battenWave * mottle);
-      // Soft ground valley (0.12-0.15 instead of harsh 0.28 corduroy stripes)
       const valley = yarns ? mixScalar(base, 0, detail >= 3 ? 0.14 : 0.11) : base;
       addBucket(gfill, valley, [x - 0.15, y - 0.15, spanW + 0.3, Py + 0.3]);
 
@@ -1022,7 +1004,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
         addBucket(reppBody, ridgeCol, [x, yc, x + spanW, yc]);
         addBucket(reppCrown, crownCol, [x, yc + 0.12 * Py, x + spanW, yc + 0.12 * Py]);
 
-        // Fine warp-end beads at physical warp density (~4 ends per pinzi brick)
         if (detail >= 2 && endStep >= 1.6) {
           const phase = ((r & 1) === 1 ? 0.5 : 0) * endStep;
           const tickHalf = 0.36 * Py;
@@ -1031,8 +1012,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
           }
         }
 
-        // LaTeX v3.5 warp-layers=true: in warp patterning, every second ground end subtly
-        // reveals the complementary warp layer underneath
         if (isWarpJacquard && opts.warpLayers !== false && warpUpperCol && warpLowerCol && endStep >= 1.4) {
           for (let cc = c; cc < c1; cc++) {
             const altCi = isBack ? warpLowerCol[cc] : warpUpperCol[cc];
@@ -1076,58 +1055,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   ctx.rect(0, 0, revealX, clothH);
   ctx.clip();
 
-  // 2b. Fast 2D Relief Shadow & Ambient Occlusion Pass (librocade Section 2.15 & 5.12)
-  // Light comes from upper-left (135 deg, elevation 35 deg): in cloth-up coordinates (+y up),
-  // raised pattern floats cast soft shadows onto ground cells to their lower-right (+c, -r).
-  const useRelief = false;
-
-  if (useRelief && grid) {
-    const reliefDepth = Math.max(0, Math.min(0.95, opts.reliefDepth !== undefined ? opts.reliefDepth : 0.45));
-    if (reliefDepth > 0.02) {
-      const hasPat = (cc, rr) => {
-        if (cc < 0 || cc >= nc || rr < 0 || rr >= nr) return 0;
-        const ci = grid[cc * nr + rr];
-        return (ci > 0 && !isGround[ci]) ? 1 : 0;
-      };
-      // Quantize shadow opacity into 3 fast buckets for batched fills (< 1 ms)
-      const shBuckets = [[], [], []];
-      for (let r = visRowLo; r <= visRowHi; r++) {
-        const off = pinzi ? 0.5 * (r & 1) : 0;
-        const y = r * Py;
-        for (let c = visColLo; c <= visColHi; c++) {
-          if (hasPat(c, r)) continue;
-          // Sun rays toward upper-left (-c, +r)
-          const upC = pinzi ? ((r & 1) === 1 ? c : c - 1) : (c - 1);
-          const sunHit1 = hasPat(c - 1, r) || hasPat(upC, r + 1) ? 1 : 0;
-          const sunHit2 = hasPat(c, r + 1) ? 1 : 0;
-          const vSun = 1 - (0.65 * sunHit1 + 0.35 * sunHit2);
-          // 4-neighbour cosine ambient occlusion
-          const occ = hasPat(c - 1, r) + hasPat(c + 1, r) + hasPat(c, r - 1) + hasPat(c, r + 1);
-          const vSky = 1 - occ * 0.22;
-          const B = (0.373 * vSun + 0.35 * vSky) / 0.723;
-          const dark = reliefDepth * (1 - B);
-          if (dark > 0.05) {
-            const bi = dark > 0.26 ? 2 : (dark > 0.14 ? 1 : 0);
-            shBuckets[bi].push([(c + off) * Px, y, Px + 0.2, Py + 0.2]);
-          }
-        }
-      }
-      const alphas = [0.10, 0.20, 0.32];
-      for (let bi = 0; bi < 3; bi++) {
-        const list = shBuckets[bi];
-        if (!list.length) continue;
-        ctx.fillStyle = `rgba(6, 5, 4, ${Math.min(0.40, (fiber.shadowDepth || 0.28) * 1.05).toFixed(2)})`;
-        ctx.beginPath();
-        for (let i = 0; i < list.length; i++) {
-          const rc = list[i];
-          ctx.rect(rc[0], rc[1], rc[2], rc[3]);
-        }
-        ctx.fill();
-      }
-    }
-  }
-
-  // 3. Discontinuous back-of-cloth weft turns (omitted on double-face embroidery & warp jacquard)
+  // 3. Discontinuous back-of-cloth weft turns
   if (isBack && !isEmbroidery && !isWarpJacquard) {
     ctx.save();
     ctx.lineCap = 'round';
@@ -1165,13 +1093,8 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     ? 0.08
     : (opts.grainRoundness !== undefined ? opts.grainRoundness : (fiber.roundness !== undefined ? fiber.roundness : 0.45));
   const finish = opts.yarnFinish || (fiber.matte === false ? 'glossy' : 'matte');
-  // Preserve authentic palette colours by default (vividBoost=1.0 unless explicitly opted in)
   const vividBoost = opts.vivid === true ? 1.08 : 1.0;
 
-  // Measured cell coverage (Section 2.16 grain-cover=auto):
-  //   pinzi bricks: 0.84 along, 0.86 across
-  //   square horizontal floats: 0.86 along, 0.88 across
-  //   warp-patterned vertical floats: 0.92 along, 0.86 across
   const coverAlong = opts.grainCoverAlong || (isWarpJacquard ? 0.92 : (pinzi ? 0.84 : 0.86));
   const coverAcross = opts.grainCoverAcross || (isWarpJacquard ? 0.86 : (pinzi ? 0.86 : 0.88));
   const useChartBorders = look === 'chart' || opts.cellSeparators === true;
@@ -1211,7 +1134,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     const rRef = isVert ? run.a : run.r;
     const cRef = isVert ? run.c : run.a;
 
-    // Appendix A.3 calibrated yarn variation: bobbin dye lot (+/-3% over 24 rows) + per-grain slub
     const lotFactor = hand > 0 ? (1 + hand * 0.03 * (hash(runCi, Math.floor(rRef / 24), seed + 53) * 2 - 1)) : 1;
     const slubAmp = fiber.slubAmp !== undefined ? fiber.slubAmp : 0.04;
     const grainFactor = hand > 0 ? (1 + hand * slubAmp * (hash(cRef, rRef, seed + 17) * 2 - 1)) : 1;
@@ -1263,8 +1185,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       continue;
     }
 
-    // Split long floats at tie-down points so every stretch between binding points renders as
-    // its own arched cotton grain with the ground warp end showing cleanly in the gap!
     const segs = [];
     const ties = isEmbroidery ? [] : (run.ties || []);
     let s0 = run.a;
@@ -1298,7 +1218,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
     const off = isEmbroidery ? 0 : rowOffset(lattice, run.r);
     const nSub = (!isEmbroidery && rowThreads && rowThreads[run.r] > 1) ? rowThreads[run.r] : 1;
-    // Subtle slow row-line wave (hand=1 batten wander)
     const rowWave = hand > 0 ? (hand * 0.045 * Py * Math.sin(run.r * 0.65 + (cRef * 0.18))) : 0;
 
     for (let si = 0; si < segs.length; si++) {
@@ -1306,7 +1225,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       const lenCells = sb - sa + 1;
       const cellSpanW = lenCells * Px;
       const gapX = Px * (1 - coverAlong);
-      // Measured +/-4.2% end shift -> ~5.9% float-length spread (Appendix A.3)
       const jL = hand * (hash(sa, run.r, seed + 3) - 0.5) * 0.084 * cellSpanW;
       const jR = hand * (hash(sb, run.r, seed + 7) - 0.5) * 0.084 * cellSpanW;
       const jH = hand * (hash(sa, run.r, seed + 13) - 0.5) * 0.065 * Py;
@@ -1318,7 +1236,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       if (nSub === 1) {
         pillGrains.push({ x: gx, y: yCenter - totalH * 0.5, w: gw, h: totalH, base, vert: false });
       } else {
-        // grid-threads=2|3: lay 2 or 3 finer parallel yarn grains side by side in the shed
         const subH = (totalH * 0.94) / nSub;
         const yBottom = yCenter - totalH * 0.5;
         for (let st = 0; st < nSub; st++) {
@@ -1357,7 +1274,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     }
   }
 
-  // Flush chart/flat/dot modes
   flushRects(ctx, flatRects);
   if (dotCircles.size > 0) {
     for (const [color, list] of dotCircles.entries()) {
@@ -1375,12 +1291,15 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     flushSegs(ctx, chartBorders, Math.max(0.6, Px * 0.10), 'butt');
   }
 
-  // Flush calibrated matte rounded cotton grains
+  // Flush calibrated matte rounded cotton grains with tight, ground-adaptive per-grain shadows
   if (pillGrains.length > 0) {
-    // Pass 1: Soft directional grain contact shadows (toward lower-right: +x, -y in cloth-up space)
-    const shDx = Math.max(0.45, Math.min(1.6, Py * 0.14));
-    const shDy = Math.max(0.55, Math.min(1.8, Py * 0.18));
-    ctx.fillStyle = `rgba(6, 5, 4, ${Math.min(0.40, (fiber.shadowDepth || 0.28) * 1.05).toFixed(2)})`;
+    const isLightGround = lum(colours[1] || [0.1, 0.1, 0.1]) > 0.58;
+    const shAlpha = isLightGround
+      ? Math.min(0.20, (fiber.shadowDepth || 0.28) * 0.62)
+      : Math.min(0.36, (fiber.shadowDepth || 0.28) * 1.00);
+    const shDx = Math.max(0.4, Math.min(1.3, Py * 0.12));
+    const shDy = Math.max(0.45, Math.min(1.5, Py * 0.15));
+    ctx.fillStyle = `rgba(6, 5, 4, ${shAlpha.toFixed(2)})`;
     ctx.beginPath();
     for (let i = 0; i < pillGrains.length; i++) {
       const g = pillGrains[i];
@@ -1404,7 +1323,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     }
     ctx.fill();
 
-    // Pass 2: Pre-baked helical-ply matte grain stamps (with automatic vector pill fallback)
     const canDrawImg = typeof ctx.drawImage === 'function';
     const twistDir = opts.twist === 'Z' ? 'Z' : (isBack ? 'Z' : 'S');
     const stampOpts = { roundness: roundFrac, twist: twistDir, yarnFinish: finish };
@@ -1416,7 +1334,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
         ? getGrainStamp(fiber.id, cssCol, g.w, g.h, stampOpts)
         : null;
       if (stamp) {
-        // Flip Y locally so sprite's lit top (y=0) maps to cloth-up top (y = g.y + g.h)
         ctx.save();
         ctx.translate(g.x, g.y + g.h);
         ctx.scale(1, -1);
@@ -1433,7 +1350,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     flushSegs(ctx, bind, Math.max(0.70, Math.min(Tx * 0.86, Px * 0.24)), 'butt');
   }
 
-  // 4b. Direction-Aware Countered-Twining Heading Cord (双色辫子边)
+  // 4b. Direction-Aware Countered-Twining Heading Cord
   if (twinedCord && !isBack && revealRatio > 0.95 && effectiveFringeDir !== 'none') {
     const tc = {
       ...twinedCord,
@@ -1444,7 +1361,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
   ctx.restore(); // end cloth clip
 
-  // 4c. Optional soft vertical drape folds (librocade v3.5 drape=<folds>)
+  // 4c. Optional soft vertical drape folds
   const drapeFolds = Number(opts.drape) || 0;
   if (drapeFolds > 0 && revealRatio > 0.99) {
     const drapeDepth = Math.max(0.05, Math.min(0.45, opts.drapeDepth !== undefined ? opts.drapeDepth : 0.22));
@@ -1579,7 +1496,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
 
   ctx.restore(); // end cloth transform
 
-  // 6. Scaled 1 cm physical ruler bar below cloth (librocade v3.5 scale-bar)
+  // 6. Optional 1 cm physical ruler bar (OFF by default; enable via opts.scaleBar === true)
   if (opts.scaleBar === true && zoomLevel === 'full' && opts.bgStyle !== 'none') {
     const cmPx = Py / ts;
     const visHalfW = rotate90 ? (clothH * 0.5) : (clothW * 0.5);
@@ -1588,6 +1505,130 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     const barX = Math.max(8, centerX - visHalfW);
     const barY = Math.min(height - 8, centerY + visHalfH + fringeExtraY + 13);
     drawScaleBar(ctx, barX, barY, cmPx, backdropIsDark);
+  }
+
+  // 6b. Exhibition Live Macro Loupe & Yarn/Loom Strip (LaTeX \liviews parity on portrait full view)
+  if (canShowMacroInset && insetCardH >= 110) {
+    const zh = opts.zh !== false;
+    const cardW = Math.min(width - 20, Math.max(240, clothW));
+    const cardX = Math.round((width - cardW) / 2);
+    const cardY = Math.round(blockTop + visClothTotalH + insetGap);
+    const cardR = 14;
+
+    ctx.save();
+    // Subtle warm museum mat card
+    roundedPillPath(ctx, cardX, cardY, cardW, insetCardH, cardR);
+    ctx.fillStyle = 'rgba(255, 252, 246, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(34, 37, 42, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Left: Live 3x Macro Weave Close-Up Window
+    const padIn = 10;
+    const loupeH = insetCardH - padIn * 2;
+    const loupeW = Math.min(Math.round(cardW * 0.45), Math.round(loupeH * 1.28));
+    const loupeX = cardX + padIn;
+    const loupeY = cardY + padIn;
+
+    ctx.save();
+    roundedPillPath(ctx, loupeX, loupeY, loupeW, loupeH, 9);
+    ctx.clip();
+    ctx.translate(loupeX, loupeY);
+    renderCloth(ctx, woven, loupeW, loupeH, {
+      mode,
+      renderStyle: opts.renderStyle || 'stitch',
+      zoomLevel: 'macro',
+      userScale: 0.78,
+      fringe: false,
+      scaleBar: false,
+      shadow: false,
+      showMacroInset: false,
+      autoRotateLandscape: false,
+      bgStyle: 'transparent',
+      pad: 0,
+      interactive: isInteractive,
+      highQuality: isHighQuality
+    });
+    ctx.restore();
+
+    // Crisp hairline around macro loupe + tiny 3x badge
+    roundedPillPath(ctx, loupeX, loupeY, loupeW, loupeH, 9);
+    ctx.strokeStyle = 'rgba(34, 37, 42, 0.16)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    roundedPillPath(ctx, loupeX + 6, loupeY + 6, 30, 16, 8);
+    ctx.fillStyle = 'rgba(24, 22, 18, 0.66)';
+    ctx.fill();
+    ctx.fillStyle = '#FAF6EE';
+    ctx.font = '700 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('3×', loupeX + 21, loupeY + 14.5);
+
+    // Right: Craft Specimen Metadata & Live Yarn Palette Swatches
+    const infoX = loupeX + loupeW + 13;
+    const infoW = Math.max(60, cardX + cardW - padIn - infoX);
+    const textFont = '"PingFang SC", "Noto Sans SC", -apple-system, sans-serif';
+
+    const techTitle = isBack
+      ? (zh ? '织物背面 · 断纬浮线' : 'Back of Cloth · Carries')
+      : (isEmbroidery
+        ? (zh ? '双面绣 · 田字格' : 'Double-Face Embroidery')
+        : (isWarpJacquard
+          ? (zh ? '经线提花 · 双层重经' : 'Warp Pick-Up · Dual Warp')
+          : (pinzi ? (zh ? '单面织 · 品字格凸纹' : 'Single-Face Pinzi Relief') : (zh ? '单面织 · 田字方格' : 'Square Grid Brocade'))));
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#24211E';
+    ctx.font = `700 12px ${textFont}`;
+    ctx.fillText(techTitle, infoX, loupeY + 2, infoW);
+
+    const specW = (woven.spec && woven.spec.widthCm) ? woven.spec.widthCm : Number((nc * ts * aspect).toFixed(1));
+    const specH = (woven.spec && woven.spec.heightCm) ? woven.spec.heightCm : Number((nr * ts).toFixed(1));
+    const sc = woven.screening || {};
+    const fibName = zh ? (fiber.nameZh || '手纺土棉') : (fiber.nameEn || 'Handspun Cotton');
+
+    ctx.fillStyle = '#5C5750';
+    ctx.font = `500 10.5px ${textFont}`;
+    const line1 = `${specW} × ${specH} cm · ${nc}×${nr}`;
+    const line2 = zh
+      ? `${sc.sheds || 0} 挑花杆 · 最长浮线 ${sc.longest || 1} 针`
+      : `${sc.sheds || 0} rods · max float ${sc.longest || 1} st`;
+    const line3 = zh ? `纱线：${fibName}` : `Yarn: ${fibName}`;
+    ctx.fillText(line1, infoX, loupeY + 23, infoW);
+    ctx.fillText(line2, infoX, loupeY + 40, infoW);
+    ctx.fillText(line3, infoX, loupeY + 57, infoW);
+
+    // Collect distinct active cloth colours (ground first, then up to 5 pattern yarns)
+    const swatchCols = [];
+    const seenHex = new Set();
+    const pushSwatch = (rgb) => {
+      if (!rgb) return;
+      const css = rgbCss(rgb);
+      if (!seenHex.has(css)) { seenHex.add(css); swatchCols.push(css); }
+    };
+    pushSwatch(colours[1]);
+    for (let ci = 2; ci < colours.length && swatchCols.length < 6; ci++) {
+      if (!isGround[ci]) pushSwatch(colours[ci]);
+    }
+
+    const swY = loupeY + loupeH - 12;
+    const swR = 7.5;
+    for (let si = 0; si < swatchCols.length; si++) {
+      const sx = infoX + swR + si * (swR * 2 + 6);
+      if (sx + swR > cardX + cardW - padIn) break;
+      ctx.fillStyle = swatchCols[si];
+      ctx.beginPath();
+      ctx.arc(sx, swY, swR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = si === 0 ? 'rgba(34, 37, 42, 0.42)' : 'rgba(34, 37, 42, 0.18)';
+      ctx.lineWidth = si === 0 ? 1.4 : 0.9;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   ctx.restore();
@@ -1618,14 +1659,6 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
   return { cellRects, baseCenterY: centerY - panY };
 }
 
-/**
- * Render the weaver's draft (Pinzi 2:1 staggered brick paper or Square blueprint).
- * Upgraded for professional loom use:
- *   * highlightPinzi defaults to FALSE (enable only in Learn/tutorial views)
- *   * Eliminates % 20 peg-plan rod aliasing (never wraps rod #21 onto rod #1)
- *   * Draws numbered column & pick counting guides that remain screen-upright under rotate90
- *   * Supports monochrome symbol rendering (opts.mono) and \lisymmetry red diff highlights
- */
 function renderDraft(ctx, woven, width, height, opts = {}) {
   const draftMode = opts.draftMode || 'pinzi';
   const guides = opts.guides !== undefined ? opts.guides : 10;
@@ -1654,8 +1687,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   if (rodOfRow) {
     for (let r = 0; r < nr; r++) if (rodOfRow[r] > maxRod) maxRod = rodOfRow[r];
   }
-  // Never alias rods with `% 20`: use full unaliased peg matrix up to 32 rods,
-  // and switch cleanly to explicit numeric rod labels when > 32 unique rods exist.
   const canRenderPegMatrix = showPegPlan && maxRod > 0 && maxRod <= 32;
   const pegCols = canRenderPegMatrix ? Math.max(4, maxRod) : 0;
   const pegStripW = canRenderPegMatrix ? Math.min(128, Math.max(44, pegCols * 4.2 + 8)) : 0;
@@ -1677,7 +1708,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const availW = Math.max(10, localW - leftMargin - rightMargin);
   const availH = Math.max(10, localH - topMargin - bottomMargin);
 
-  // Authentic 2:1 brick paper aspect ratio (librocade brick-aspect=2)
   const brickAsp = Math.max(1, woven.brickAspect || woven.warpAspect || 2);
   const yFactor = isStaggered ? (1 / brickAsp) : 1.0;
   const cellW = Math.min(availW / nc, availH / (nr * yFactor));
@@ -1687,7 +1717,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   const ox = leftMargin + (availW - chartW) / 2;
   const oy = topMargin + (availH - chartH) / 2;
 
-  // Map distinct pattern colour indices to symbol indices for monochrome printing
   const symOfCi = new Map();
   if (mono) {
     let idx = 0;
@@ -1696,7 +1725,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
 
-  // Helper to draw upright text even when the draft is rotated 90 degrees
   const fillUpright = (text, x, y, align = 'center', baseline = 'middle') => {
     ctx.save();
     ctx.translate(x, y);
@@ -1713,7 +1741,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   if (rotate90) ctx.rotate(Math.PI / 2);
   ctx.translate(-localW / 2, -localH / 2);
 
-  // Zone A (Top): Warp-End Colour & Selvedge Stripe Strip
   if (showPegPlan && warpCol && warpCol.length === nc) {
     const wy = oy - warpStripH - 5;
     for (let c = 0; c < nc; c++) {
@@ -1735,7 +1762,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   ctx.rect(0, 0, chartW, chartH);
   ctx.clip();
 
-  // Pattern cells (colour or high-contrast monochrome symbols)
   if (!mono) {
     for (let r = 0; r < nr; r++) {
       const off = isStaggered ? 0.5 * (r & 1) : 0;
@@ -1770,7 +1796,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
 
-  // Cell grid lines
   ctx.strokeStyle = 'rgba(27, 38, 59, 0.22)';
   ctx.lineWidth = 0.5 / userScale;
   ctx.beginPath();
@@ -1794,7 +1819,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   }
   ctx.stroke();
 
-  // Sub-guides (every guides/2 when even) & major blue counting guides
   if (guides > 0) {
     if ((guides & 1) === 0 && guides >= 4) {
       const sub = guides / 2;
@@ -1828,7 +1852,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     ctx.stroke();
   }
 
-  // Front-face tie-down dots on Square lattice
   if (cellH * userScale >= 5.5 && opts.showFaceTies !== false && !isStaggered) {
     ctx.fillStyle = mono ? '#FFFFFF' : 'rgba(255, 255, 255, 0.88)';
     const dotR = Math.min(cellH * 0.20, cellW * 0.22);
@@ -1843,7 +1866,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     }
   }
 
-  // Optional tutorial highlight (OFF by default on working drafts)
   if (highlightPinzi && nc >= 12 && nr >= 10) {
     const midC = Math.floor(nc / 2);
     const rOdd = Math.floor(nr / 2) | 1;
@@ -1859,7 +1881,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     if (midC + 2 < nc) drawPin(midC + 2, '#E68A1E');
   }
 
-  // Optional \lisymmetry overlay: dashed green mirror axis + red outlined differing cells
   if (opts.symmetryReport && Array.isArray(opts.symmetryReport.mirrorDiffs)) {
     const rep = opts.symmetryReport;
     if (rep.mirrorAxisCol) {
@@ -1896,7 +1917,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     ctx.setLineDash([]);
   }
 
-  // Diagnostic Float Checker overlay (read-only amber/red highlight)
   const floatThreshold = Number(opts.floatThreshold) || 0;
   if (floatThreshold > 0) {
     const report = opts.floatReport || scanLongFloats(woven, floatThreshold);
@@ -1949,7 +1969,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
   ctx.strokeRect(0, 0, chartW, chartH);
   ctx.restore();
 
-  // Numbered counting axes (upright even when draft is rotated 90 degrees!)
   if (showNumbers && guides > 0) {
     const lblPx = Math.max(7, Math.min(10, Math.round(Math.min(cellW, cellH) * 1.4)));
     ctx.fillStyle = '#334155';
@@ -1975,7 +1994,6 @@ function renderDraft(ctx, woven, width, height, opts = {}) {
     ctx.fill();
   }
 
-  // Zone C (Right): Unaliased Bamboo Pick-Up Rod Matrix (<= 32 rods) or Upright Rod Numbers
   if (canRenderPegMatrix && pegCols > 0) {
     const px0 = ox + chartW + 6;
     const pCellW = pegStripW / pegCols;
@@ -2101,11 +2119,6 @@ function renderDraftCompare(ctx, wovenPinzi, wovenSkew, width, height, opts = {}
   ctx.restore();
 }
 
-/**
- * Render a 1:1 Actual-Size Print Check Swatch or 4x Macro Loupe (librocade v3.5 \liactualsize / \liviews).
- * Includes millimetre rulers along left & bottom edges and a 1 cm x 1 cm print verification square
- * when closeUp === 1.
- */
 function renderActualSizeSwatch(ctx, woven, width, height, opts = {}) {
   const zh = opts.zh !== false;
   const closeUp = Math.max(1, Number(opts.closeUp) || 1);
@@ -2123,7 +2136,6 @@ function renderActualSizeSwatch(ctx, woven, width, height, opts = {}) {
   const ox = Math.round((width - boxSize) / 2);
   const oy = topTitleH + Math.round((height - topTitleH - footH - boxSize) / 2);
 
-  // Compute exact pixel-per-stitch so the window displays (windowCm / closeUp) centimetres
   const shownCm = windowCm / closeUp;
   const pxPerCm = boxSize / shownCm;
   const targetP = pxPerCm * ts;
@@ -2133,7 +2145,6 @@ function renderActualSizeSwatch(ctx, woven, width, height, opts = {}) {
   );
   const scaleNeeded = Math.max(1, targetP / Math.max(0.5, baseFullP));
 
-  // Header
   ctx.fillStyle = '#1E242B';
   ctx.font = `700 ${Math.max(13, Math.round(width * 0.028))}px sans-serif`;
   ctx.textAlign = 'center';
@@ -2143,7 +2154,6 @@ function renderActualSizeSwatch(ctx, woven, width, height, opts = {}) {
     : (zh ? `1:1 实寸织样核对卡（${windowCm} × ${windowCm} cm）` : `1:1 Actual-Size Swatch (${windowCm} x ${windowCm} cm)`);
   ctx.fillText(hdr, width / 2, topTitleH * 0.55);
 
-  // Clipped cloth window
   ctx.save();
   ctx.beginPath();
   ctx.rect(ox, oy, boxSize, boxSize);
@@ -2163,12 +2173,10 @@ function renderActualSizeSwatch(ctx, woven, width, height, opts = {}) {
   });
   ctx.restore();
 
-  // Crisp window frame
   ctx.strokeStyle = '#1E2A3A';
   ctx.lineWidth = 1.4;
   ctx.strokeRect(ox, oy, boxSize, boxSize);
 
-  // Millimetre rulers along bottom and left edges
   const totalMm = Math.round(shownCm * 10);
   const mmPx = boxSize / Math.max(1, totalMm);
   ctx.strokeStyle = '#334155';
@@ -2199,7 +2207,6 @@ function renderActualSizeSwatch(ctx, woven, width, height, opts = {}) {
     ctx.fillText(`${cm}`, ox - 11, oy + boxSize - cm * pxPerCm);
   }
 
-  // 1 cm x 1 cm print calibration square (only when closeUp === 1)
   if (closeUp === 1 && pxPerCm >= 12 && pxPerCm <= footH * 0.9) {
     const sqX = ox;
     const sqY = height - footH * 0.82;
@@ -2261,7 +2268,7 @@ function renderPostcard(ctx, woven, width, height, blessingText, subtitle, bgSty
     mode: 'face',
     zoomLevel: 'full',
     fringe: true,
-    scaleBar: opts.scaleBar === false,
+    scaleBar: opts.scaleBar === true,
     autoRotateLandscape: false,
     bgStyle: 'transparent',
     highQuality: !!opts.highQuality,
@@ -2388,13 +2395,6 @@ function renderShareCard(ctx, woven, width, height, opts = {}) {
   ctx.restore();
 }
 
-/**
- * Render an Ultra-HD printable, numbered artisan weaving chart (up to 180x180 cells).
- * Upgraded to librocade v3.5 parity:
- *   * True 2:1 Pinzi brick paper ratio (1 / brickAspect, replacing legacy 0.82)
- *   * Optional monochrome printable symbol mode (opts.mono=true, booklet-print=mono)
- *   * Optional 90-degree loom reading rotation (opts.rotate90=true) with upright numbers
- */
 function renderArtisanChart(ctx, grid, width, height, opts = {}) {
   const { w: gw, h: gh, rows, nativePinzi } = grid;
   const pinzi = !!nativePinzi;
@@ -2417,7 +2417,6 @@ function renderArtisanChart(ctx, grid, width, height, opts = {}) {
   const availH = Math.max(40, height - headerH - footerH - marginY * 2);
   const yRatio = pinzi ? (1 / brickAspect) : 1.0;
 
-  // When rotate90 is on, grid rows run horizontally across width and columns run top-to-bottom
   const effWUnits = rotate90 ? (gh * yRatio) : gw;
   const effHUnits = rotate90 ? gw : (gh * yRatio);
   const cw = Math.min(availW / effWUnits, availH / effHUnits);
@@ -2429,7 +2428,6 @@ function renderArtisanChart(ctx, grid, width, height, opts = {}) {
 
   const textFont = '"PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif';
 
-  // Header title & grid spec
   ctx.fillStyle = '#1E242B';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -2505,7 +2503,6 @@ function renderArtisanChart(ctx, grid, width, height, opts = {}) {
     }
   }
 
-  // Fine 1-cell grid lines
   ctx.strokeStyle = mono ? '#9CA3AF' : '#D5DADF';
   ctx.lineWidth = Math.max(0.5, Math.min(1.2, cw * 0.05));
   ctx.beginPath();
@@ -2534,7 +2531,6 @@ function renderArtisanChart(ctx, grid, width, height, opts = {}) {
   }
   ctx.stroke();
 
-  // Medium 5-cell & bold 10-cell blue counting guides (LaTeX \lichartsvg)
   const majorStep = gw >= 40 ? 10 : 5;
   const subStep = gw >= 40 ? 5 : 0;
   if (subStep > 0) {
@@ -2575,7 +2571,6 @@ function renderArtisanChart(ctx, grid, width, height, opts = {}) {
   ctx.lineWidth = Math.max(2, width * 0.0012);
   ctx.strokeRect(ox, oy, chartW, chartH);
 
-  // Upright margin row & column numbers
   const numFontPx = Math.max(11, Math.min(22, Math.round(cw * (majorStep === 10 ? 1.4 : 0.9))));
   ctx.font = `600 ${numFontPx}px ${textFont}`;
   ctx.fillStyle = '#3A4656';
@@ -2601,9 +2596,8 @@ function renderArtisanChart(ctx, grid, width, height, opts = {}) {
     drawNum(c, px, oy + chartH + 10, 'center', 'top');
   }
 
-  ctx.restore(); // end rotated chart frame
+  ctx.restore();
 
-  // Bottom yarn legend with stitch counts (shows symbols in mono mode)
   const legY = height - footerH * 0.5;
   const swSize = Math.max(16, Math.round(width * 0.015));
   const legFont = Math.max(14, Math.round(width * 0.0135));

@@ -244,20 +244,16 @@ function resolveLayoutBudget(o, nr, hasLowerBand, hasUpperBand) {
     layoutSide(eff, hasUpperBand, eff.companionBand).used
   );
 
-  // Fine-thread enrichment (nr >= 176, e.g. 0.042 cm / 24 stitches/cm):
-  // add whole counted tiers so borders maintain visual weight beside large motifs.
-  if (nr >= 176 && hasAnyBand) {
-    if (2 * sideMax() < 0.38 * nr) {
+  // Fine-thread enrichment (nr >= 188, e.g. 0.042 cm / 24 stitches/cm):
+  // add a single inner/outer chain tier only if needed, keeping sidebands sleek.
+  if (nr >= 188 && hasAnyBand) {
+    if (2 * sideMax() < 0.32 * nr) {
       if (eff.chainRows === 'none') eff.chainRows = 'inner';
-      else if (eff.chainRows === 'inner') eff.chainRows = 'both';
-    }
-    if (2 * sideMax() < 0.44 * nr && o.density !== 'sparse') {
-      eff.companionBand = true;
     }
   }
 
-  // Coarse-thread protection: keep 2 * side <= 54% of nr AND leave >= 34 rows for the pane.
-  const maxSide = Math.max(14, Math.floor(Math.min(0.27 * nr, (nr - 34) / 2)));
+  // Keep sidebands compact (~24% per side) so the central motif field has more room.
+  const maxSide = Math.max(14, Math.floor(Math.min(0.24 * nr, (nr - 38) / 2)));
   if (sideMax() > maxSide && eff.companionBand) eff.companionBand = false;
   if (sideMax() > maxSide && eff.chainRows === 'both') eff.chainRows = 'inner';
   if (sideMax() > maxSide && eff.chainRows === 'inner') eff.chainRows = 'none';
@@ -576,9 +572,9 @@ function composeLatexLayout(panel, cols, opts) {
       opts.drawPane(paneLow, paneHigh);
     } else {
       figurePane(yPaneLow, yPaneHigh, yCentre, paneRows, eff.paneEdge);
+      if (eff.paneEdge !== 'none') paneEdgeRow(yPaneLow, yPaneHigh);
+      if (opts.seeds) seedLattice(paneLow, paneHigh, info.unit || 3);
     }
-    if (eff.paneEdge !== 'none') paneEdgeRow(yPaneLow, yPaneHigh);
-    if (opts.seeds) seedLattice(paneLow, paneHigh, info.unit || 3);
   } else {
     info.noPane = true;
   }
@@ -1111,6 +1107,19 @@ function composeLatexLayout(panel, cols, opts) {
     const bend = opts.chainRows !== 'none' ? 8 : 2;
     const blo = bend;
     const bhi = nr - bend;
+    if (opts.drawPane) {
+      opts.drawPane(blo, bhi - 1);
+      if (opts.chainRows !== 'none') {
+        const off = randInt(0, 3);
+        chainRow(3.5, off);
+        chainRow(nr - 3.5, off);
+      }
+      selvedgeStripes();
+      return {
+        layout: 'belt', unit: u, nFigures: 0, figureRows: [], pitch: 0,
+        cells: [], cellWidth: bw, paneLo: blo, paneHi: bhi - 1, edgeRows: 0
+      };
+    }
     const bslot = 15.4 * u + (bsrows + 2);
     const nFigures = Math.max(1, Math.floor((bhi - blo + (bsrows + 2)) / bslot));
     const pitch = (bhi - blo) / nFigures;

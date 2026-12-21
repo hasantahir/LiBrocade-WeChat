@@ -329,7 +329,6 @@ function drawBand(grid, nc, nr, bandId, yMid, colStart, colEnd, threadSlots, off
           }
         }
       } else {
-        // Full 15-row diamondchain with inner lozenges, bay wedges & outer bead rails
         const p = full ? (pinzi ? 10 : 14) : (pinzi ? 6 : 8);
         const u = Math.abs(wrapSym(rx, p));
         const d = pinzi ? (Math.round(2 * u) + ay) : (u + ay);
@@ -351,7 +350,6 @@ function drawBand(grid, nc, nr, bandId, yMid, colStart, colEnd, threadSlots, off
     }
   }
 }
-
 
 function drawBraidBorder(grid, nc, nr, r0, colStart, colEnd, cA, cB) {
   for (let dr = 0; dr < 2; dr++) {
@@ -996,6 +994,7 @@ function composePanel(state, customMotif) {
       const paneMidC = Math.floor(nc / 2);
       const centreMode = state.centreMode || (format === 'allover' ? 'diamonds' : (state.ikat ? 'ikat' : 'figures'));
       const fieldDensity = state.fieldDensity || 'medium';
+      const seedColOff = mod(seed, 3);
 
       if (centreMode === 'diamonds') {
         const pX = pinziPane
@@ -1379,7 +1378,7 @@ function composePanel(state, customMotif) {
         figures: heroCustom ? ['custom'] : seqIn,
         nCells: heroCustom ? 1 : (state.nCells || (format === 'belt' ? 0 : Math.max(1, Math.min(6, seqIn.length > 1 ? seqIn.length : 4)))),
         figureScale: state.figureScale || 1,
-        seeds: !!state.paneSeeds || densityL === 'rich',
+        seeds: centreModeL === 'figures' && (!!state.paneSeeds || densityL === 'rich'),
         rng,
         extraBand: (name, yMid, off) => drawBand(grid, nc, nr, name, yMid, cLo, cHi, bandSlots, off, !!state.symmetryLR, lattice, 7),
         stampCustom: (cx, cy, flip, maxW, maxH) => stampFitted('custom', Math.floor(cx), Math.floor(cy), maxW, maxH, customSlots, flip < 0),
@@ -1503,7 +1502,7 @@ function composePanel(state, customMotif) {
       for (let r = 0; r < nr; r++) {
         const idx = c * nr + r;
         const cur = grid[idx];
-        const isPat = cur > 0 && !isGround[cur];
+        const isPat = (cur > 0 && !isGround[cur]) || warpDyed[idx] > 0;
         gground[idx] = loIdx;
         warpDyed[idx] = 0;
         grid[idx] = isPat ? upIdx : loIdx;
@@ -2729,7 +2728,7 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth', opts = {}) {
   const W = nc * Px;
   const H = nr * Py;
   const pad = opts.padding !== undefined ? opts.padding : 10;
-  const showScaleBar = opts.scaleBar !== true;
+  const showScaleBar = opts.scaleBar === true;
   const scaleBarH = showScaleBar ? 22 : 0;
   const svgW = Math.round(W + pad * 2);
   const svgH = Math.round(H + pad * 2 + scaleBarH);
@@ -3192,12 +3191,11 @@ function composeBandPreview(bandId, paletteId, seed = 21) {
     composeLatexLayout({ nc, nr, lattice: 'pinzi', grid, gground, isGround, warpCol, warpDyed },
       { ground: 1, centre: 1, threads: bandSlots, figThreads: bandSlots },
       { layout: 'band', band: bandId, bandY: 8.5, bandOff: 0, xs: 0, rng: makeRng(seed) });
-    } else {
-      drawBraidBorder(grid, nc, nr, 0, 1, nc - 1, bandSlots[0], bandSlots[1 % bandSlots.length]);
-      drawBand(grid, nc, nr, bandId || 'crosses', 8, 1, nc - 1, bandSlots, 0, true, 'pinzi', 4);
-      drawBraidBorder(grid, nc, nr, nr - 3, 1, nc - 1, bandSlots[0], bandSlots[1 % bandSlots.length]);
-    }
-  
+  } else {
+    drawBraidBorder(grid, nc, nr, 0, 1, nc - 1, bandSlots[0], bandSlots[1 % bandSlots.length]);
+    drawBand(grid, nc, nr, bandId || 'crosses', 8, 1, nc - 1, bandSlots, 0, true, 'pinzi', 4);
+    drawBraidBorder(grid, nc, nr, nr - 3, 1, nc - 1, bandSlots[0], bandSlots[1 % bandSlots.length]);
+  }
   return {
     nc, nr, grid, gground, warpDyed, warpCol, colours, isGround,
     lattice: 'pinzi', format: 'band', paletteId: pal.id, paneLo: 0, paneHi: nr - 1, seed

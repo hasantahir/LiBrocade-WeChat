@@ -1,9 +1,13 @@
+page {
+  background: #F2ECE2;
+}
+
 .studio-root {
   position: relative;
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: #ECE7DF;
+  background: #F2ECE2;
 }
 
 .full-canvas {
@@ -17,10 +21,10 @@
 /* DevTools 2.x simulator workaround: keep native Canvas 2D clear of floating UI & sheets (real devices unaffected) */
 .full-canvas-devtools {
   position: fixed;
-  top: 128px;
-  left: 12px;
-  right: 78px;
-  bottom: 216px;
+  top: 104px;
+  left: 0;
+  right: 0;
+  bottom: 92px;
   width: auto;
   height: auto;
 }
@@ -2593,4 +2597,465 @@
   opacity: 1;
   pointer-events: auto;
   transform: none;
+}
+
+
+/* ============================================================================
+ * CANVAS-FIRST 3-ZONE STUDIO REDESIGN (Museum-Mat Neutral Chrome + Max Canvas)
+ * ============================================================================ */
+.ui-chrome {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.ui-chrome-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Segmented Cloth | Draft Toggle (Top-Left) */
+.seg-mode-pill {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(246, 242, 234, 0.88);
+  border: 1px solid rgba(34, 37, 42, 0.11);
+  box-shadow: 0 3px 10px rgba(34, 28, 20, 0.06);
+  backdrop-filter: blur(12px);
+}
+.seg-mode-opt {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #5C5750;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.seg-mode-opt-active {
+  background: #24211E;
+  color: #FAF6EE;
+}
+
+/* Calm Neutral Top Icons + Single Primary Export Pill */
+.calm-icon-pill {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #2C2925;
+  background: rgba(246, 242, 234, 0.88);
+  border: 1px solid rgba(34, 37, 42, 0.11);
+  box-shadow: 0 3px 10px rgba(34, 28, 20, 0.06);
+}
+.calm-icon-pill-active {
+  background: #24211E;
+  color: #FAF6EE;
+}
+.top-export-pill {
+  padding: 0 13px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFFDF9;
+  background: #B7473A;
+  box-shadow: 0 4px 12px rgba(183, 71, 58, 0.24);
+  white-space: nowrap;
+}
+
+/* Quiet Borderless Spec Metadata Line (no white pill clutter) */
+.quiet-spec-line {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  color: rgba(44, 41, 37, 0.56);
+  z-index: 18;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Single Compact Translucent View Chip (bottom-right of canvas) */
+.canvas-view-corner {
+  position: fixed;
+  right: 24rpx;
+  bottom: calc(136rpx + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10rpx;
+  z-index: 20;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.view-chip {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6rpx;
+  padding: 10rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(246, 242, 234, 0.86);
+  border: 1.5rpx solid rgba(34, 37, 42, 0.12);
+  box-shadow: 0 6rpx 16rpx rgba(34, 28, 20, 0.08);
+  color: #2C2925;
+}
+.view-chip-active {
+  background: rgba(36, 33, 30, 0.90);
+  color: #FAF6EE;
+  border-color: transparent;
+}
+.view-chip-ico {
+  font-size: 22rpx;
+  line-height: 1;
+}
+.view-chip-lbl {
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+/* Desktop hover-friendly +/- zoom pill beside View chip */
+.desktop-zoom-pill {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(246, 242, 234, 0.90);
+  border: 1px solid rgba(34, 37, 42, 0.12);
+  overflow: hidden;
+}
+.desktop-zoom-btn {
+  width: 30px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #2C2925;
+  cursor: pointer;
+}
+.desktop-zoom-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(34, 37, 42, 0.12);
+}
+
+/* Sleek Floating Popovers (Overflow Menu & View Menu) */
+.popover-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 28;
+}
+.studio-popover {
+  position: fixed;
+  z-index: 30;
+  min-width: 280rpx;
+  padding: 10rpx 0;
+  border-radius: 22rpx;
+  background: rgba(252, 249, 243, 0.97);
+  border: 1.5rpx solid rgba(34, 37, 42, 0.10);
+  box-shadow: 0 14rpx 36rpx rgba(28, 22, 16, 0.14);
+}
+.view-popover {
+  right: 24rpx;
+  bottom: calc(206rpx + env(safe-area-inset-bottom));
+}
+.pop-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14rpx;
+  padding: 16rpx 24rpx;
+  color: #24211E;
+  font-size: 24rpx;
+  font-weight: 500;
+}
+.pop-row-on {
+  color: #B7473A;
+  font-weight: 700;
+}
+.pop-ico {
+  width: 30rpx;
+  text-align: center;
+  font-size: 24rpx;
+  opacity: 0.78;
+}
+.pop-lbl {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+}
+.pop-share-btn {
+  width: 100% !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  line-height: normal !important;
+  font-weight: 500 !important;
+}
+.pop-share-btn::after {
+  border: none !important;
+}
+.pop-divider {
+  height: 1rpx;
+  margin: 6rpx 20rpx;
+  background: rgba(34, 37, 42, 0.08);
+}
+
+/* Slim Single Bottom Dock with Monochrome Geometric Craft Icons */
+.dock-wrap {
+  left: 40rpx;
+  right: 40rpx;
+  bottom: calc(18rpx + env(safe-area-inset-bottom));
+}
+.dock-pill {
+  border-radius: 34rpx;
+  padding: 12rpx 10rpx;
+  background: rgba(250, 247, 241, 0.92);
+  border: 1.5rpx solid rgba(34, 37, 42, 0.09);
+  box-shadow: 0 8rpx 26rpx rgba(28, 22, 16, 0.08);
+}
+.dock-item {
+  width: 136rpx;
+  padding: 4rpx 0;
+}
+.dock-lbl {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #46423D;
+  margin-top: 6rpx;
+}
+.dock-item-active .dock-lbl {
+  color: #B7473A;
+}
+
+/* Crisp 1.5px Monochrome Geometric Icons (replaces bright consumer emojis) */
+.dock-glyph {
+  width: 32rpx;
+  height: 32rpx;
+  position: relative;
+  box-sizing: border-box;
+  border-color: #2C2925;
+}
+.dock-item-active .dock-glyph {
+  border-color: #B7473A;
+}
+.dock-glyph-style {
+  border: 3rpx solid currentColor;
+  border-radius: 6rpx;
+  color: #2C2925;
+}
+.dock-glyph-style::after {
+  content: '';
+  position: absolute;
+  left: 4rpx;
+  right: 4rpx;
+  top: 8rpx;
+  height: 3rpx;
+  background: currentColor;
+  box-shadow: 0 8rpx 0 currentColor;
+}
+.dock-glyph-centre {
+  width: 24rpx;
+  height: 24rpx;
+  margin: 4rpx;
+  border: 3rpx solid currentColor;
+  transform: rotate(45deg);
+  color: #2C2925;
+}
+.dock-glyph-centre::after {
+  content: '';
+  position: absolute;
+  left: 5rpx;
+  top: 5rpx;
+  width: 8rpx;
+  height: 8rpx;
+  background: currentColor;
+}
+.dock-glyph-craft {
+  border-top: 3rpx solid currentColor;
+  border-bottom: 3rpx solid currentColor;
+  color: #2C2925;
+}
+.dock-glyph-craft::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin-top: -1.5rpx;
+  height: 3rpx;
+  background: currentColor;
+}
+.dock-glyph-craft::after {
+  content: '';
+  position: absolute;
+  left: 8rpx;
+  top: 4rpx;
+  width: 8rpx;
+  height: 8rpx;
+  border-radius: 50%;
+  background: #FAF7F1;
+  border: 3rpx solid currentColor;
+  box-shadow: 10rpx 12rpx 0 -1rpx #FAF7F1, 10rpx 12rpx 0 2rpx currentColor;
+}
+.dock-item-active .dock-glyph-style,
+.dock-item-active .dock-glyph-centre,
+.dock-item-active .dock-glyph-craft {
+  color: #B7473A;
+}
+.dock-yarn-dot {
+  width: 32rpx;
+  height: 32rpx;
+  border-width: 5rpx;
+}
+
+/* Full-width Draft Controls above Slim Dock */
+.draft-controls-wrap {
+  left: 24rpx;
+  right: 148rpx;
+  bottom: calc(136rpx + env(safe-area-inset-bottom));
+}
+
+/* Quick Save & Share bar at top of Export sheet */
+.export-quick-bar {
+  display: flex;
+  flex-direction: row;
+  gap: 12rpx;
+  margin-bottom: 14rpx;
+}
+.export-quick-btn {
+  flex: 1;
+  height: 64rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #24211E;
+  background: rgba(36, 33, 30, 0.06);
+  border: 1.5rpx solid rgba(36, 33, 30, 0.10);
+  margin: 0 !important;
+  padding: 0 12rpx !important;
+  line-height: normal !important;
+}
+.export-quick-share {
+  color: #0D7A43;
+  background: rgba(13, 122, 67, 0.08);
+  border-color: rgba(13, 122, 67, 0.18);
+}
+.export-quick-share::after {
+  border: none !important;
+}
+
+/* Landscape & Wide Desktop adaptations */
+.is-landscape .canvas-view-corner {
+  right: 14px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.is-landscape .view-popover {
+  right: 14px;
+  bottom: calc(52px + env(safe-area-inset-bottom));
+}
+.studio-root.is-wide-desktop.has-sheet .canvas-view-corner {
+  right: 430px;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.studio-root.is-wide-desktop.has-sheet .view-popover {
+  right: 430px;
+}
+
+/* Quiet 1-Row View Control Strip (cleanly below canvas & above slim bottom dock) */
+.quiet-spec-line {
+  line-height: 18px;
+  height: 18px;
+}
+
+.view-strip-wrap {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(58px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  z-index: 22;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.view-strip-bar {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(250, 247, 241, 0.86);
+  border: 1px solid rgba(34, 37, 42, 0.10);
+  box-shadow: 0 3px 10px rgba(28, 22, 16, 0.05);
+}
+
+.view-strip-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #4A4640;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.view-strip-btn-on {
+  background: #24211E;
+  color: #FAF6EE;
+}
+
+.view-strip-zoom {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.view-strip-sep {
+  width: 1px;
+  height: 12px;
+  background: rgba(34, 37, 42, 0.10);
+  margin: 0 2px;
+}
+
+.dock-wrap {
+  bottom: calc(4px + env(safe-area-inset-bottom));
+}
+
+.draft-controls-wrap {
+  left: 14px;
+  right: 14px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+.is-landscape .view-strip-wrap {
+  left: auto;
+  right: 14px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.studio-root.is-wide-desktop.has-sheet .view-strip-wrap {
+  right: 430px;
+  left: 0;
 }

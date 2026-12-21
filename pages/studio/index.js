@@ -130,6 +130,9 @@ Page({
     isWideDesktop: false,
     isMac: false,
     isRotated: false,
+    uiZen: false,
+    showMoreMenu: false,
+    showViewMenu: false,
     canUndo: false,
     showSharedBanner: false,
     hasPreviousDraft: false,
@@ -702,9 +705,13 @@ Page({
           const woven = this.lastWoven || app.buildCurrentWoven();
           const panel = woven && woven.panel;
           patch.dialectVariants = DIALECT_COLORWAYS.map((dc) => {
-            const targetPal = PALETTES[dc.paletteId] || pal;
+            const palId = dc.paletteId || dc.id;
+            const targetPal = PALETTES[palId] || pal;
             return {
               ...dc,
+              paletteId: palId,
+              nameZh: (targetPal && targetPal.nameZh) || dc.roleZh || dc.dialectZh || '',
+              nameEn: (targetPal && targetPal.nameEn) || dc.roleEn || dc.dialectEn || '',
               thumb: panel ? renderColorwayThumb(panel, targetPal, 64) : ''
             };
           });
@@ -806,9 +813,8 @@ Page({
           const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, wovenDraft.panel.nc * 0.072) : Math.max(5.5, wovenDraft.panel.nr * 0.068));
           const spanW = (wovenDraft.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (wovenDraft.warpAspect || 0.8);
           const spanH = wovenDraft.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
-          const autoRot = isLand && h < 500 && (wovenDraft.panel.weaveDir !== 'vertical') && (spanH > spanW);
-          const autoRot = false;
-          const rotate90 = this.manualRotate === true;
+          const autoRot = (!isLand && spanW > spanH) || (isLand && h < 500 && spanH > spanW);
+          const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
 
           const totalRows = wovenDraft.panel.nr;
           const draftPanelMode = this.data.draftPanelMode || '';
@@ -817,8 +823,8 @@ Page({
           const floatThreshold = this.data.floatThreshold || 0;
           const floatReport = scanLongFloats(wovenDraft, floatThreshold > 0 ? floatThreshold : 5);
           const highlightRodId = draftPanelMode === 'rods' ? (this.data.highlightRodId || 0) : 0;
-          const topInset = this.data.isDevtools ? 4 : ((this.data.navTop || 48) + (this.data.navHeight || 32) + 42);
-          const baseBottom = this.data.isDevtools ? 4 : (148 + (draftStepMode ? 44 : 0));
+          const topInset = this.data.isDevtools ? 4 : ((this.data.navTop || 48) + (this.data.navHeight || 32) + 30);
+          const baseBottom = this.data.isDevtools ? 4 : (120 + (draftStepMode ? 44 : 0));
           const subPanelExtra = this.data.isDevtools ? 0 : (draftPanelMode === 'cross' ? 136 : (draftPanelMode === 'rods' ? 92 : 0));
           const draftLayout = renderDraft(ctx, wovenDraft, w, h, {
             draftMode,
@@ -869,9 +875,15 @@ Page({
         const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, woven.panel.nc * 0.072) : Math.max(5.5, woven.panel.nr * 0.068));
         const spanW = (woven.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (woven.warpAspect || 0.8);
         const spanH = woven.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
-        const autoRot = isLand && h < 500 && (woven.panel.weaveDir !== 'vertical') && (spanH > spanW);
+        const autoRot = (!isLand && spanW > spanH) || (isLand && h < 500 && spanH > spanW);
         const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
         const highlightSlot = (activeSheet === 'motif' && app.globalData.design.centreMode === 'figures') ? activeSlot : -1;
+        const clothPadTop = this.data.isDevtools
+          ? 6
+          : (this.data.uiZen ? 18 : ((this.data.navTop || 48) + (this.data.navHeight || 32) + 32));
+        const clothPadBot = this.data.isDevtools
+          ? 4
+          : (this.data.uiZen ? 12 : (isLand ? 58 : 106));
 
         const layout = renderCloth(ctx, woven, w, h, {
           mode: viewMode,
@@ -880,6 +892,12 @@ Page({
           rotate90,
           userScale: this.userScale,
           fringe: zoomLevel === 'full' && this.userScale <= 1.25,
+          scaleBar: false,
+          showMacroInset: !this.data.uiZen && !this.isInteracting,
+          zh,
+          padTop: clothPadTop,
+          padBot: clothPadBot,
+          padX: isLand ? 14 : 4,
           revealRatio,
           panX: this.panX,
           panY: this.panY,
@@ -1038,7 +1056,7 @@ Page({
     if (this.shareRenderTimer) { clearTimeout(this.shareRenderTimer); this.shareRenderTimer = null; }
     const key = e.currentTarget.dataset.sheet;
     const hadSheet = !!this.data.activeSheet;
-    const patch = { activeSheet: key, sheetTitle: this.getSheetTitle(key) };
+    const patch = { activeSheet: key, sheetTitle: this.getSheetTitle(key), showMoreMenu: false, showViewMenu: false, uiZen: false };
     if (key === 'style') {
       patch.recentDesigns = storage.loadRecentDesigns();
     }
@@ -1087,12 +1105,11 @@ Page({
   },
 
   onCloseSheet() {
-    const wasMotif = this.data.activeSheet === 'motif';
     const wasOpen = !!this.data.activeSheet;
-    this.setData({ activeSheet: '' }, () => {
-      if (this.data.isWideDesktop && wasOpen) {
-        setTimeout(() => this.resizeAndRedraw(), 90);
-      } else if (wasMotif) {
+    this.setData({ activeSheet: '', showMoreMenu: false, showViewMenu: false }, () => {
+      if ((this.data.isWideDesktop || this.data.isDevtools) && wasOpen) {
+        setTimeout(() => this.resizeAndRedraw(), 60);
+      } else if (wasOpen) {
         this.redraw(1);
       }
     });
@@ -1140,6 +1157,10 @@ Page({
       }
     }
 
+    if (this.data.showMoreMenu || this.data.showViewMenu) {
+      this.setData({ showMoreMenu: false, showViewMenu: false });
+      return;
+    }
     if (this.data.activeSheet) {
       this.onCloseSheet();
       return;
@@ -1171,11 +1192,21 @@ Page({
 
     const now = Date.now();
     if (now - this.lastTapTime < 280) {
+      if (this._zenTapTimer) { clearTimeout(this._zenTapTimer); this._zenTapTimer = null; }
       app.haptic();
       this.panX = 0;
       this.panY = 0;
       this.userScale = 1.0;
-      this.redraw(1);
+      this.setData({ uiZen: false }, () => this.redraw(1));
+    } else {
+      if (this._zenTapTimer) clearTimeout(this._zenTapTimer);
+      this._zenTapTimer = setTimeout(() => {
+        this._zenTapTimer = null;
+        if (this.data.activeSheet || this.data.showMoreMenu || this.data.showViewMenu) return;
+        const nextZen = !this.data.uiZen;
+        this.gestureSnapshot = null;
+        this.setData({ uiZen: nextZen }, () => this.redraw(1));
+      }, 290);
     }
     this.lastTapTime = now;
   },
@@ -1200,7 +1231,79 @@ Page({
     });
   },
 
-  // -------------------- CANVAS CONTROLS & ROW-BY-ROW DRAFT STEPPER --------------------
+  // -------------------- CANVAS CONTROLS, POPOVERS & ROW-BY-ROW DRAFT STEPPER --------------------
+
+  onToggleMoreMenu() {
+    app.haptic();
+    const zh = this.data.zh;
+    const isDesk = !!this.data.isDesktop;
+    if (typeof wx !== 'undefined' && typeof wx.showActionSheet === 'function') {
+      const items = zh
+        ? ['保存到「我的」', '品字格手绘草稿', isDesk ? '导入本地图片' : '拍照识纹', '随机织造灵感', '切换 English', '织机使用说明']
+        : ['Save to Mine', 'Edit Sketch', isDesk ? 'Import Image' : 'Scan Pattern', 'Surprise Me', 'Switch to 中文', 'Loom Guide'];
+      wx.showActionSheet({
+        itemList: items,
+        success: (res) => {
+          const idx = res && res.tapIndex;
+          if (idx === 0) this.onSaveToMine();
+          else if (idx === 1) this.onGoDoodle();
+          else if (idx === 2) this.onGoPhoto();
+          else if (idx === 3) this.onSurprise();
+          else if (idx === 4) this.onToggleLang();
+          else if (idx === 5) this.onOpenTutorial();
+        }
+      });
+      return;
+    }
+    this.setData({
+      showMoreMenu: !this.data.showMoreMenu,
+      showViewMenu: false,
+      uiZen: false
+    });
+  },
+
+  onToggleViewMenu() {
+    app.haptic();
+    this.setData({
+      showViewMenu: !this.data.showViewMenu,
+      showMoreMenu: false,
+      uiZen: false
+    });
+  },
+
+  onClosePopovers() {
+    if (this.data.showMoreMenu || this.data.showViewMenu) {
+      this.setData({ showMoreMenu: false, showViewMenu: false });
+    }
+  },
+
+  onSetViewModeCloth() {
+    if (this.data.viewMode !== 'draft') return;
+    this.setData({ showViewMenu: false, showMoreMenu: false });
+    this.onToggleDraft();
+  },
+
+  onSetViewModeDraft() {
+    if (this.data.viewMode === 'draft') return;
+    this.setData({ showViewMenu: false, showMoreMenu: false });
+    this.onToggleDraft();
+  },
+
+  onMenuAction(e) {
+    const act = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.act;
+    this.setData({ showMoreMenu: false, showViewMenu: false });
+    if (act === 'lang') this.onToggleLang();
+    else if (act === 'surprise') this.onSurprise();
+    else if (act === 'tutorial') this.onOpenTutorial();
+    else if (act === 'save') this.onSaveToMine();
+    else if (act === 'doodle') this.onGoDoodle();
+    else if (act === 'photo') this.onGoPhoto();
+    else if (act === 'rotate') this.onToggleRotate();
+    else if (act === 'zoom') this.onCycleZoom();
+    else if (act === 'back') this.onToggleBack();
+    else if (act === 'style') this.onCycleRenderStyle();
+    else if (act === 'reset') this.onResetView();
+  },
 
   onToggleRotate() {
     app.haptic();
@@ -1465,12 +1568,26 @@ Page({
       cctx.setTransform(cacheDpr, 0, 0, cacheDpr, 0, 0);
       cctx.clearRect(0, 0, w, h);
       // Always render FULL uncropped cloth at 1.0x with transparent backdrop so zooming OUT never clips!
+      const isLandC = w > h;
+      const cachePadTop = this.data.isDevtools
+        ? 6
+        : (this.data.uiZen ? 18 : ((this.data.navTop || 48) + (this.data.navHeight || 32) + 32));
+      const cachePadBot = this.data.isDevtools
+        ? 4
+        : (this.data.uiZen ? 12 : (isLandC ? 58 : 106));
       const info = renderCloth(cctx, woven, w, h, {
         mode: viewMode,
+        renderStyle: this.data.renderStyle || 'stitch',
         zoomLevel,
         rotate90,
         userScale: 1.0,
         fringe: zoomLevel === 'full',
+        scaleBar: false,
+        showMacroInset: false,
+        centerYOverride: this.lastBaseCenterY,
+        padTop: cachePadTop,
+        padBot: cachePadBot,
+        padX: isLandC ? 14 : 4,
         revealRatio: 1,
         panX: 0,
         panY: 0,
@@ -1514,7 +1631,7 @@ Page({
           const newCY = snap.baseCenterY + this.panY;
 
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.fillStyle = '#DCD1BE';
+          ctx.fillStyle = '#F2ECE2';
           ctx.fillRect(0, 0, w, h);
           ctx.save();
           ctx.translate(newCX, newCY);
@@ -1537,23 +1654,33 @@ Page({
     }
   },
 
+  getTouchPt(t) {
+    if (!t) return { x: 0, y: 0 };
+    return {
+      x: t.x !== undefined ? t.x : (t.clientX !== undefined ? t.clientX : (t.pageX || 0)),
+      y: t.y !== undefined ? t.y : (t.clientY !== undefined ? t.clientY : (t.pageY || 0))
+    };
+  },
+
   onCanvasTouchStart(e) {
     if ((this.data.viewMode === 'draft' && this.data.draftMode === 'compare') || !e.touches) return;
     if (this.interactEndTimer) { clearTimeout(this.interactEndTimer); this.interactEndTimer = null; }
     if (e.touches.length >= 2) {
-      const dx = e.touches[0].x - e.touches[1].x;
-      const dy = e.touches[0].y - e.touches[1].y;
+      const p0 = this.getTouchPt(e.touches[0]);
+      const p1 = this.getTouchPt(e.touches[1]);
+      const dx = p0.x - p1.x;
+      const dy = p0.y - p1.y;
       this.pinchStartDist = Math.max(12, Math.hypot(dx, dy));
       this.pinchStartScale = this.userScale;
-      this.pinchMidX = 0.5 * (e.touches[0].x + e.touches[1].x);
-      this.pinchMidY = 0.5 * (e.touches[0].y + e.touches[1].y);
+      this.pinchMidX = 0.5 * (p0.x + p1.x);
+      this.pinchMidY = 0.5 * (p0.y + p1.y);
       this.pinchStartPanX = this.panX;
       this.pinchStartPanY = this.panY;
       this.lastTouch = null;
       this.isInteracting = true;
     } else if (e.touches.length === 1) {
       this.pinchStartDist = 0;
-      this.lastTouch = { x: e.touches[0].x, y: e.touches[0].y };
+      this.lastTouch = this.getTouchPt(e.touches[0]);
     }
   },
 
@@ -1561,11 +1688,13 @@ Page({
     if ((this.data.viewMode === 'draft' && this.data.draftMode === 'compare') || !e.touches) return;
     if (e.touches.length >= 2) {
       // 2-finger pinch strictly zooms IN & OUT around the midpoint between both fingers
-      const dx = e.touches[0].x - e.touches[1].x;
-      const dy = e.touches[0].y - e.touches[1].y;
+      const p0 = this.getTouchPt(e.touches[0]);
+      const p1 = this.getTouchPt(e.touches[1]);
+      const dx = p0.x - p1.x;
+      const dy = p0.y - p1.y;
       const dist = Math.max(12, Math.hypot(dx, dy));
-      const mx = 0.5 * (e.touches[0].x + e.touches[1].x);
-      const my = 0.5 * (e.touches[0].y + e.touches[1].y);
+      const mx = 0.5 * (p0.x + p1.x);
+      const my = 0.5 * (p0.y + p1.y);
       if (this.pinchStartDist <= 0) {
         this.pinchStartDist = dist;
         this.pinchStartScale = this.userScale;
@@ -1576,12 +1705,12 @@ Page({
         this.lastTouch = null;
       }
       this.isInteracting = true;
-      const nextScale = Math.max(0.55, Math.min(4.0, this.pinchStartScale * (dist / this.pinchStartDist)));
+      const nextScale = Math.max(0.5, Math.min(6.0, this.pinchStartScale * (dist / this.pinchStartDist)));
       const sRatio = nextScale / Math.max(0.1, this.pinchStartScale);
       const cx0 = this.canvasW / 2;
       const cy0 = this.lastBaseCenterY || (this.canvasH / 2);
-      const maxPanX = Math.max(180, this.canvasW * 0.55 * nextScale);
-      const maxPanY = Math.max(180, this.canvasH * 0.48 * nextScale);
+      const maxPanX = Math.max(180, this.canvasW * 0.65 * nextScale);
+      const maxPanY = Math.max(180, this.canvasH * 0.55 * nextScale);
 
       this.userScale = nextScale;
       this.panX = Math.max(-maxPanX, Math.min(maxPanX, (mx - cx0) - (this.pinchMidX - cx0 - this.pinchStartPanX) * sRatio));
@@ -1589,17 +1718,17 @@ Page({
       this.blitGestureFrame();
     } else if (e.touches.length === 1 && this.lastTouch && this.pinchStartDist === 0) {
       // 1-finger drag pans smoothly across the cloth (4px deadzone prevents micro-jiggle on tap)
-      const t = e.touches[0];
-      const ddx = t.x - this.lastTouch.x;
-      const ddy = t.y - this.lastTouch.y;
+      const pt = this.getTouchPt(e.touches[0]);
+      const ddx = pt.x - this.lastTouch.x;
+      const ddy = pt.y - this.lastTouch.y;
       if (!this.isInteracting && Math.hypot(ddx, ddy) < 4) return;
       if (Math.abs(ddx) + Math.abs(ddy) < 0.8) return;
       this.isInteracting = true;
-      const maxPanX = Math.max(180, this.canvasW * 0.55 * this.userScale);
-      const maxPanY = Math.max(180, this.canvasH * 0.48 * this.userScale);
+      const maxPanX = Math.max(180, this.canvasW * 0.65 * this.userScale);
+      const maxPanY = Math.max(180, this.canvasH * 0.55 * this.userScale);
       this.panX = Math.max(-maxPanX, Math.min(maxPanX, this.panX + ddx));
       this.panY = Math.max(-maxPanY, Math.min(maxPanY, this.panY + ddy));
-      this.lastTouch = { x: t.x, y: t.y };
+      this.lastTouch = pt;
       this.blitGestureFrame();
     }
   },
@@ -1609,7 +1738,7 @@ Page({
     if (remaining === 1) {
       // Clean handoff from 2-finger pinch to 1-finger pan with zero jump
       this.pinchStartDist = 0;
-      this.lastTouch = { x: e.touches[0].x, y: e.touches[0].y };
+      this.lastTouch = this.getTouchPt(e.touches[0]);
       return;
     }
     this.lastTouch = null;
@@ -1678,6 +1807,7 @@ Page({
     app.haptic();
     this.pushUndoSnapshot();
     const mode = e.currentTarget.dataset.mode;
+    if (!mode) return;
     const d = app.globalData.design;
     if (String(d.format || '').startsWith('heritage_')) {
       d.format = 'panel';
@@ -1686,9 +1816,13 @@ Page({
     d.ikat = mode === 'ikat';
     if (mode === 'ikat') d.technique = 'ikat';
     else if (d.technique === 'ikat') d.technique = 'brocade';
-    this.syncState();
+    if (this.data.viewMode === 'draft' && this.data.draftMode === 'compare' && mode !== 'figures') {
+      this.setData({ draftMode: 'pinzi' });
+    }
+    this.gestureSnapshot = null;
+    this.syncState('motif');
     this.redraw(1);
-    this.queuePersist();
+    this.queuePersist(true);
   },
 
   onSelectSlot(e) {
@@ -1909,9 +2043,11 @@ Page({
   },
 
   onSelectPalette(e) {
+    const nextId = e && e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id;
+    if (!nextId || !PALETTES[nextId]) return;
     app.haptic();
     this.pushUndoSnapshot();
-    app.globalData.design.palette = e.currentTarget.dataset.id;
+    app.globalData.design.palette = nextId;
     this.setData({ selectedSwapSlot: -1 });
     this.syncState('yarn');
     this.redraw(1);
