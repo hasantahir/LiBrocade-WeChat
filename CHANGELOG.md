@@ -5,6 +5,23 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.15.0] (2026-12-21)
+
+### Changed (Hasan)
+- **Balance between motifs and bands at every thread size** (`engine/composer.js`: `resolveLayoutBudget`): the border, chain rows and dividers are kept or left out so that the bands take about a quarter of the cloth on each side, and the motifs are sized to fill the pane.
+- **Woven look** (`engine/renderer.js`, `engine/fibers.js`): rounded matte grains with ply twist, ground mottle, paired fringes, a close-up card under the patch, and drafts with row and column numbers.
+- **Loom page:** 实织 | 织稿 switch, view strip, menu, and a tap on the cloth hides the controls. The app's own bands (hex crosses, bead chain, chevrons, flowers) are redrawn to the full band height.
+- **Warp ikat** fills the pane with feathered diamonds; the built-in styles use the standard thread. Starter shapes on the drawing page grow with the grid. The old motif bitmaps are gone (thumbnails come from `engine/figures-data.js`).
+
+### Fixed (review of these updates)
+- **Speed:** each grain had its own colour, so each was filled on its own and most needed a new sprite. A redraw took 18 to 30 times as long as in 3.14 (phone view 488 ms instead of 27; print export 2.8 s, with 4905 temporary canvases). Tones now go in steps of 2 % (ground 1 %), and grains of one tone are drawn together: about 85 ms and 0.14 s in the same test, no new canvases on a repeated redraw. Sprites are baked at the screen's resolution, so close-ups are sharp on 2x screens.
+- **Symmetry:** with left-right symmetry the two separators of a pair have the same width and distance from the axis, seeds are placed in mirrored pairs, and the motifs right of the middle mirror those on the left to the stitch. A separator that touches a motif becomes a small lozenge before it becomes single stitches. A separator no longer runs into a drawn motif.
+- **Twined edge cord:** it lay on row 5, across the border, and across the bands at coarse thread. It now lies in the plain margin (on the belt, in the edge row).
+- **Artisan spec sheet:** the patch was given as 12.6 x 33.6 cm and the belt as 100.8 cm long, so warp and yarn lengths were wrong (since 3.14, when bricks became twice as wide as tall). Sizes, ends and picks per cm and yarn lengths now follow the cloth.
+- **LaTeX export:** 回纹, 水波 and 碎石 centres did not compile (librocade has no such fields; they are now written out as stitch shaders). The fifth drawing colour was lost. The rows, motif size, seed spacing, pane colour and yarn order that the app uses are written out, so that librocade weaves the same layout at every thread size. Compiled with LuaLaTeX for 31 designs.
+- **Undo on the drawing page** brings back the grid (品字格 or 田字格) together with the drawing.
+- The preview of the app's own bands shows them as they are woven.
+
 ## [3.14.0] (2026-12-20)
 
 Brings the loom up to the LaTeX package (`librocade`, branch `artisan-feedback`).

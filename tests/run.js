@@ -458,7 +458,8 @@ function recordingCtx() {
   // keys of \librocade (librocade.sty, artisan-feedback)
   const knownKeys = ['layout', 'width', 'height', 'grid', 'stitch size', 'lattice', 'technique', 'material', 'grain-shape',
     'palette', 'seed', 'symmetry', 'top-bottom', 'border', 'fringe', 'density', 'dividers', 'lower band', 'upper band',
-    'belt separator', 'figure sequence', 'pane seeds', 'separator', 'figure scale', 'centre', 'field'];
+    'belt separator', 'figure sequence', 'pane seeds', 'separator', 'figure scale', 'centre', 'field',
+    'centre ground', 'chain rows', 'pane edge', 'seed spacing'];
   const texKeys = (tex313.split('\\librocade[%')[1] || '').split(/,\n/).map((x) => x.split('=')[0].trim());
   setDesign({ format: 'belt', palette: 'crayon', centreMode: 'figures', symmetryTB: false, threadSize: 0.071, band: 'frogs' });
   const texBelt = pinzi.generateLatex(app.globalData.design, null);
@@ -2215,6 +2216,71 @@ function recordingCtx() {
       check('Default STORIES use standard 0.057 cm dense gauge; Warp Ikat fills upper/lower bays densely & keeps inner chain row',
         allDenseStories && hasChainAtStd && ikatCov >= 0.48 && topDyed >= 250 && botDyed >= 250,
         `cov=${(ikatCov * 100).toFixed(1)}%, top=${topDyed}, bot=${botDyed}, chain=${L.budget && L.budget.chainRows}`);
+    }
+
+    // 10ai. Review of the 21 Dec updates: symmetric patches, true sizes, speed, LaTeX export, undo
+    {
+      const composer = require('../engine/composer');
+      const calcMod = require('../packages/artisan/calc');
+      const base = { format: 'panel', palette: 'hainan_indigo', lattice: 'pinzi', technique: 'brocade', centreMode: 'figures', ikat: false, fieldDensity: 'dense', paneSeeds: true, band: 'wave', symmetryLR: true, symmetryTB: false, seed: 5, separator: 'diamonds', border: 'dotted', customLayout: 'repeat', yarnSlotOrder: [0, 1, 2, 3, 4] };
+      let unequal = 0, cordHits = 0, cloths = 0;
+      for (const lattice of ['pinzi', 'square']) {
+        for (const threadSize of [0.042, 0.05, 0.057, 0.07, 0.083, 0.1]) {
+          for (const seq of [['bird', 'deer', 'bird'], ['frog', 'star', 'frog']]) {
+            setDesign({ ...base, lattice, threadSize, figure: seq[0], figureSequence: seq });
+            const p = app.buildCurrentWoven().panel;
+            cloths++;
+            const [a, b] = p.layout.fit.seps;
+            if (a.on !== b.on || (a.on && a.level !== b.level)) unequal++;
+            // the cord is drawn about row + 0.5: it must stay within the plain margin
+            const side = composer.layoutSide(p.layout.budget, true);
+            const first = side.border >= 0 ? side.border : side.band - 6;
+            if (p.twinedCord.rowBottom + 1 > first + 0.5 || p.twinedCord.rowTop + 0.5 < p.nr - first - 0.5) cordHits++;
+          }
+        }
+      }
+      check('Paired separators are woven alike and the twined cord stays clear of border and bands at every thread size',
+        unequal === 0 && cordHits === 0, `cloths=${cloths}, unequal=${unequal}, cordHits=${cordHits}`);
+
+      const sizes = [];
+      for (const o of [{}, { format: 'belt' }, { lattice: 'square' }, { threadSize: 0.083 }]) {
+        setDesign({ ...base, threadSize: 0.057, figure: 'bird', figureSequence: ['bird', 'deer', 'bird'], ...o });
+        const spec = calcMod.calculateLoomSpec(app.buildCurrentWoven(), app.globalData.design);
+        sizes.push([spec.widthCm, spec.heightCm]);
+      }
+      check('Artisan spec sheet gives the true cloth size (patch 12 x 8 cm, belt 4 x 24 cm)',
+        [[12, 8], [4, 24], [12, 8], [12, 8]].every((t, k) => Math.abs(sizes[k][0] - t[0]) <= 0.3 && Math.abs(sizes[k][1] - t[1]) <= 0.1),
+        sizes.map((x) => x.join('x')).join(' '));
+
+      // one fill per grain made a redraw about 20 times slower
+      setDesign({ ...base, threadSize: 0.042, figure: 'bird', figureSequence: ['bird', 'deer', 'bird'] });
+      const wFast = app.buildCurrentWoven();
+      const cFast = recordingCtx();
+      renderer.renderCloth(cFast, wFast, 780, 1400, { zoomLevel: 'full', padTop: 200, padBot: 200 });
+      const nFill = cFast.calls.filter((x) => x[0] === 'fill').length;
+      check('A full redraw fills grains together by tone (far fewer fills than grains)',
+        nFill > 0 && nFill < wFast.runs.length * 0.25, `fills=${nFill}, grains=${wFast.runs.length}`);
+
+      const five = { w: 5, h: 3, nativePinzi: false, rows: [[1, 2, 3, 4, 5], [5, 4, 3, 2, 1], [1, 2, 3, 4, 5]] };
+      const tFive = pinzi.generateLatex({ ...base, threadSize: 0.057, figure: 'custom', figureSequence: ['custom', 'deer', 'custom'] }, five);
+      const chartRows = (tFive.split('{custom}{')[1] || '').split('}')[0].split(',').map((x) => x.trim());
+      const fieldsOk = ['key', 'waves', 'stones'].every((id) => {
+        const t = pinzi.generateLatex({ ...base, threadSize: 0.057, centreMode: id }, null);
+        return t.indexOf(`\\DeclareLiShader{field:app${id}}`) >= 0 && t.indexOf(`field=field:app${id}`) >= 0;
+      });
+      const tCoarse = pinzi.generateLatex({ ...base, threadSize: 0.083, figureSequence: ['bird', 'deer', 'bird'] }, null);
+      check("LaTeX export keeps every stitch of a five-colour chart, declares the app's own fields and writes the rows the app keeps",
+        chartRows.length === 3 && chartRows.every((r) => /^[abcd]{5}$/.test(r)) && fieldsOk &&
+        tFive.indexOf('figure sequence={custom, deer, custom}') >= 0 &&
+        tCoarse.indexOf('border=none') >= 0 && tCoarse.indexOf('chain rows=none') >= 0,
+        `rows=${chartRows.join('/')}, fields=${fieldsOk}`);
+
+      const hist = pixelOps.createHistoryStack(4);
+      hist.push(11, [new Uint8Array(11)], true);
+      const back = hist.undo(11, [new Uint8Array(11)], false);
+      const fwd = hist.redo(11, [new Uint8Array(11)], true);
+      check('Undo and redo bring back the grid (品字格 or 田字格) that the drawing was made on',
+        back.pinzi === true && fwd.pinzi === false);
     }
   }
 
