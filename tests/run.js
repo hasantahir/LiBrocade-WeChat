@@ -1033,6 +1033,8 @@ function recordingCtx() {
       let total = 0;
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (skipNames.has(entry.name)) continue;
+        // files of this computer only (Finder's .DS_Store, the private DevTools settings)
+        if (entry.name === '.DS_Store' || entry.name === 'project.private.config.json') continue;
         if (!entry.isDirectory() && entry.name.endsWith('.md')) continue; // packOptions: .md files are not packed
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) total += dirBytes(full, skipNames);
