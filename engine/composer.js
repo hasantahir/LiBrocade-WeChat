@@ -552,15 +552,16 @@ function composeLatexLayout(panel, cols, opts) {
     companionBand(yRow(nr - 1 - high.companionBand), tb ? compOff : (compOff + 2) % 4);
   }
   info.bandRows = [low.band, nr - 1 - high.band].filter((r) => r >= 0 && r < nr);
-  // chain rows
+  // chain rows (snap upper chain to even row on Pinzi so top & bottom diamonds match cleanly)
   if (eff.chainRows !== 'none') {
+    const snapChainRow = (r) => ((panel.lattice === 'pinzi' && (r & 1) === 1) ? (r - 1) : r);
     const off = randInt(0, 3);
     chainRow(yRow(low.chainInner), off);
-    chainRow(yRow(nr - 1 - high.chainInner), tb ? off : randInt(0, 3));
+    chainRow(yRow(snapChainRow(nr - 1 - high.chainInner)), tb ? off : randInt(0, 3));
     if (eff.chainRows === 'both') {
       const off2 = randInt(0, 3);
       chainRow(yRow(low.chainOuter), off2);
-      chainRow(yRow(nr - 1 - high.chainOuter), tb ? off2 : randInt(0, 3));
+      chainRow(yRow(snapChainRow(nr - 1 - high.chainOuter)), tb ? off2 : randInt(0, 3));
     }
   }
 

@@ -1185,42 +1185,90 @@ function composePanel(state, customMotif) {
           }
         }
       } else if (centreMode === 'ikat') {
-        // Dense multi-register Meifu Warp Ikat (美孚黎经纱扎染):
-        // Whole vertical repeats (zero sliced edges) combining primary hero feathered diamonds,
-        // nested secondary bay diamonds offset by pX/2, and subtle corner resist lozenges/stars.
+        // Authentic multi-register Meifu Warp Ikat (美孚黎经纱扎染):
+        // Crisp interlocking inner diamond-chain framing rows + gracefully proportioned
+        // concentric feathered hero diamonds (±1 warp-bundle slip) + cleanly separated
+        // diagonal bay diamonds + pointed symmetric resist stars in the dark pockets.
         const paneH = Math.max(16, paneHi - paneLo + 1);
         const paneW = Math.max(16, cHi - cLo);
-        const nVertBands = Math.max(1, Math.round(paneH / (fieldDensity === 'dense' ? 54 : (fieldDensity === 'sparse' ? 72 : 62))));
-        const pY = Math.max(28, paneH / nVertBands);
+        const nF = figSlots.length;
+        const symLR = !!state.symmetryLR;
+
+        // 1. Crisp interlocking inner framing diamond-chain rows (dense & medium when paneH >= 50)
+        const hasInnerTrim = (fieldDensity !== 'sparse') && (paneH >= 50);
+        const halfT = hasInnerTrim ? (fieldDensity === 'dense' ? 3 : 2) : 0;
+        const trimBandH = hasInnerTrim ? (halfT * 2 + 1) : 0;
+        if (hasInnerTrim) {
+          const rBotTrim = paneLo + halfT + 1;
+          const rTopTrim = paneHi - halfT - 1;
+          const pChain = pinziPane ? (halfT * 2) : (halfT * 2 + 2);
+          const cScale = pinziPane ? 1.25 : 1.0;
+          for (const rCenter of [rBotTrim, rTopTrim]) {
+            for (let dr = -halfT; dr <= halfT; dr++) {
+              const r = rCenter + dr;
+              if (r <= paneLo || r >= paneHi) continue;
+              const ay = Math.abs(dr);
+              for (let c = cLo; c < cHi; c++) {
+                const x = c - paneMidC;
+                const u = Math.abs(wrapSym(x, pChain));
+                const d = u * cScale + ay;
+                const tile = Math.floor((Math.abs(x) + pChain * 0.5) / pChain);
+                if (d <= halfT + 0.15) {
+                  let si = 0;
+                  if (d >= halfT - 0.85) si = 0; // crisp ivory diamond lattice
+                  else if (d <= 0.65) si = (tile & 1) === 0 ? 0 : Math.min(2, nF - 1);
+                  else si = 1 + (tile % Math.max(1, Math.min(3, nF - 1)));
+                  warpDyed[c * nr + r] = figSlots[mod(si, nF)];
+                }
+              }
+            }
+          }
+        }
+
+        // 2. Main multi-register feathered ikat diamond field
+        const ikLo = paneLo + (hasInnerTrim ? (trimBandH + 2) : 1);
+        const ikHi = paneHi - (hasInnerTrim ? (trimBandH + 2) : 1);
+        const ikH = Math.max(20, ikHi - ikLo + 1);
+        const ikMidY = Math.floor((ikLo + ikHi) / 2);
+
+        const nVert = Math.max(1, Math.round(ikH / (fieldDensity === 'dense' ? 54 : 66)));
+        const pY = ikH / nVert;
         const halfY = pY * 0.5;
-        const xScale = pinziPane ? 1.08 : 0.58;
+
+        const mult4 = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v / 4) * 4));
+        const pX = fieldDensity === 'dense'
+          ? (pinziPane ? mult4(paneW * 0.48, 28, 48) : mult4(paneW * 0.48, 56, 92))
+          : (fieldDensity === 'sparse'
+            ? (pinziPane ? mult4(paneW * 0.62, 36, 60) : mult4(paneW * 0.62, 68, 112))
+            : (pinziPane ? mult4(paneW * 0.54, 32, 52) : mult4(paneW * 0.54, 60, 100)));
         const bundleSize = fieldDensity === 'dense'
           ? (pinziPane ? 2 : 4)
           : (fieldDensity === 'sparse' ? (pinziPane ? 4 : 6) : (pinziPane ? 3 : 5));
-        const pX = fieldDensity === 'dense'
-          ? (pinziPane ? Math.max(24, Math.min(48, Math.round((paneW * 0.52) / 2) * 2)) : Math.max(38, Math.min(76, Math.round(paneW * 0.50))))
-          : (fieldDensity === 'sparse'
-            ? (pinziPane ? Math.max(30, Math.min(58, Math.round((paneW * 0.64) / 2) * 2)) : Math.max(48, Math.min(86, Math.round(paneW * 0.62))))
-            : (pinziPane ? Math.max(26, Math.min(52, Math.round((paneW * 0.56) / 2) * 2)) : Math.max(42, Math.min(80, Math.round(paneW * 0.54)))));
-        const heroFrac = fieldDensity === 'dense' ? 0.36 : (fieldDensity === 'sparse' ? 0.32 : 0.34);
-        const rHero = Math.max(12, Math.min(Math.round(pY * heroFrac), Math.round((pX * 0.5) * (pinziPane ? 1.12 : 0.60))));
-        const rSec = Math.max(6, Math.round(rHero * (fieldDensity === 'dense' ? 0.46 : (fieldDensity === 'sparse' ? 0.38 : 0.42))));
-        const ringW = Math.max(2.1, rHero / (fieldDensity === 'dense' ? 6.5 : (fieldDensity === 'sparse' ? 5.5 : 6.0)));
-        const secRingW = Math.max(1.6, ringW * 0.65);
-        const secYOff = Math.max(rSec + 4, Math.min(halfY - rSec - 2, Math.round(rHero * 0.78)));
-        const edgeYOff = Math.max(secYOff, halfY - 5);
-        const nF = figSlots.length;
-        const symLR = !!state.symmetryLR;
+
+        const xScale = pinziPane ? 1.12 : 0.56;
+        const rHero = Math.round(Math.max(11, Math.min(halfY - 2.0, (pX * 0.5) * xScale - 1.2)));
+        const secYOff = Math.round(Math.min(halfY - 6.5, Math.max(7.5, rHero * 0.66)));
+        const maxSecNoTouch = ((pX * 0.5) * xScale + secYOff) - rHero - 2.4;
+        const maxSecEdge = (halfY - secYOff) - 2.0;
+        const rSec = Math.round(Math.max(5, Math.min(maxSecNoTouch, maxSecEdge, rHero * (fieldDensity === 'dense' ? 0.46 : 0.38))));
+        const starYOff = Math.round(Math.min(halfY - 3.5, secYOff + 2.0));
+
+        // Build concentric colour order using active palette's distinct figure threads
+        const c1 = Math.min(1, nF - 1);
+        const c2 = Math.min(2, nF - 1);
+        const c3 = Math.min(3, nF - 1);
+        const c4 = nF > 4 ? 4 : c2;
+        const heroCycleA = [c1, c4, c2, c3];
+        const heroCycleB = [c1, c2, c3, c4];
+        const secCycle = [c1, c2, c3];
 
         for (let c = cLo; c < cHi; c++) {
           const x = c - paneMidC;
           const cKey = symLR ? Math.abs(x) : c;
           const bundleId = Math.floor(cKey / bundleSize);
           const hB = hash(bundleId, 7, seed);
-          const hL = hash(cKey, 13, seed);
-          const bSlip = hB < 0.34 ? -1 : (hB > 0.66 ? 1 : 0);
-          const lSlip = hL < 0.22 ? -1 : (hL > 0.78 ? 1 : 0);
-          const slip = Math.max(-2, Math.min(2, bSlip + lSlip));
+          // Subtle authentic Meifu ±1 pick warp-bundle feathering
+          const slip = hB < 0.34 ? -1 : (hB > 0.66 ? 1 : 0);
 
           const u1 = wrapSym(x, pX);
           const u2 = wrapSym(x + pX * 0.5, pX);
@@ -1228,46 +1276,45 @@ function composePanel(state, customMotif) {
           const tileX1 = symLR ? Math.floor((Math.abs(x) + pX * 0.5) / pX) : Math.floor((x + pX * 0.5) / pX);
           const tileX2 = symLR ? Math.floor((Math.abs(x) + pX) / pX) : Math.floor((x + pX) / pX);
 
-          for (let r = paneLo + 1; r <= paneHi - 1; r++) {
-            const y = (r - paneMidY) + slip;
-            const v = wrapSym(y, pY);
-            const av = Math.abs(v);
-            const tileY = Math.floor((Math.abs(y) + halfY) / pY);
+          for (let r = ikLo; r <= ikHi; r++) {
+            const yClean = r - ikMidY;
+            const ySlip = Math.max(-halfY + 1, Math.min(halfY - 1, wrapSym(yClean, pY) + slip));
+            const av = Math.abs(ySlip);
+            const avClean = Math.abs(wrapSym(yClean, pY));
 
             const d1 = Math.abs(u1) * xScale + av;
             const d2 = Math.abs(u2) * xScale + Math.abs(av - secYOff);
-            const dEdge = Math.abs(uQ) * (xScale * 1.15) + Math.abs(av - edgeYOff);
-            const dApex = Math.abs(u1) * (xScale * 1.15) + Math.abs(av - edgeYOff);
-            const dSpark = Math.abs(uQ) * (xScale * 1.2) + Math.abs(av - Math.round(secYOff * 0.45));
 
             let slotIdx = -1;
-            if (d1 <= rHero) {
-              const ring = Math.floor(d1 / ringW);
-              if (d1 >= rHero - ringW * 0.72 || d1 <= ringW * 1.05) {
-                slotIdx = 0; // crisp ivory/bright outer resist halo & inner eye
+            if (d1 <= rHero + 0.1) {
+              if (d1 >= rHero - 1.75 || d1 <= 2.3) {
+                slotIdx = 0; // uniform crisp ivory resist outline & bright diamond eye
               } else {
-                slotIdx = mod(ring + Math.abs(tileX1 + tileY), nF);
+                const t = (d1 - 2.3) / Math.max(1, (rHero - 1.75) - 2.3);
+                const bandIdx = Math.min(3, Math.floor(t * 4));
+                slotIdx = ((Math.abs(tileX1) & 1) === 0 ? heroCycleA : heroCycleB)[bandIdx];
               }
-            } else if (d2 <= rSec) {
-              const ring = Math.floor(d2 / secRingW);
-              if (d2 >= rSec - secRingW * 0.72 || d2 <= secRingW * 0.9) {
+            } else if (rSec >= 5 && d2 <= rSec + 0.1) {
+              if (d2 >= rSec - 1.55 || d2 <= 1.5) {
                 slotIdx = 0;
               } else {
-                slotIdx = mod(ring + 1 + Math.abs(tileX2 + tileY), nF);
+                const t = (d2 - 1.5) / Math.max(1, (rSec - 1.55) - 1.5);
+                const bandIdx = Math.min(2, Math.floor(t * 3));
+                slotIdx = secCycle[bandIdx];
               }
             } else if (fieldDensity !== 'sparse') {
-              const rEdge = fieldDensity === 'dense' ? 5.0 : 3.6;
-              if (dEdge <= rEdge) {
-                slotIdx = (dEdge <= 1.4 || dEdge >= rEdge - 1.3) ? 0 : mod(1 + Math.abs(tileX2), nF);
-              } else if (dApex <= (fieldDensity === 'dense' ? 4.0 : 2.6)) {
-                slotIdx = dApex <= 1.2 ? 0 : mod(2 + Math.abs(tileX1), nF);
-              } else if (fieldDensity === 'dense' && dSpark <= 2.2) {
-                slotIdx = 0;
+              // Crisp unslipped 4-way micro-diamond stars centred cleanly on integer columns (uQ = 0)
+              const dStar = Math.abs(uQ) * (pinziPane ? 1.35 : 0.72) + Math.abs(avClean - starYOff);
+              if (d1 > rHero + 2.0 && d2 > rSec + 2.0) {
+                const rStar = fieldDensity === 'dense' ? 3.2 : 2.2;
+                if (dStar <= rStar) {
+                  slotIdx = (dStar <= 0.6 || dStar > rStar - 1.1) ? 0 : (((Math.abs(tileX2) & 1) === 0) ? c1 : c2);
+                }
               }
             }
 
             if (slotIdx >= 0) {
-              warpDyed[c * nr + r] = figSlots[slotIdx];
+              warpDyed[c * nr + r] = figSlots[mod(slotIdx, nF)];
             }
           }
         }

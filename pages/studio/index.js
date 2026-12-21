@@ -813,7 +813,7 @@ Page({
           const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, wovenDraft.panel.nc * 0.072) : Math.max(5.5, wovenDraft.panel.nr * 0.068));
           const spanW = (wovenDraft.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (wovenDraft.warpAspect || 0.8);
           const spanH = wovenDraft.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
-          const autoRot = (!isLand && spanW > spanH) || (isLand && h < 500 && spanH > spanW);
+          const autoRot = (isLand && h < 500 && spanH > spanW * 1.15);
           const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
 
           const totalRows = wovenDraft.panel.nr;
@@ -875,7 +875,7 @@ Page({
         const fSpan = fDir === 'none' ? 0 : (fDir === 'horizontal' ? Math.max(5.5, woven.panel.nc * 0.072) : Math.max(5.5, woven.panel.nr * 0.068));
         const spanW = (woven.panel.nc + (fDir === 'horizontal' ? fSpan * 2 : 0)) * (woven.warpAspect || 0.8);
         const spanH = woven.panel.nr + (fDir === 'vertical' ? fSpan * 2 : 0);
-        const autoRot = (!isLand && spanW > spanH) || (isLand && h < 500 && spanH > spanW);
+        const autoRot = (isLand && h < 500 && spanH > spanW * 1.15);
         const rotate90 = this.manualRotate !== null ? this.manualRotate : autoRot;
         const highlightSlot = (activeSheet === 'motif' && app.globalData.design.centreMode === 'figures') ? activeSlot : -1;
         const clothPadTop = this.data.isDevtools
