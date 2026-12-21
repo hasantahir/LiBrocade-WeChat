@@ -129,29 +129,31 @@ function createHistoryStack(maxLen = 24) {
   const undoStack = [];
   const redoStack = [];
 
-  function cloneSnap(size, rows) {
+  // pinzi: the grid the drawing was made on (undefined if the caller does not say)
+  function cloneSnap(size, rows, pinzi) {
     return {
       size,
+      pinzi,
       rows: rows.map((r) => new Uint8Array(r))
     };
   }
 
   return {
-    push(size, rows) {
+    push(size, rows, pinzi) {
       if (!rows) return;
-      undoStack.push(cloneSnap(size, rows));
+      undoStack.push(cloneSnap(size, rows, pinzi));
       const cap = size > 100 ? Math.min(maxLen, 12) : maxLen;
       while (undoStack.length > cap) undoStack.shift();
       redoStack.length = 0;
     },
-    undo(curSize, curRows) {
+    undo(curSize, curRows, curPinzi) {
       if (!undoStack.length) return null;
-      if (curRows) redoStack.push(cloneSnap(curSize, curRows));
+      if (curRows) redoStack.push(cloneSnap(curSize, curRows, curPinzi));
       return undoStack.pop();
     },
-    redo(curSize, curRows) {
+    redo(curSize, curRows, curPinzi) {
       if (!redoStack.length) return null;
-      if (curRows) undoStack.push(cloneSnap(curSize, curRows));
+      if (curRows) undoStack.push(cloneSnap(curSize, curRows, curPinzi));
       return redoStack.pop();
     },
     canUndo() { return undoStack.length > 0; },

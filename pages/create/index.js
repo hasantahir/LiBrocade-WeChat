@@ -1156,7 +1156,7 @@ Page({
   pushDoodleUndo() {
     if (!this.doodleRows) return;
     if (!this.doodleHistory) this.doodleHistory = createHistoryStack(MAX_DOODLE_UNDO);
-    this.doodleHistory.push(this.data.doodleSize, this.doodleRows);
+    this.doodleHistory.push(this.data.doodleSize, this.doodleRows, !!this.data.doodlePinzi);
     this.setData({
       canUndoDoodle: this.doodleHistory.canUndo(),
       canRedoDoodle: this.doodleHistory.canRedo()
@@ -1166,16 +1166,23 @@ Page({
   onUndoDoodle() {
     if (!this.doodleHistory || !this.doodleHistory.canUndo()) return;
     app.haptic();
-    const snap = this.doodleHistory.undo(this.data.doodleSize, this.doodleRows);
+    const snap = this.doodleHistory.undo(this.data.doodleSize, this.doodleRows, !!this.data.doodlePinzi);
     if (!snap) return;
     this.doodleRows = snap.rows;
-    const det = this.detectStarterId(snap.rows, snap.size, !!this.data.doodlePinzi);
+    // the drawing comes back with the grid it was made on
+    const snapPinzi = snap.pinzi === undefined ? !!this.data.doodlePinzi : snap.pinzi;
+    const det = this.detectStarterId(snap.rows, snap.size, snapPinzi);
     this._activeStarter = det ? { id: det.id, sig: det.sig } : null;
     const patch = {
       doodleSize: snap.size,
       canUndoDoodle: this.doodleHistory.canUndo(),
       canRedoDoodle: this.doodleHistory.canRedo()
     };
+    if (snapPinzi !== !!this.data.doodlePinzi) {
+      this._latticeMemo = null;
+      patch.doodlePinzi = snapPinzi;
+      patch.doodleInk = !snapPinzi && !!this.data.doodleWarpPick;
+    }
     if (snap.size !== this.data.doodleSize) {
       const z = det ? computeStarterFitZoom(snap.size, Math.round(snap.size * 0.58)) : (snap.size <= 31 ? 1 : this.data.doodleZoom);
       this.doodlePanX = 0;
@@ -1193,16 +1200,23 @@ Page({
   onRedoDoodle() {
     if (!this.doodleHistory || !this.doodleHistory.canRedo()) return;
     app.haptic();
-    const snap = this.doodleHistory.redo(this.data.doodleSize, this.doodleRows);
+    const snap = this.doodleHistory.redo(this.data.doodleSize, this.doodleRows, !!this.data.doodlePinzi);
     if (!snap) return;
     this.doodleRows = snap.rows;
-    const det = this.detectStarterId(snap.rows, snap.size, !!this.data.doodlePinzi);
+    // the drawing comes back with the grid it was made on
+    const snapPinzi = snap.pinzi === undefined ? !!this.data.doodlePinzi : snap.pinzi;
+    const det = this.detectStarterId(snap.rows, snap.size, snapPinzi);
     this._activeStarter = det ? { id: det.id, sig: det.sig } : null;
     const patch = {
       doodleSize: snap.size,
       canUndoDoodle: this.doodleHistory.canUndo(),
       canRedoDoodle: this.doodleHistory.canRedo()
     };
+    if (snapPinzi !== !!this.data.doodlePinzi) {
+      this._latticeMemo = null;
+      patch.doodlePinzi = snapPinzi;
+      patch.doodleInk = !snapPinzi && !!this.data.doodleWarpPick;
+    }
     if (snap.size !== this.data.doodleSize) {
       const z = det ? computeStarterFitZoom(snap.size, Math.round(snap.size * 0.58)) : (snap.size <= 31 ? 1 : this.data.doodleZoom);
       this.doodlePanX = 0;

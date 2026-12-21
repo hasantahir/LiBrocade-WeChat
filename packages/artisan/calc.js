@@ -50,12 +50,15 @@ function calculateLoomSpec(woven, design = {}) {
   );
 
   const b = woven.stitch || 2;
-  const ts = Math.max(0.06, Math.min(0.16, Number(woven.threadSize || design.threadSize || 0.08)));
-  const warpAspect = woven.warpAspect || (panel.lattice === 'pinzi' ? 0.80 : 0.92);
+  // the stitch size is the height of a row in cm; a column is warpAspect times as wide
+  // (a 品字 brick 2, a square stitch 1), as in app.getThreadSpec
+  const ts = Math.max(0.03, Math.min(0.16, Number((woven.spec && woven.spec.stitchCm)
+    || woven.threadSize || design.threadSize || 1 / 17.5)));
+  const warpAspect = woven.warpAspect || (panel.lattice === 'pinzi' ? 2 : 1);
   const { nc, nr, colours, warpCol } = panel;
 
-  const colCm = b * ts;
-  const rowCm = colCm * warpAspect;
+  const colCm = ts * warpAspect;
+  const rowCm = ts;
   const widthCm = nc * colCm;
   const heightCm = nr * rowCm;
 
@@ -108,7 +111,8 @@ function calculateLoomSpec(woven, design = {}) {
   for (let i = 0; i < runs.length; i++) {
     const run = runs[i];
     const hex = rgbToHex(colours[run.ci] || colours[1]);
-    const faceLenCm = (run.b - run.a + 1) * colCm * crimpFactor;
+    // warp-patterned floats (axis v) run along the warp, over rows a..b
+    const faceLenCm = (run.b - run.a + 1) * (run.axis === 'v' ? rowCm : colCm) * crimpFactor;
     const tieDipCm = (run.ties ? run.ties.length : 0) * ts * 1.4;
     const rec = addLen(patternMap, hex, faceLenCm + tieDipCm, 'pattern');
     rec.floats += 1;
@@ -178,7 +182,7 @@ function calculateLoomSpec(woven, design = {}) {
     nc,
     nr,
     stitch: b,
-    threadSizeCm: round2(ts),
+    threadSizeCm: Math.round(ts * 1000) / 1000,
     lattice: panel.lattice || 'pinzi',
     warpEnds,
     groundPicks,
