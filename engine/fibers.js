@@ -95,7 +95,8 @@ const FIBER_LIST = [
 const TILE_W = 32;
 const TILE_H = 16;
 const MAX_TINT_CACHE = 32;
-const MAX_GRAIN_CACHE = 128;
+// sprites: about 7 tones of 5 to 7 yarns, in two or three sizes each
+const MAX_GRAIN_CACHE = 320;
 
 const baseTileCache = new Map();
 const tintTileCache = new Map();

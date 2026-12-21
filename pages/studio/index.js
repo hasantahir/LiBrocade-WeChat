@@ -886,6 +886,7 @@ Page({
           : (this.data.uiZen ? 12 : (isLand ? 58 : 106));
 
         const layout = renderCloth(ctx, woven, w, h, {
+          pixelRatio: dpr,
           mode: viewMode,
           renderStyle: this.data.renderStyle || 'stitch',
           zoomLevel,
@@ -1576,6 +1577,7 @@ Page({
         ? 4
         : (this.data.uiZen ? 12 : (isLandC ? 58 : 106));
       const info = renderCloth(cctx, woven, w, h, {
+        pixelRatio: cacheDpr,
         mode: viewMode,
         renderStyle: this.data.renderStyle || 'stitch',
         zoomLevel,

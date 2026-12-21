@@ -709,6 +709,78 @@ function drawTwistedFringe(ctx, params) {
   ctx.restore();
 }
 
+/** Round a brightness factor to 1/steps, so that nearly equal tones become one colour. */
+function quantTone(f, steps) {
+  return Math.round(f * steps) / steps;
+}
+
+/** Add one rounded grain to the current path (no beginPath: many grains share one fill). */
+function addPillSubpath(ctx, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+  if (rad <= 0.4) {
+    ctx.rect(x, y, w, h);
+    return;
+  }
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+// grains filled together in one path (a longer path is slower to rasterise)
+const GRAINS_PER_FILL = 240;
+
+/**
+ * Small grains without visible twist (less than 4.5 px high), drawn as drawVectorPillGrain
+ * draws them (dark rim, body, soft crown) but one fill per colour and layer instead of three
+ * fills per grain.
+ */
+function drawPillGrainsBatched(ctx, grains, fiber, finish, roundFrac) {
+  const byCol = new Map();
+  for (let i = 0; i < grains.length; i++) {
+    const g = grains[i];
+    const k = rgbCss(g.base);
+    let e = byCol.get(k);
+    if (!e) { e = { base: g.base, css: k, list: [] }; byCol.set(k, e); }
+    e.list.push(g);
+  }
+  const dkF = Math.min(0.42, (fiber.shadowDepth || 0.28) * 1.1);
+  const ltF = finish === 'glossy' ? (0.12 + fiber.sheen * 0.7) : (0.06 + fiber.sheen * 0.5);
+  const layer = (list, css, add) => {
+    ctx.fillStyle = css;
+    for (let a = 0; a < list.length; a += GRAINS_PER_FILL) {
+      ctx.beginPath();
+      const b = Math.min(list.length, a + GRAINS_PER_FILL);
+      for (let i = a; i < b; i++) add(list[i]);
+      ctx.fill();
+    }
+  };
+  for (const e of byCol.values()) {
+    layer(e.list, rgbCss(mixScalar(e.base, 0, dkF)), (g) => {
+      addPillSubpath(ctx, g.x, g.y, g.w, g.h, Math.min(g.w * 0.5, g.h * 0.5, (g.vert ? g.w : g.h) * roundFrac));
+    });
+    layer(e.list, e.css, (g) => {
+      const rad = Math.min(g.w * 0.5, g.h * 0.5, (g.vert ? g.w : g.h) * roundFrac);
+      const rim = Math.min(g.h * 0.14, 1.3);
+      addPillSubpath(ctx, g.x + rim * 0.4, g.y + rim * 0.9, Math.max(0.5, g.w - rim * 0.8), Math.max(0.5, g.h - rim * 1.15), Math.max(0, rad - rim * 0.4));
+    });
+    const crowned = e.list.filter((g) => g.h >= 3.2);
+    if (crowned.length) {
+      layer(crowned, rgbCss(mixScalar(e.base, 1, ltF)), (g) => {
+        const rad = Math.min(g.w * 0.5, g.h * 0.5, (g.vert ? g.w : g.h) * roundFrac);
+        const ch = g.h * (finish === 'glossy' ? 0.28 : 0.22);
+        addPillSubpath(ctx, g.x + rad * 0.45, g.y + g.h * 0.62, Math.max(0.5, g.w - rad * 0.9), ch, ch * 0.45);
+      });
+    }
+  }
+}
+
 function drawVectorPillGrain(ctx, x, y, w, h, rad, baseRgb, fiber, finish, isBack) {
   const baseCss = rgbCss(baseRgb);
   const dkCss = rgbCss(mixScalar(baseRgb, 0, Math.min(0.42, (fiber.shadowDepth || 0.28) * 1.1)));
@@ -994,7 +1066,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
       const x = c * Px;
       const spanW = (c1 - c) * Px;
       const mottle = hand > 0 ? (1 + hand * 0.03 * smoothMottle((c + c1) * 0.5, r, 7, seed + 91)) : 1;
-      const base = scaleRgb(colours[gi] || colours[1], rTone * battenWave * mottle);
+      const base = scaleRgb(colours[gi] || colours[1], quantTone(rTone * battenWave * mottle, 100));
       const valley = yarns ? mixScalar(base, 0, detail >= 3 ? 0.14 : 0.11) : base;
       addBucket(gfill, valley, [x - 0.15, y - 0.15, spanW + 0.3, Py + 0.3]);
 
@@ -1138,7 +1210,9 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     const slubAmp = fiber.slubAmp !== undefined ? fiber.slubAmp : 0.04;
     const grainFactor = hand > 0 ? (1 + hand * slubAmp * (hash(cRef, rRef, seed + 17) * 2 - 1)) : 1;
     const rTone = (rowTone && rowTone[rRef]) ? rowTone[rRef] : 1;
-    const base = boostVivid(scaleRgb(colours[runCi] || colours[1], rTone * lotFactor * grainFactor));
+    // Tones in steps of 2 % (below what the eye separates between neighbouring grains): grains
+    // of one tone are filled together, and share one pre-baked sprite.
+    const base = boostVivid(scaleRgb(colours[runCi] || colours[1], quantTone(rTone * lotFactor * grainFactor, 50)));
 
     if (renderStyle === 'dot') {
       const pureCol = boostVivid(colours[runCi]);
@@ -1254,7 +1328,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
             y: yBottom + st * (totalH / nSub) + (totalH / nSub - subH) * 0.5,
             w: gw,
             h: subH,
-            base: scaleRgb(base, stTone),
+            base: scaleRgb(base, quantTone(stTone, 50)),
             vert: false
           });
         }
@@ -1309,50 +1383,42 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     const shDx = Math.max(0.4, Math.min(1.3, Py * 0.12));
     const shDy = Math.max(0.45, Math.min(1.5, Py * 0.15));
     ctx.fillStyle = `rgba(6, 5, 4, ${shAlpha.toFixed(2)})`;
-    ctx.beginPath();
-    for (let i = 0; i < pillGrains.length; i++) {
-      const g = pillGrains[i];
-      const rad = Math.min(g.w * 0.5, g.h * 0.5, (g.vert ? g.w : g.h) * roundFrac);
-      const sx = g.x + shDx;
-      const sy = g.y - shDy;
-      if (rad <= 0.4) {
-        ctx.rect(sx, sy, g.w, g.h);
-      } else {
-        ctx.moveTo(sx + rad, sy);
-        ctx.lineTo(sx + g.w - rad, sy);
-        ctx.quadraticCurveTo(sx + g.w, sy, sx + g.w, sy + rad);
-        ctx.lineTo(sx + g.w, sy + g.h - rad);
-        ctx.quadraticCurveTo(sx + g.w, sy + g.h, sx + g.w - rad, sy + g.h);
-        ctx.lineTo(sx + rad, sy + g.h);
-        ctx.quadraticCurveTo(sx, sy + g.h, sx, sy + g.h - rad);
-        ctx.lineTo(sx, sy + rad);
-        ctx.quadraticCurveTo(sx, sy, sx + rad, sy);
-        ctx.closePath();
+    for (let a0 = 0; a0 < pillGrains.length; a0 += GRAINS_PER_FILL) {
+      const b0 = Math.min(pillGrains.length, a0 + GRAINS_PER_FILL);
+      ctx.beginPath();
+      for (let i = a0; i < b0; i++) {
+        const g = pillGrains[i];
+        addPillSubpath(ctx, g.x + shDx, g.y - shDy, g.w, g.h, (g.vert ? g.w : g.h) * roundFrac);
       }
+      ctx.fill();
     }
-    ctx.fill();
 
     const canDrawImg = typeof ctx.drawImage === 'function';
     const twistDir = opts.twist === 'Z' ? 'Z' : (isBack ? 'Z' : 'S');
     const stampOpts = { roundness: roundFrac, twist: twistDir, yarnFinish: finish };
-
+    // sprites are baked in screen pixels (opts.pixelRatio), or they blur on a 2x screen
+    const spriteScale = Math.max(1, Math.min(2, Number(opts.pixelRatio) || 1));
+    const plain = [];
+    ctx.save();
+    ctx.scale(1, -1); // the cloth is drawn y-up, the sprites y-down
     for (let i = 0; i < pillGrains.length; i++) {
       const g = pillGrains[i];
-      const cssCol = rgbCss(g.base);
       const stamp = (canDrawImg && !g.vert && g.w >= 3.2 && g.h >= 2.8)
-        ? getGrainStamp(fiber.id, cssCol, g.w, g.h, stampOpts)
+        ? getGrainStamp(fiber.id, rgbCss(g.base), g.w * spriteScale, g.h * spriteScale, stampOpts)
         : null;
-      if (stamp) {
-        ctx.save();
-        ctx.translate(g.x, g.y + g.h);
-        ctx.scale(1, -1);
-        ctx.drawImage(stamp, 0, 0, g.w, g.h);
-        ctx.restore();
-      } else {
-        const rad = Math.min(g.w * 0.5, g.h * 0.5, (g.vert ? g.w : g.h) * roundFrac);
-        drawVectorPillGrain(ctx, g.x, g.y, g.w, g.h, rad, g.base, fiber, finish, isBack);
-      }
+      if (stamp) ctx.drawImage(stamp, g.x, -(g.y + g.h), g.w, g.h);
+      else plain.push(g);
     }
+    ctx.restore();
+
+    const small = [];
+    for (let i = 0; i < plain.length; i++) {
+      const g = plain[i];
+      if (g.h < 4.5) { small.push(g); continue; }
+      const rad = Math.min(g.w * 0.5, g.h * 0.5, (g.vert ? g.w : g.h) * roundFrac);
+      drawVectorPillGrain(ctx, g.x, g.y, g.w, g.h, rad, g.base, fiber, finish, isBack);
+    }
+    if (small.length) drawPillGrainsBatched(ctx, small, fiber, finish, roundFrac);
   }
 
   if (bind.size > 0) {
@@ -1546,6 +1612,7 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     ctx.translate(loupeX, loupeY);
     renderCloth(ctx, woven, loupeW, loupeH, {
       mode,
+      pixelRatio: opts.pixelRatio,
       renderStyle: opts.renderStyle || 'stitch',
       zoomLevel: 'macro',
       userScale: 0.78,
