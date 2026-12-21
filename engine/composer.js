@@ -252,8 +252,9 @@ function resolveLayoutBudget(o, nr, hasLowerBand, hasUpperBand) {
     }
   }
 
-  // Keep sidebands compact (~24% per side) so the central motif field has more room.
-  const maxSide = Math.max(14, Math.floor(Math.min(0.24 * nr, (nr - 38) / 2)));
+  // Keep balanced multi-tier sidebands (~26% per side: at standard 0.057 cm / nr=140,
+  // 34 <= 36 preserves border + wave band + inner diamond chain + divider, leaving 72 rows for the pane).
+  const maxSide = Math.max(14, Math.floor(Math.min(0.26 * nr, (nr - 44) / 2)));
   if (sideMax() > maxSide && eff.companionBand) eff.companionBand = false;
   if (sideMax() > maxSide && eff.chainRows === 'both') eff.chainRows = 'inner';
   if (sideMax() > maxSide && eff.chainRows === 'inner') eff.chainRows = 'none';
@@ -261,7 +262,7 @@ function resolveLayoutBudget(o, nr, hasLowerBand, hasUpperBand) {
   if (sideMax() > maxSide && eff.dividers) eff.dividers = false;
 
   const paneRows = nr - 2 * sideMax();
-  if (paneRows < 48) eff.paneEdge = 'none';
+  if (paneRows < 42) eff.paneEdge = 'none';
   return eff;
 }
 
@@ -634,9 +635,22 @@ function composeLatexLayout(panel, cols, opts) {
     const arrowW = fixedMode ? 2 : Math.max(2, Math.round(0.75 * u0));
     const arrowLineW = fixedMode ? 1 : Math.max(1, Math.round(u0 * 0.35));
 
-    const drawSep = (Pn, x) => {
+    const drawSep = (Pn, x, slim = false) => {
       const style = opts.separator || 'diamonds';
       if (style === 'none') return;
+      if (slim) {
+        // Slim 1-stitch vertical bead & micro-diamond fallback so motifs remain framed even on tight panels
+        const sx = Math.floor(x) + 0.5;
+        const step = Math.max(4, Math.round(1.6 * u0));
+        const nSteps = Math.floor(sepReach / step);
+        for (let j = 0; j <= nSteps; j++) {
+          const dy = step * j;
+          const col = (j & 1) === 0 ? sepCol : sepColB;
+          Pn.onestitch(sx, yCentre + dy, col);
+          if (dy > 0) Pn.onestitch(sx, yCentre - dy, col);
+        }
+        return;
+      }
       if (style === 'diamonds' && opts.density === 'sparse') {
         for (const dy of [-sparseStep, 0, sparseStep]) Pn.fill(lozenge(x, yCentre + dy, sepR), sepCol);
       } else if (style === 'diamonds' || style === 'arrows') {
@@ -701,7 +715,7 @@ function composeLatexLayout(panel, cols, opts) {
       if (s && s.on === false) return;
       const a = seq[j % seq.length], b = seq[(j + 1) % seq.length];
       if (a === 'blank' && b === 'blank') return;
-      drawSep(P, s ? s.x : x);
+      drawSep(P, s ? s.x : x, !!(s && s.slim));
     });
     info.unit = u0;
     info.fit = fit;
@@ -727,7 +741,7 @@ function composeLatexLayout(panel, cols, opts) {
       c.sg = Math.abs(c.x - F.xaxis) > 1e-6 ? (c.x < F.xaxis ? 1 : -1) : 0;
       if (!keys[c.name]) keys[c.name] = { u: u0, w: wauto(u0), dy: 0, centred: false, dx: 0 };
     }
-    sepXs.forEach((x, j) => { F.seps[j] = { x, on: true, shift: 0 }; });
+    sepXs.forEach((x, j) => { F.seps[j] = { x, on: true, slim: false, shift: 0 }; });
     if (opts.figureFit === false || !hasAnyFigure()) return { keys, seps: F.seps };
 
     function hasAnyFigure() { return cells.some((c) => hasFigure(c.name)); }
@@ -756,7 +770,7 @@ function composeLatexLayout(panel, cols, opts) {
           line(pts, col, width = 1, dash = null, phase = 0) { this.stroke([{ pts, closed: false }], col, width, dash, phase); },
           onestitch(x, y) { this.fill([rectSub(x - 0.5, y - 0.5, x + 0.5, y + 0.5)]); }
         };
-        drawSep(painter, s.x);
+        drawSep(painter, s.x, !!s.slim);
       });
     };
     if ((activeEdge !== undefined ? activeEdge : opts.paneEdge) !== 'none') {
@@ -936,7 +950,10 @@ function composeLatexLayout(panel, cols, opts) {
             for (const k2 of touching) if (thinnable(k2)) { ask(k2, 2); thinned = true; }
             if (!thinned) {
               const clear = !((bl && bl.figs.has(j + 1)) || (br && br.figs.has(j)));
-              if (clear) { s.on = false; changed = true; }
+              if (clear) {
+                if (!s.slim) { s.slim = true; changed = true; remeasure.add('sep' + j); }
+                else { s.on = false; changed = true; }
+              }
             }
           }
         }
@@ -1026,15 +1043,15 @@ function composeLatexLayout(panel, cols, opts) {
     const fixedMode = opts.layoutBudget === 'fixed';
     const u = Math.max(1, u0 || 3);
     const k = 1;
-    // Scale spacing and quiet breathing halo by motif unit so fine threads don't fill with confetti
-    const sp = fixedMode ? 16 : Math.max(16, Math.round(5.5 * u));
-    const margin = fixedMode ? 2 : Math.max(3, Math.round(1.2 * u));
+    // Tight, balanced spacing and a clean 2-3 stitch halo so quiet crosses fill open ground evenly
+    const sp = fixedMode ? 12 : Math.max(10, Math.round(3.4 * u));
+    const margin = fixedMode ? 2 : Math.max(2, Math.min(3, Math.round(0.75 * u)));
     const reach = k + margin;
-    const half = Math.max(1, Math.floor(sp / 2));
+    const half = Math.max(5, Math.floor(sp / 2));
     const g = cols.centre;
     const c0 = xs, c1 = nc - xs - 1, r0 = paneLo, r1 = paneHi;
     const axis = (nc - 1) / 2;
-    const nSeedCols = fixedMode ? nF : Math.min(2, cols.seedThreads ? cols.seedThreads.length : nF);
+    const nSeedCols = fixedMode ? nF : Math.min(3, cols.seedThreads ? cols.seedThreads.length : nF);
     let row = 0;
     const pts = [];
     // Centre the vertical seed rows symmetrically about the middle of the pane

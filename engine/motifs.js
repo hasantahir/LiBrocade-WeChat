@@ -331,7 +331,7 @@ const STORIES = [
     badgeEn: 'Registers',
     sourceZh: '依据实物照片重新构图，非原件复制',
     sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
-    config: { palette: 'hainan_indigo', format: 'heritage_indigo', centreMode: 'figures', figure: 'deer', figureSequence: ['bird', 'deer', 'bird'], band: 'wave', seed: 15, symmetryLR: true, symmetryTB: false, lattice: 'pinzi', ikat: false, threadSize: 0.08 }
+    config: { palette: 'hainan_indigo', format: 'heritage_indigo', centreMode: 'figures', figure: 'deer', figureSequence: ['bird', 'deer', 'bird'], band: 'wave', fieldDensity: 'dense', paneSeeds: true, separator: 'diamonds', seed: 15, symmetryLR: true, symmetryTB: false, lattice: 'pinzi', ikat: false, threadSize: 0.057 }
   },
   {
     id: 'heritage-diamond',
@@ -343,7 +343,7 @@ const STORIES = [
     badgeEn: 'All-Over',
     sourceZh: '依据实物照片重新构图，非原件复制',
     sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
-    config: { palette: 'hainan_ochre', format: 'heritage_diamond', centreMode: 'diamonds', figure: 'star', figureSequence: ['star', 'star', 'star'], band: 'diamondchain', seed: 16, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: false, threadSize: 0.07 }
+    config: { palette: 'hainan_ochre', format: 'heritage_diamond', centreMode: 'diamonds', figure: 'star', figureSequence: ['star', 'star', 'star'], band: 'diamondchain', fieldDensity: 'dense', seed: 16, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: false, threadSize: 0.057 }
   },
   {
     id: 'heritage-loom',
@@ -355,7 +355,7 @@ const STORIES = [
     badgeEn: 'Backstrap',
     sourceZh: '依据实物照片重新构图，非原件复制',
     sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
-    config: { palette: 'hainan_forest', format: 'heritage_loom', centreMode: 'figures', figure: 'deer', figureSequence: ['deer', 'deer', 'deer'], band: 'lattice', seed: 17, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: false, threadSize: 0.08 }
+    config: { palette: 'hainan_forest', format: 'heritage_loom', centreMode: 'figures', figure: 'deer', figureSequence: ['sapling', 'deer', 'sapling'], band: 'lattice', fieldDensity: 'dense', paneSeeds: true, separator: 'diamonds', seed: 17, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: false, threadSize: 0.057 }
   },
   {
     id: 'heritage-skirt',
@@ -367,7 +367,7 @@ const STORIES = [
     badgeEn: 'Festival',
     sourceZh: '依据实物照片重新构图，非原件复制',
     sourceEn: 'Recomposed from photographs of a woven cloth, not a copy of an original',
-    config: { palette: 'hainan_festival', format: 'heritage_skirt', centreMode: 'figures', figure: 'peacock', figureSequence: ['peacock', 'ancestors', 'peacock', 'banyan'], band: 'crosses', seed: 18, symmetryLR: false, symmetryTB: false, lattice: 'pinzi', ikat: false, threadSize: 0.07 }
+    config: { palette: 'hainan_festival', format: 'heritage_skirt', centreMode: 'figures', figure: 'peacock', figureSequence: ['peacock', 'ancestors', 'peacock', 'banyan'], band: 'crosses', fieldDensity: 'dense', paneSeeds: true, separator: 'stripes', seed: 18, symmetryLR: false, symmetryTB: false, lattice: 'pinzi', ikat: false, threadSize: 0.057 }
   },
   {
     id: 'coconut-classic',
@@ -377,17 +377,17 @@ const STORIES = [
     subEn: 'Classic symmetric panel with upright Pinzi coconut palms & stepped hills',
     badgeZh: '标准片',
     badgeEn: 'Panel',
-    config: { palette: 'hainan_indigo', format: 'panel', centreMode: 'figures', figure: 'coconut', figureSequence: ['coconut', 'hill', 'coconut'], paneSeeds: true, separator: 'diamonds', band: 'crosses', seed: 21, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: false, threadSize: 0.09 }
+    config: { palette: 'hainan_indigo', format: 'panel', centreMode: 'figures', figure: 'coconut', figureSequence: ['coconut', 'hill', 'coconut'], fieldDensity: 'dense', paneSeeds: true, separator: 'diamonds', band: 'crosses', seed: 21, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: false, threadSize: 0.057 }
   },
   {
     id: 'indigo-ikat',
     titleZh: '黎乡美孚扎染锦',
     titleEn: 'Meifu Warp Ikat',
-    subZh: '经纱捆扎防染工艺，天然羽状晕染肌理',
-    subEn: 'Bundle-tied warp ikat with feathered dye transitions',
+    subZh: '经纱捆扎防染工艺，满幅叠菱与天然羽状晕染',
+    subEn: 'Dense multi-register bundle-tied warp ikat with feathered resist edges',
     badgeZh: '美孚扎染',
     badgeEn: 'Meifu Ikat',
-    config: { palette: 'indigo', format: 'panel', centreMode: 'ikat', figure: 'frog', figureSequence: ['frog', 'frog', 'frog'], band: 'wave', seed: 5, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: true, threadSize: 0.09 }
+    config: { palette: 'indigo', format: 'panel', centreMode: 'ikat', figure: 'frog', figureSequence: ['frog', 'frog', 'frog'], band: 'wave', fieldDensity: 'dense', seed: 5, symmetryLR: true, symmetryTB: true, lattice: 'pinzi', ikat: true, threadSize: 0.057 }
   }
 ];
 

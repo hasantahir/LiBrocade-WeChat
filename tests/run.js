@@ -2189,6 +2189,33 @@ function recordingCtx() {
         oddSlotClean && shrunkHasOutline,
         `heart21=${h21.spanW}, heart181=${h181.spanW}, fitZ=${fitZ181}x, sym=(${symDia181},${symHeart181}), oddClean=${oddSlotClean}`);
     }
+
+    // 10ah. Dense default STORIES (0.057 cm standard gauge), full-pane multi-register Warp Ikat & rich standard borders
+    {
+      const allDenseStories = motifs.STORIES.every((s) => s.config && s.config.threadSize <= 0.06 && s.config.fieldDensity === 'dense');
+      setDesign({ format: 'panel', palette: 'indigo', centreMode: 'ikat', technique: 'ikat', ikat: true, fieldDensity: 'dense', band: 'wave', threadSize: 0.057, symmetryLR: true, symmetryTB: true, seed: 5 });
+      const wIkat = app.buildCurrentWoven();
+      const pIk = wIkat.panel;
+      const L = pIk.layout || {};
+      const paneLo = L.paneLo || 30, paneHi = L.paneHi || (pIk.nr - 31);
+      const midR = Math.floor((paneLo + paneHi) / 2);
+      let topDyed = 0, botDyed = 0, totalDyed = 0, paneCells = 0;
+      for (let c = 5; c < pIk.nc - 5; c++) {
+        for (let r = paneLo + 1; r <= paneHi - 1; r++) {
+          paneCells++;
+          if (pIk.warpDyed[c * pIk.nr + r] > 0) {
+            totalDyed++;
+            if (r > midR + 12) topDyed++;
+            if (r < midR - 12) botDyed++;
+          }
+        }
+      }
+      const ikatCov = paneCells > 0 ? totalDyed / paneCells : 0;
+      const hasChainAtStd = !!(L.budget && L.budget.chainRows && L.budget.chainRows !== 'none');
+      check('Default STORIES use standard 0.057 cm dense gauge; Warp Ikat fills upper/lower bays densely & keeps inner chain row',
+        allDenseStories && hasChainAtStd && ikatCov >= 0.48 && topDyed >= 250 && botDyed >= 250,
+        `cov=${(ikatCov * 100).toFixed(1)}%, top=${topDyed}, bot=${botDyed}, chain=${L.budget && L.budget.chainRows}`);
+    }
   }
 
   setDesign({});

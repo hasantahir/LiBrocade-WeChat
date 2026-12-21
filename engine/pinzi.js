@@ -1185,23 +1185,89 @@ function composePanel(state, customMotif) {
           }
         }
       } else if (centreMode === 'ikat') {
-        const bundleSize = fieldDensity === 'dense' ? 4 : (fieldDensity === 'sparse' ? 7 : 5);
-        const pX = fieldDensity === 'dense' ? 18 : (fieldDensity === 'sparse' ? 32 : 24);
-        const hpX = Math.floor(pX / 2);
-        const maxD = fieldDensity === 'dense' ? 10 : (fieldDensity === 'sparse' ? 18 : 14);
+        // Dense multi-register Meifu Warp Ikat (美孚黎经纱扎染):
+        // Whole vertical repeats (zero sliced edges) combining primary hero feathered diamonds,
+        // nested secondary bay diamonds offset by pX/2, and subtle corner resist lozenges/stars.
+        const paneH = Math.max(16, paneHi - paneLo + 1);
+        const paneW = Math.max(16, cHi - cLo);
+        const nVertBands = Math.max(1, Math.round(paneH / (fieldDensity === 'dense' ? 54 : (fieldDensity === 'sparse' ? 72 : 62))));
+        const pY = Math.max(28, paneH / nVertBands);
+        const halfY = pY * 0.5;
+        const xScale = pinziPane ? 1.08 : 0.58;
+        const bundleSize = fieldDensity === 'dense'
+          ? (pinziPane ? 2 : 4)
+          : (fieldDensity === 'sparse' ? (pinziPane ? 4 : 6) : (pinziPane ? 3 : 5));
+        const pX = fieldDensity === 'dense'
+          ? (pinziPane ? Math.max(24, Math.min(48, Math.round((paneW * 0.52) / 2) * 2)) : Math.max(38, Math.min(76, Math.round(paneW * 0.50))))
+          : (fieldDensity === 'sparse'
+            ? (pinziPane ? Math.max(30, Math.min(58, Math.round((paneW * 0.64) / 2) * 2)) : Math.max(48, Math.min(86, Math.round(paneW * 0.62))))
+            : (pinziPane ? Math.max(26, Math.min(52, Math.round((paneW * 0.56) / 2) * 2)) : Math.max(42, Math.min(80, Math.round(paneW * 0.54)))));
+        const heroFrac = fieldDensity === 'dense' ? 0.36 : (fieldDensity === 'sparse' ? 0.32 : 0.34);
+        const rHero = Math.max(12, Math.min(Math.round(pY * heroFrac), Math.round((pX * 0.5) * (pinziPane ? 1.12 : 0.60))));
+        const rSec = Math.max(6, Math.round(rHero * (fieldDensity === 'dense' ? 0.46 : (fieldDensity === 'sparse' ? 0.38 : 0.42))));
+        const ringW = Math.max(2.1, rHero / (fieldDensity === 'dense' ? 6.5 : (fieldDensity === 'sparse' ? 5.5 : 6.0)));
+        const secRingW = Math.max(1.6, ringW * 0.65);
+        const secYOff = Math.max(rSec + 4, Math.min(halfY - rSec - 2, Math.round(rHero * 0.78)));
+        const edgeYOff = Math.max(secYOff, halfY - 5);
+        const nF = figSlots.length;
+        const symLR = !!state.symmetryLR;
+
         for (let c = cLo; c < cHi; c++) {
-          const bundleId = Math.floor(c / bundleSize);
-          const bSlip = (hash(bundleId, 7, seed) < 0.32 ? -1 : (hash(bundleId, 7, seed) > 0.68 ? 1 : 0));
-          const localSlip = (hash(c, 13, seed) < 0.16 ? -1 : (hash(c, 13, seed) > 0.84 ? 1 : 0));
-          const slip = Math.max(-1, Math.min(1, bSlip + localSlip));
-          for (let r = paneLo + 2; r <= paneHi - 2; r++) {
+          const x = c - paneMidC;
+          const cKey = symLR ? Math.abs(x) : c;
+          const bundleId = Math.floor(cKey / bundleSize);
+          const hB = hash(bundleId, 7, seed);
+          const hL = hash(cKey, 13, seed);
+          const bSlip = hB < 0.34 ? -1 : (hB > 0.66 ? 1 : 0);
+          const lSlip = hL < 0.22 ? -1 : (hL > 0.78 ? 1 : 0);
+          const slip = Math.max(-2, Math.min(2, bSlip + lSlip));
+
+          const u1 = wrapSym(x, pX);
+          const u2 = wrapSym(x + pX * 0.5, pX);
+          const uQ = wrapSym(x + pX * 0.25, pX * 0.5);
+          const tileX1 = symLR ? Math.floor((Math.abs(x) + pX * 0.5) / pX) : Math.floor((x + pX * 0.5) / pX);
+          const tileX2 = symLR ? Math.floor((Math.abs(x) + pX) / pX) : Math.floor((x + pX) / pX);
+
+          for (let r = paneLo + 1; r <= paneHi - 1; r++) {
             const y = (r - paneMidY) + slip;
-            const x = c - Math.floor(nc / 2);
-            const u = mod(x + hpX, pX) - hpX;
-            const d = Math.abs(u) + Math.abs(y);
-            if (d <= maxD) {
-              const ring = Math.floor(d / 3);
-              warpDyed[c * nr + r] = figSlots[mod(ring + Math.floor((x + hpX) / pX), figSlots.length)];
+            const v = wrapSym(y, pY);
+            const av = Math.abs(v);
+            const tileY = Math.floor((Math.abs(y) + halfY) / pY);
+
+            const d1 = Math.abs(u1) * xScale + av;
+            const d2 = Math.abs(u2) * xScale + Math.abs(av - secYOff);
+            const dEdge = Math.abs(uQ) * (xScale * 1.15) + Math.abs(av - edgeYOff);
+            const dApex = Math.abs(u1) * (xScale * 1.15) + Math.abs(av - edgeYOff);
+            const dSpark = Math.abs(uQ) * (xScale * 1.2) + Math.abs(av - Math.round(secYOff * 0.45));
+
+            let slotIdx = -1;
+            if (d1 <= rHero) {
+              const ring = Math.floor(d1 / ringW);
+              if (d1 >= rHero - ringW * 0.72 || d1 <= ringW * 1.05) {
+                slotIdx = 0; // crisp ivory/bright outer resist halo & inner eye
+              } else {
+                slotIdx = mod(ring + Math.abs(tileX1 + tileY), nF);
+              }
+            } else if (d2 <= rSec) {
+              const ring = Math.floor(d2 / secRingW);
+              if (d2 >= rSec - secRingW * 0.72 || d2 <= secRingW * 0.9) {
+                slotIdx = 0;
+              } else {
+                slotIdx = mod(ring + 1 + Math.abs(tileX2 + tileY), nF);
+              }
+            } else if (fieldDensity !== 'sparse') {
+              const rEdge = fieldDensity === 'dense' ? 5.0 : 3.6;
+              if (dEdge <= rEdge) {
+                slotIdx = (dEdge <= 1.4 || dEdge >= rEdge - 1.3) ? 0 : mod(1 + Math.abs(tileX2), nF);
+              } else if (dApex <= (fieldDensity === 'dense' ? 4.0 : 2.6)) {
+                slotIdx = dApex <= 1.2 ? 0 : mod(2 + Math.abs(tileX1), nF);
+              } else if (fieldDensity === 'dense' && dSpark <= 2.2) {
+                slotIdx = 0;
+              }
+            }
+
+            if (slotIdx >= 0) {
+              warpDyed[c * nr + r] = figSlots[slotIdx];
             }
           }
         }

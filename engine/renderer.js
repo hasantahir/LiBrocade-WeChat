@@ -1581,13 +1581,16 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
     const infoW = Math.max(60, cardX + cardW - padIn - infoX);
     const textFont = '"PingFang SC", "Noto Sans SC", -apple-system, sans-serif';
 
+    const isIkat = (woven.technique || panel.technique) === 'ikat';
     const techTitle = isBack
       ? (zh ? '织物背面 · 断纬浮线' : 'Back of Cloth · Carries')
       : (isEmbroidery
         ? (zh ? '双面绣 · 田字格' : 'Double-Face Embroidery')
         : (isWarpJacquard
           ? (zh ? '经线提花 · 双层重经' : 'Warp Pick-Up · Dual Warp')
-          : (pinzi ? (zh ? '单面织 · 品字格凸纹' : 'Single-Face Pinzi Relief') : (zh ? '单面织 · 田字方格' : 'Square Grid Brocade'))));
+          : (isIkat
+            ? (zh ? '美孚经纱扎染 · 平纹' : 'Meifu Warp Ikat · Plain Weave')
+            : (pinzi ? (zh ? '单面织 · 品字格凸纹' : 'Single-Face Pinzi Relief') : (zh ? '单面织 · 田字方格' : 'Square Grid Brocade')))));
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
