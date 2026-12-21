@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 // engine/palettes.js — All 24 palettes exported from librocade v2.9 + math helpers.
-const DATA = require('./motifs-data');
+// Built-in 24 librocade palettes (inlined from motifs-data.js so the 85 KB RLE figure table can be removed)
+const RAW_PALETTES = {"candy":{"ground":"#FFF4E6","paneGround":"#FFF4E6","threads":["#D7263D","#1B6CA8","#2A9D8F","#E07A00","#7B4FA0","#C2185B"]},"cobalt":{"ground":"#2C5A80","paneGround":"#122433","threads":["#E8DFB8","#C6834B","#B7473A","#D6C98A","#7D8A4C"]},"cotton":{"ground":"#EFEFE8","paneGround":"#EFEFE8","threads":["#34506E","#B5533E","#CC8C50","#8DAFD3","#E3B597","#6E8A9E"]},"crayon":{"ground":"#1D2B53","paneGround":"#0C1121","threads":["#FF5A5F","#FFB400","#7BD389","#3EC1F3","#C792EA","#FF8FB1","#F4F1DE"]},"dusk":{"ground":"#1A1424","paneGround":"#0A080E","threads":["#FF8066","#A31E35","#DC4448","#DCBB84","#A3E197"]},"earth":{"ground":"#2A2119","paneGround":"#110D0A","threads":["#B4562E","#CDA54E","#6E7D45","#E4D6B9"]},"ember":{"ground":"#171214","paneGround":"#090708","threads":["#C81F2C","#E7D24B","#7E1C24"]},"gilt":{"ground":"#1D3047","paneGround":"#0C131C","threads":["#DCBA6C","#A8452F","#C47F45","#A9BED0"]},"indigo":{"ground":"#1C2541","paneGround":"#0B0F1A","threads":["#E8DCC4","#C9472E","#5B8DB8","#E0B44A","#2E8B7A"]},"ink":{"ground":"#F3EEE4","paneGround":"#F3EEE4","threads":["#1E1E1E","#7A7A7A","#B23A2E","#4A4A4A"]},"jade":{"ground":"#1E4744","paneGround":"#0C1C1B","threads":["#D2577D","#DE843F","#C2352D","#EDEAE0","#D7A75A"]},"madder":{"ground":"#5E1712","paneGround":"#260907","threads":["#E5D3C1","#E0A82E","#1E1B24","#3F7F6B"]},"navy":{"ground":"#093867","paneGround":"#041629","threads":["#FFFCEE","#E0A82E","#C9472E","#4FA3A5","#8FB8DE"]},"neon":{"ground":"#151515","paneGround":"#080808","threads":["#E6218B","#8FDC3D","#F2552C","#E9E33B","#2F9BE0","#F4A3C8","#F29A3B"]},"olive":{"ground":"#8E8A62","paneGround":"#8E8A62","threads":["#D2914A","#A94B33","#4C6F98","#E8D7B2","#A8C3D6"]},"orchid":{"ground":"#161B30","paneGround":"#090B13","threads":["#D2267F","#3CC8C0","#E66BB0"]},"pcb":{"ground":"#0D3B2E","paneGround":"#051812","threads":["#C8873A","#E8E4D8","#D9B44A","#6FB08F","#D2483F"]},"peacock":{"ground":"#1E6990","paneGround":"#0C2A3A","threads":["#E35B3C","#ECC1A5","#F1ECE2","#667A3D","#9DC6DE","#C97D8F"]},"porcelain":{"ground":"#EEEAE1","paneGround":"#EEEAE1","threads":["#24325C","#4A5784","#7C84A3"]},"rainbow":{"ground":"#12121C","paneGround":"#07070B","threads":["#F25B5B","#BF26C1","#5957F2","#26BDBD","#59F257","#BFC126"]},"sea":{"ground":"#0E2D35","paneGround":"#061215","threads":["#E07A5F","#F2CC8F","#3DA5A0","#F4F1DE"]},"terracotta":{"ground":"#A65F4B","paneGround":"#42261E","threads":["#EAD7A9","#3F4F8C","#6F7A3F","#D99B46","#4B2B21","#C9443A"]},"traditional":{"ground":"#14141E","paneGround":"#08080C","threads":["#C13020","#D99A1C","#317887","#E5D3C1"]},"vermilion":{"ground":"#B3381F","paneGround":"#48160C","threads":["#E9C07D","#F4DFB4","#7C2010"]}};
 
 const PALETTE_META = [
   [
@@ -208,7 +209,7 @@ for (const entry of HAINAN_HERITAGE_PALETTES) {
 }
 
 for (const [id, nameZh, nameEn, tagZh] of PALETTE_META) {
-  const raw = DATA.palettes[id];
+  const raw = RAW_PALETTES[id];
   if (!raw) continue;
   const entry = {
     id,
@@ -391,11 +392,11 @@ function getPaletteBrushHexes(palOrId) {
 
 // Curated Hainan Li 5-Dialect Colorways (Ha / Qi / Run / Sai / Meifu) with explicit contrast roles
 const DIALECT_COLORWAYS = [
-  { id: 'hainan_indigo',   dialectZh: '哈方言', dialectEn: 'Ha',    roleZh: '靛底红白', roleEn: 'Indigo · Ivory' },
-  { id: 'hainan_festival', dialectZh: '杞方言', dialectEn: 'Qi',    roleZh: '黑底五彩', roleEn: 'Obsidian · Vivid' },
-  { id: 'hainan_forest',   dialectZh: '润方言', dialectEn: 'Run',   roleZh: '墨绿绯橙', roleEn: 'Forest · Amber' },
-  { id: 'hainan_ochre',    dialectZh: '赛方言', dialectEn: 'Sai',   roleZh: '靛蓝姜黄', roleEn: 'Indigo · Ochre' },
-  { id: 'madder',          dialectZh: '美孚',   dialectEn: 'Meifu', roleZh: '茜红暖褐', roleEn: 'Madder · Warm' }
+  { id: 'hainan_indigo',   paletteId: 'hainan_indigo',   dialectZh: '哈方言', dialectEn: 'Ha',    roleZh: '靛底红白', roleEn: 'Indigo · Ivory' },
+  { id: 'hainan_festival', paletteId: 'hainan_festival', dialectZh: '杞方言', dialectEn: 'Qi',    roleZh: '黑底五彩', roleEn: 'Obsidian · Vivid' },
+  { id: 'hainan_forest',   paletteId: 'hainan_forest',   dialectZh: '润方言', dialectEn: 'Run',   roleZh: '墨绿绯橙', roleEn: 'Forest · Amber' },
+  { id: 'hainan_ochre',    paletteId: 'hainan_ochre',    dialectZh: '赛方言', dialectEn: 'Sai',   roleZh: '靛蓝姜黄', roleEn: 'Indigo · Ochre' },
+  { id: 'madder',          paletteId: 'madder',          dialectZh: '美孚',   dialectEn: 'Meifu', roleZh: '茜红暖褐', roleEn: 'Madder · Warm' }
 ];
 
 /**

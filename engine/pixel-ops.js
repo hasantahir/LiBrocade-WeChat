@@ -250,13 +250,176 @@ function createCleanDiamondStarter(N, pinzi) {
   const size = Math.max(11, Math.min(181, N | 1));
   const rows = Array.from({ length: size }, () => new Uint8Array(size));
   const mid = Math.floor(size / 2);
+  const rad = Math.max(4, Math.min(Math.floor((size - 5) / 2), Math.floor(size * 0.28)));
+  const thick = rad <= 9 ? 1 : (rad <= 22 ? 2 : (rad <= 38 ? 3 : 4));
+  const innerStep = rad <= 7 ? 2 : Math.max(4, Math.round(rad / 3));
+
+  const ringOffsets = [0];
+  for (let off = innerStep; rad - off >= Math.max(2, thick + 1); off += innerStep) {
+    ringOffsets.push(off);
+  }
+
+  for (let r = mid - rad; r <= mid + rad; r++) {
+    const dy = Math.abs(r - mid);
+    const outerSpan = rad - dy;
+    const isOddPinzi = pinzi && (r & 1) === 1;
+    const maxC = isOddPinzi ? (size - 1) : size;
+
+    for (let ri = 0; ri < ringOffsets.length; ri++) {
+      const span = outerSpan - ringOffsets[ri];
+      if (span < 0) continue;
+      const colVal = (pinzi || ri > 0) ? ((ri & 1) === 0 ? 2 : 1) : 1;
+      for (let t = 0; t < thick; t++) {
+        const s = span - t;
+        if (s < 0) break;
+        if (isOddPinzi) {
+          const cLo = mid - s;
+          const cHi = mid + s - 1;
+          if (cLo >= 0 && cLo < maxC) rows[r][cLo] = colVal;
+          if (cHi >= 0 && cHi < maxC) rows[r][cHi] = colVal;
+        } else {
+          const cLo = mid - s;
+          const cHi = mid + s;
+          if (cLo >= 0 && cLo < maxC) rows[r][cLo] = colVal;
+          if (cHi >= 0 && cHi < maxC) rows[r][cHi] = colVal;
+        }
+      }
+    }
+
+    const centerR = rad <= 7 ? 0 : Math.max(1, thick - 1);
+    if (dy <= centerR) {
+      if (!isOddPinzi) {
+        const cSpan = centerR - dy;
+        for (let dc = -cSpan; dc <= cSpan; dc++) {
+          const cc = mid + dc;
+          if (cc >= 0 && cc < maxC) rows[r][cc] = pinzi ? 3 : 1;
+        }
+      } else if (centerR >= 1) {
+        const cSpan = centerR - dy;
+        for (let dc = 0; dc < cSpan; dc++) {
+          const cLo = mid - 1 - dc;
+          const cHi = mid + dc;
+          if (cLo >= 0 && cLo < maxC) rows[r][cLo] = 3;
+          if (cHi >= 0 && cHi < maxC) rows[r][cHi] = 3;
+        }
+      }
+    }
+  }
+  return rows;
+}
+
+/**
+ * Scale a starter template ({ w, h, rows }) proportionally to grid size N while
+ * keeping 100% axial symmetry on both Pinzi (1-2-1 brick) and Square lattices.
+ * On small grids (N <= 21), stamps 1:1 verbatim; on larger grids (31..181), scales
+ * smoothly to ~58% of N so starter shapes grow cleanly with the canvas.
+ */
+function scaleTemplateToGrid(tpl, targetSize, pinzi) {
+  const N = Math.max(11, Math.min(181, Math.round(targetSize || 21) | 1));
+  const out = Array.from({ length: N }, () => new Uint8Array(N));
+  if (!tpl || !tpl.rows || !tpl.w || !tpl.h) {
+    return { rows: out, spanW: 0, spanH: 0 };
+  }
+
+  const w0 = tpl.w;
+  const h0 = tpl.h;
+  const baseMax = Math.max(w0, h0);
+  let tw = w0;
+  let th = h0;
+  if (N > 21) {
+    const scale = Math.min((N - 6) / baseMax, (N * 0.58) / baseMax);
+    tw = Math.min(N - 4, Math.max(w0, Math.round(w0 * scale) | 1));
+    th = Math.min(N - 4, Math.max(h0, Math.round(h0 * scale) | 1));
+  }
+
+  const symRound = (v) => (v >= 0 ? Math.floor(v + 0.5) : -Math.floor(-v + 0.5));
+  const halfNW = (tw - 1) / 2;
+  const halfOW = (w0 - 1) / 2;
+  const halfNH = (th - 1) / 2;
+  const halfOH = (h0 - 1) / 2;
+  const sx = tw / w0;
+  const sy = th / h0;
+
+  const scaled = [];
+  for (let r = 0; r < th; r++) {
+    const sr = Math.max(0, Math.min(h0 - 1, Math.round(halfOH + symRound((r - halfNH) / sy))));
+    const srcRow = tpl.rows[sr];
+    const row = new Uint8Array(tw);
+    for (let c = 0; c < tw; c++) {
+      const sc = Math.max(0, Math.min(w0 - 1, Math.round(halfOW + symRound((c - halfNW) / sx))));
+      row[c] = srcRow[sc];
+    }
+    scaled.push(row);
+  }
+
+  const rOff = Math.max(0, Math.floor((N - th) / 2)) & ~1;
+  const cOff = Math.max(0, Math.floor((N - tw) / 2));
+  for (let r = 0; r < Math.min(N - rOff, th); r++) {
+    const src = scaled[r];
+    const dr = rOff + r;
+    if (!pinzi || (dr & 1) === 0) {
+      for (let c = 0; c < Math.min(N - cOff, tw); c++) out[dr][cOff + c] = src[c];
+    } else {
+      for (let k = -1; k < tw; k++) {
+        const dc = cOff + k;
+        if (dc < 0 || dc >= N - 1) continue;
+        const v0 = (k >= 0 && k < tw) ? src[k] : 0;
+        const v1 = (k + 1 >= 0 && k + 1 < tw) ? src[k + 1] : 0;
+        const s = (v0 > 0 && v1 > 0) ? Math.min(v0, v1) : (v0 || v1);
+        if (s > 0) out[dr][dc] = s;
+      }
+    }
+  }
+  return { rows: out, spanW: tw, spanH: th };
+}
+
+/**
+ * Pick a comfortable initial zoom level so a starter shape of width `span` on an
+ * N x N grid is completely visible on screen with balanced margins.
+ */
+/**
+ * Legacy (pre-v36g) 1:1 unscaled template placement, kept solely so existing saved
+ * drafts on grids > 21 cells can be recognized as unedited starter shapes and scaled up.
+ */
+function placeTemplateUnscaled(tpl, targetSize, pinzi) {
+  const N = Math.max(11, Math.min(181, Math.round(targetSize || 21) | 1));
+  const out = Array.from({ length: N }, () => new Uint8Array(N));
+  if (!tpl || !tpl.rows || !tpl.w || !tpl.h) return out;
+  const rOff = Math.max(0, Math.floor((N - tpl.h) / 2)) & ~1;
+  const cOff = Math.max(0, Math.floor((N - tpl.w) / 2));
+  for (let r = 0; r < Math.min(N - rOff, tpl.h); r++) {
+    const src = tpl.rows[r];
+    const dr = rOff + r;
+    if (!pinzi || (dr & 1) === 0) {
+      for (let c = 0; c < Math.min(N - cOff, tpl.w); c++) out[dr][cOff + c] = src[c];
+    } else {
+      for (let k = -1; k < tpl.w; k++) {
+        const dc = cOff + k;
+        if (dc < 0 || dc >= N - 1) continue;
+        const v0 = (k >= 0 && k < tpl.w) ? src[k] : 0;
+        const v1 = (k + 1 >= 0 && k + 1 < tpl.w) ? src[k + 1] : 0;
+        const s = (v0 > 0 && v1 > 0) ? Math.min(v0, v1) : (v0 || v1);
+        if (s > 0) out[dr][dc] = s;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Legacy (pre-v36g) capped-radius diamond (rad <= 6), used only to recognize old saved
+ * unedited diamond drafts on grids > 21 cells.
+ */
+function createLegacyDiamondStarter(N, pinzi) {
+  const size = Math.max(11, Math.min(181, N | 1));
+  const rows = Array.from({ length: size }, () => new Uint8Array(size));
+  const mid = Math.floor(size / 2);
   const rad = Math.min(6, Math.max(4, Math.floor(size * 0.28)));
   for (let r = mid - rad; r <= mid + rad; r++) {
     const dy = Math.abs(r - mid);
     const halfSpan = rad - dy;
     const isOddPinzi = pinzi && (r & 1) === 1;
     if (isOddPinzi) {
-      // Pinzi odd row has (size - 1) bricks (0..size-2); mirror pair sums to (size - 2) = 2*mid - 1
       const cLo = mid - halfSpan;
       const cHi = mid + halfSpan - 1;
       if (cLo >= 0 && cLo < size - 1) rows[r][cLo] = 2;
@@ -282,6 +445,97 @@ function createCleanDiamondStarter(N, pinzi) {
     }
   }
   return rows;
+}
+
+/**
+ * Resize an arbitrary (custom-edited) pixel grid from oldN to newN without destructive
+ * center-cropping:
+ *  - If the non-empty bounding box fits inside newN, centers it verbatim with Pinzi parity
+ *    and strict odd-row width clamping (maxC = newN - 1 on odd Pinzi rows).
+ *  - If the non-empty bounding box exceeds newN (e.g. shrinking 181 -> 21), scales it
+ *    symmetrically to fit inside newN so the silhouette is preserved instead of sliced.
+ */
+function resampleGridToSize(rows, oldN, newN, pinzi) {
+  const N = Math.max(11, Math.min(181, Math.round(newN || 21) | 1));
+  const out = Array.from({ length: N }, () => new Uint8Array(N));
+  if (!rows || !oldN) return out;
+
+  let rLo = oldN, rHi = -1, cLo = oldN, cHi = -1;
+  for (let r = 0; r < Math.min(oldN, rows.length); r++) {
+    const row = rows[r];
+    if (!row) continue;
+    const maxC = rowWidth(oldN, r, pinzi);
+    for (let c = 0; c < Math.min(maxC, row.length); c++) {
+      if (row[c] > 0) {
+        if (r < rLo) rLo = r;
+        if (r > rHi) rHi = r;
+        if (c < cLo) cLo = c;
+        if (c > cHi) cHi = c;
+      }
+    }
+  }
+  if (rHi < rLo || cHi < cLo) return out;
+
+  if (pinzi && (rLo & 1) === 1 && rLo > 0) rLo -= 1;
+  const bh = rHi - rLo + 1;
+  const bw = cHi - cLo + 1;
+
+  if (bh <= N && bw <= N) {
+    // Fits verbatim: center cleanly preserving even-row parity & strict odd-row maxC
+    const rOff = Math.max(0, Math.floor((N - bh) / 2)) & ~1;
+    const cOff = Math.max(0, Math.floor((N - bw) / 2));
+    for (let dr = 0; dr < bh; dr++) {
+      const sr = rLo + dr;
+      const nr = rOff + dr;
+      if (nr < 0 || nr >= N) continue;
+      const srcMaxC = rowWidth(oldN, sr, pinzi);
+      const dstMaxC = rowWidth(N, nr, pinzi);
+      for (let dc = 0; dc < bw; dc++) {
+        const sc = cLo + dc;
+        const nc = cOff + dc;
+        if (sc >= 0 && sc < srcMaxC && nc >= 0 && nc < dstMaxC) {
+          out[nr][nc] = rows[sr][sc];
+        }
+      }
+    }
+    return out;
+  }
+
+  // Larger than target grid: symmetrically downsample trimmed silhouette to fit N
+  const maxDim = Math.max(bw, bh);
+  const targetMax = Math.max(9, N - 2);
+  const scale = targetMax / maxDim;
+  const tw = Math.max(3, Math.min(N - (pinzi ? 2 : 0), Math.round(bw * scale) | 1));
+  const th = Math.max(3, Math.min(N - 2, Math.round(bh * scale) | 1));
+  const symRound = (v) => (v >= 0 ? Math.floor(v + 0.5) : -Math.floor(-v + 0.5));
+  const halfNW = (tw - 1) / 2, halfOW = (bw - 1) / 2;
+  const halfNH = (th - 1) / 2, halfOH = (bh - 1) / 2;
+  const sx = tw / bw, sy = th / bh;
+  const rOff = Math.max(0, Math.floor((N - th) / 2)) & ~1;
+  const cOff = Math.max(0, Math.floor((N - tw) / 2));
+
+  for (let r = 0; r < th; r++) {
+    const nr = rOff + r;
+    if (nr < 0 || nr >= N) continue;
+    const sr = rLo + Math.max(0, Math.min(bh - 1, Math.round(halfOH + symRound((r - halfNH) / sy))));
+    const srcRow = rows[sr];
+    if (!srcRow) continue;
+    const srcMaxC = rowWidth(oldN, sr, pinzi);
+    const dstMaxC = rowWidth(N, nr, pinzi);
+    for (let c = 0; c < tw; c++) {
+      const nc = cOff + c;
+      if (nc < 0 || nc >= dstMaxC) continue;
+      const sc = cLo + Math.max(0, Math.min(bw - 1, Math.round(halfOW + symRound((c - halfNW) / sx))));
+      if (sc >= 0 && sc < srcMaxC) out[nr][nc] = srcRow[sc];
+    }
+  }
+  return out;
+}
+
+function computeStarterFitZoom(N, span) {
+  if (N <= 41) return 1.0;
+  const s = Math.max(13, span || Math.round(N * 0.56));
+  return Math.max(1.0, Math.min(2.5, Math.round((N / (s * 1.35)) * 10) / 10));
 }
 
 /**
@@ -376,6 +630,11 @@ module.exports = {
   convertGridLattice,
   gridSignature,
   createCleanDiamondStarter,
+  scaleTemplateToGrid,
+  placeTemplateUnscaled,
+  createLegacyDiamondStarter,
+  resampleGridToSize,
+  computeStarterFitZoom,
   getStampOffsets,
   analyzeGridSymmetry,
   fixGridLeftRightSymmetry

@@ -1173,12 +1173,21 @@ function renderCloth(ctx, woven, width, height, opts = {}) {
         const w = Math.max(0.6, (run.b - run.a + 1) * Px - ge * 2);
         const yc = (run.r + 0.5) * Py;
         addBucket(flatRects, pureCol, [x0, yc - hh * 0.5, w, hh]);
-        if (useChartBorders && run.b > run.a) {
+        if (useChartBorders) {
           const gcol = colours[gground[run.a * nr + run.r] || 1];
           const sepCol = mixScalar(gcol, 0, 0.48);
+          // Interior boundaries of multi-cell square runs
           for (let sc = run.a + 1; sc <= run.b; sc++) {
             const sxc = (sc + off) * Px;
             addBucket(chartBorders, sepCol, [sxc, yc - hh * 0.5, sxc, yc + hh * 0.5]);
+          }
+          // Boundary between adjacent Pinzi bricks (or adjacent runs of any yarn) on the same row
+          if (run.b + 1 < nc) {
+            const nextCi = panel.grid[(run.b + 1) * nr + run.r];
+            if (nextCi > 0 && !panel.isGround[nextCi]) {
+              const sxc = (run.b + 1 + off) * Px;
+              addBucket(chartBorders, sepCol, [sxc, yc - hh * 0.5, sxc, yc + hh * 0.5]);
+            }
           }
         }
       }

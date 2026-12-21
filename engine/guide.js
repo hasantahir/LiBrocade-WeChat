@@ -167,23 +167,23 @@ function getLoomGuide(zh) {
       steps: [
         {
           icon: '✨',
-          head: '下面 4 个按钮怎么玩？',
-          body: '点「风格」选桌布、围巾还是窄腰带；点「中心织面」换排布或挑传统老纹样；点「配色」一键换色不用重画；点「工艺」调线粗细和流苏。'
+          head: '底部 4 个按钮怎么玩？',
+          body: '点「版式」一键套用精选风格；点「织面」换排布或挑传统老纹样；点「配色」随时换色不用重画；点「工艺」调锦片/腰带、线粗细和流苏。'
         },
         {
           icon: '🔎',
           head: '看清每一根线和编织图纸',
-          body: '两根手指捏一捏能放大看细节；点右边「织稿」，就能看到一格一格的编织图纸，方便照着上真织机。'
+          body: '两根手指捏一捏能放大看棉线细节，也能用下方工具条切换旋转、放大和视图；点左上角「实织 | 织稿」，就能切到一格一格的编织图纸。'
         },
         {
           icon: '✏️',
           head: '想回去修改刚才的草稿？',
-          body: '点左下角「‹ 回去改草稿」随时回到方格纸接着画，画完点「下一步」就能再带回来。'
+          body: '点最底下「绘稿」标签，或者点右上角「⋯」里的「品字格手绘草稿」，随时回到方格纸接着画，画完点「下一步」就能再带回来。'
         },
         {
           icon: '📥',
           head: '做好了怎么保存和分享？',
-          body: '点右下角「导出」可以把高清美图或打印图纸存到手机相册（也备好了专业织机/绣花机文件）；点「存我的」就收进第 3 站「我的」小仓库！'
+          body: '点右上角红色「导出」即可一键存进「我的」、转发好友，或导出高清图与打印图纸（点右上角「⋯」也能直接存到「我的」）。'
         }
       ],
       primaryBtn: '学会了，动手试试'
@@ -197,22 +197,22 @@ function getLoomGuide(zh) {
       {
         icon: '✨',
         head: 'Play with the 4 Bottom Tabs',
-        body: 'Try "Style" for scarves or belts, "Motif" to arrange patterns, "Colour" to swap palettes instantly, and "Craft" for yarn thickness and fringe.'
+        body: 'Try "Style" for starter looks, "Centre" to arrange motifs or fields, "Yarn" to swap palettes instantly, and "Craft" for Patch/Belt size, thread gauge, and fringe.'
       },
       {
         icon: '🔎',
         head: 'Inspect Threads & Weaving Charts',
-        body: 'Pinch to zoom in close, or tap "Draft" on the right to see a counted weaving grid you can follow on a real loom.'
+        body: 'Pinch with two fingers to zoom in close, use the bar below to rotate or switch views, and tap "Cloth | Draft" at the top-left to inspect the counted weaving grid.'
       },
       {
         icon: '✏️',
         head: 'Want to Tweak Your Drawing?',
-        body: 'Tap "‹ Edit Sketch" on the bottom-left anytime to hop back to the graph paper.'
+        body: 'Tap the "Draw" tab at the bottom — or open "⋯" at the top-right and pick "Edit Sketch" — anytime to hop back to the graph paper.'
       },
       {
         icon: '📥',
         head: 'Save & Export',
-        body: 'Tap "Export" on the bottom-right to save photos, printable charts, or loom files — or tap "Save" right beside it to keep your work in "Mine"!'
+        body: 'Tap "Export" at the top-right to save to "Mine", share with friends, or download HD images and printable weaving charts!'
       }
     ],
     primaryBtn: 'Got it, let’s try!'

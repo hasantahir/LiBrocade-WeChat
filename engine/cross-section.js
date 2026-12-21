@@ -79,9 +79,19 @@ function buildRowCrossSection(woven, rowIdx = 0, startEnd = 0, windowEnds = 20) 
       const pCi = grid[pIdx];
       if (pCi > 0 && !isGround[pCi]) {
         faceHex = rgbToHex(colours[pCi]);
-        // Tie-down warp end inside brick cPat (matches renderer.js warp-end parity)
-        if (woven.faceties && woven.faceties[pIdx]) {
-          const g0 = cPat * b + shiftEnds;
+        const g0 = cPat * b + shiftEnds;
+        if (pinzi) {
+          // On Pinzi (品字格), each brick is an independent float bound at both of its ends:
+          // between adjacent bricks of the same yarn the boundary warp end rises to bind them
+          // (matching generateWif & checkTopology in pinzi.js), and outer brick ends dive behind
+          // the adjacent ground warp ends on both sides.
+          const nextSame = (cPat + 1 < nc) && grid[(cPat + 1) * nr + r] === pCi;
+          if (nextSame && g === Math.min(totalEnds - 1, g0 + b - 1)) {
+            isFaceTie = true;
+            tieCount++;
+          }
+        } else if (woven.faceties && woven.faceties[pIdx]) {
+          // Tie-down warp end inside square-grid float (matches renderer.js warp-end parity)
           const q = r * b + Math.floor(b / 2);
           const j = b === 1 ? 0 : ((q + g0) & 1);
           if (g === Math.min(totalEnds - 1, g0 + j)) {
@@ -134,6 +144,21 @@ function buildRowCrossSection(woven, rowIdx = 0, startEnd = 0, windowEnds = 20) 
     return spans;
   };
 
+  const faceRuns = collectSpans('faceHex', 'isFaceTie');
+  const backRuns = collectSpans('backHex', 'isBackTie');
+  let brickEndTies = 0;
+  if (pinzi) {
+    // Each Pinzi brick span is also bound where it enters/exits into the ground warp at its two ends
+    for (let s = 0; s < faceRuns.length; s++) {
+      const sp = faceRuns[s];
+      sp.endBindLeft = sp.a > 0 || sEnd > 0;
+      sp.endBindRight = sp.b < ends.length - 1 || (sEnd + win) < totalEnds;
+      if (sp.endBindLeft) brickEndTies++;
+      if (sp.endBindRight) brickEndTies++;
+    }
+    tieCount += brickEndTies;
+  }
+
   return {
     rowIdx: r,
     nr,
@@ -145,9 +170,10 @@ function buildRowCrossSection(woven, rowIdx = 0, startEnd = 0, windowEnds = 20) 
     lattice: lattice || 'pinzi',
     groundHex,
     ends,
-    faceRuns: collectSpans('faceHex', 'isFaceTie'),
-    backRuns: collectSpans('backHex', 'isBackTie'),
-    tieCount
+    faceRuns,
+    backRuns,
+    tieCount,
+    brickEndTies
   };
 }
 
@@ -320,17 +346,23 @@ function renderCrossSection(ctx, section, width, height, opts = {}) {
     ctx.lineWidth = weftLW;
     ctx.stroke();
 
-    // Highlight every face tie-down lock point (挑线固结点)
-    for (const ti of tieSet) {
-      const tx = endX(ti);
-      const ty = midY + warpRy * 1.28;
+    // Highlight every face tie-down lock point (挑线固结点) & Pinzi brick-end binding points
+    const dotR = Math.max(2.2, weftLW * 0.55);
+    const drawBindDot = (tx, ty, rScale = 1) => {
       ctx.fillStyle = '#D97706';
       ctx.beginPath();
-      ctx.arc(tx, ty, Math.max(2.2, weftLW * 0.55), 0, Math.PI * 2);
+      ctx.arc(tx, ty, dotR * rScale, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 0.9;
       ctx.stroke();
+    };
+    for (const ti of tieSet) {
+      drawBindDot(endX(ti), midY + warpRy * 1.28, 1);
+    }
+    if (section.lattice === 'pinzi') {
+      if (sp.endBindLeft) drawBindDot(endX(sp.a) - stepX * 0.42, midY, 0.85);
+      if (sp.endBindRight) drawBindDot(endX(sp.b) + stepX * 0.42, midY, 0.85);
     }
     ctx.restore();
   }

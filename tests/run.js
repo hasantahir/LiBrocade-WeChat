@@ -456,8 +456,8 @@ function recordingCtx() {
   const svg313 = pinzi.generateSvg(app.buildCurrentWoven());
   const json313 = JSON.parse(pinzi.generateJson(app.buildCurrentWoven()));
   // keys of \librocade (librocade.sty, artisan-feedback)
-  const knownKeys = ['layout', 'width', 'height', 'grid', 'stitch size', 'lattice', 'technique', 'palette',
-    'seed', 'symmetry', 'top-bottom', 'border', 'fringe', 'density', 'dividers', 'lower band', 'upper band',
+  const knownKeys = ['layout', 'width', 'height', 'grid', 'stitch size', 'lattice', 'technique', 'material', 'grain-shape',
+    'palette', 'seed', 'symmetry', 'top-bottom', 'border', 'fringe', 'density', 'dividers', 'lower band', 'upper band',
     'belt separator', 'figure sequence', 'pane seeds', 'separator', 'figure scale', 'centre', 'field'];
   const texKeys = (tex313.split('\\librocade[%')[1] || '').split(/,\n/).map((x) => x.split('=')[0].trim());
   setDesign({ format: 'belt', palette: 'crayon', centreMode: 'figures', symmetryTB: false, threadSize: 0.071, band: 'frogs' });
@@ -1069,7 +1069,7 @@ function recordingCtx() {
   {
     setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', lattice: 'pinzi', threadSize: 0.08 });
     const wX = app.buildCurrentWoven();
-    const tiedRun = wX.runs.find((rn) => (rn.r & 1) === 1 && rn.ties && rn.ties.length > 0) || wX.runs[0];
+    const tiedRun = wX.runs.find((rn) => (rn.r & 1) === 1) || wX.runs[0];
     const startE = Math.max(0, tiedRun.a * (wX.stitch || 2) - 2);
     const secA = crossSec.buildRowCrossSection(wX, tiedRun.r, startE, 20);
     const secB = crossSec.buildRowCrossSection(wX, tiedRun.r, startE + 8, 24);
@@ -1391,9 +1391,12 @@ function recordingCtx() {
     }
   });
   renderer.renderCloth(probeCtx, woven, 800, 800, { detail: 3, bgStyle: 'none', shadow: false });
-  check('cloth daylight gradient is OFF by default and adjacent bricks have dark separator lines',
-    linearGradCalls === 0 && vertSepSegments > 200,
-    `gradients=${linearGradCalls}, vertSeparators=${vertSepSegments}`);
+  const wovenGrads = linearGradCalls;
+  vertSepSegments = 0;
+  renderer.renderCloth(probeCtx, woven, 800, 800, { look: 'chart', detail: 3, bgStyle: 'none', shadow: false });
+  check('cloth daylight gradient is OFF by default and chart look draws crisp brick separator lines',
+    wovenGrads === 0 && vertSepSegments > 200,
+    `gradients=${wovenGrads}, chartVertSeparators=${vertSepSegments}`);
 
   // 10g. Phase 2.1: 2-level motif taxonomy (传统纹样 6 subcats + 创新纹样 自主创新纹样) & creator credit persistence
   const storageMod = require('../engine/storage');
@@ -1979,7 +1982,7 @@ function recordingCtx() {
     const seenAfter = guideMod.hasSeenGuide('welcome') && !guideMod.hasSeenGuide('loom');
     guideMod.resetAllGuides();
     const studioWxmlLatest = fs.readFileSync(path.join(ROOT, 'pages/studio/index.wxml'), 'utf8');
-    check('3-step tour-guide onboarding is jargon-free; Draw has bottom-right Next & Loom moves Export/Save to bottom-right without 品字手绘',
+    check('3-step tour-guide onboarding is jargon-free and matches the redesigned 3-zone Loom UI',
       wGuideZh.steps.length === 3 &&
       dGuideZh.steps.length >= 4 &&
       lGuideZh.steps.length >= 4 &&
@@ -1988,10 +1991,11 @@ function recordingCtx() {
       createWxmlCheck.includes('next-step-btn') &&
       createWxmlCheck.includes('下一步') &&
       !studioWxmlLatest.includes('品字手绘') &&
-      studioWxmlLatest.includes('回去改草稿') &&
-      !studioWxmlLatest.includes('export-pill') &&
-      studioWxmlLatest.includes('canvas-right-cta') &&
-      studioWxmlLatest.includes('onSaveToMine'),
+      studioWxmlLatest.includes('seg-mode-pill') &&
+      studioWxmlLatest.includes('top-export-pill') &&
+      studioWxmlLatest.includes('view-strip-bar') &&
+      studioWxmlLatest.includes('onSaveToMine') &&
+      !JSON.stringify(lGuideZh).includes('回去改草稿'),
       `jargonFree=${jargonFree}, seenTracking=${seenAfter}`);
 
     // 10z. Hand-drawn 1:1 Custom Motif Fidelity (Zero unintended inflation distortion on Loom!)
@@ -2157,6 +2161,34 @@ function recordingCtx() {
       devByEmail.ok && devByEmail.profile.uid === 'LB-DEV01' &&
       devOneTap.ok && devOneTap.profile.nickname.includes('硕糖'),
       `uid=${devOneTap.profile && devOneTap.profile.uid}, name=${devOneTap.profile && devOneTap.profile.nickname}`);
+
+    // 10ag. Starter shapes (diamond + templates) scale proportionally with grid size & stay 100% symmetric
+    {
+      const d21 = pixelOps.createCleanDiamondStarter(21, true);
+      const d181 = pixelOps.createCleanDiamondStarter(181, true);
+      const h21 = pixelOps.scaleTemplateToGrid(motifs.DOODLE_TEMPLATES.heart, 21, true);
+      const h181 = pixelOps.scaleTemplateToGrid(motifs.DOODLE_TEMPLATES.heart, 181, true);
+      const countFilled = (rows) => rows.reduce((acc, r) => acc + r.reduce((s, v) => s + (v > 0 ? 1 : 0), 0), 0);
+      const symDia181 = pixelOps.analyzeGridSymmetry(d181, 181, true).isLR;
+      const symHeart181 = pixelOps.analyzeGridSymmetry(h181.rows, 181, true).isLR;
+      const fitZ181 = pixelOps.computeStarterFitZoom(181, h181.spanW);
+      const legHeart181 = pixelOps.placeTemplateUnscaled(motifs.DOODLE_TEMPLATES.heart, 181, true);
+      const legDia181 = pixelOps.createLegacyDiamondStarter(181, true);
+      // Verify non-destructive custom-grid shrink (181 -> 21 preserves silhouette instead of slicing a solid block)
+      const shrunk21 = pixelOps.resampleGridToSize(h181.rows, 181, 21, true);
+      const oddSlotClean = shrunk21.every((row, r) => (r & 1) === 0 || row[20] === 0);
+      const shrunkHasOutline = shrunk21.some((row) => row.includes(1));
+      check('Doodle starter shapes scale proportionally with grid size (21 -> 181), keep 100% symmetry & resize custom grids non-destructively',
+        countFilled(d181) > countFilled(d21) * 5 &&
+        h21.spanW === 13 &&
+        h181.spanW >= 95 && h181.spanW <= 115 &&
+        symDia181 && symHeart181 &&
+        fitZ181 >= 1.0 && fitZ181 <= 1.8 &&
+        countFilled(legHeart181) < countFilled(h181.rows) / 20 &&
+        countFilled(legDia181) < countFilled(d181) / 5 &&
+        oddSlotClean && shrunkHasOutline,
+        `heart21=${h21.spanW}, heart181=${h181.spanW}, fitZ=${fitZ181}x, sym=(${symDia181},${symHeart181}), oddClean=${oddSlotClean}`);
+    }
   }
 
   setDesign({});

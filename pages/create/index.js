@@ -32,6 +32,11 @@ const {
   convertGridLattice,
   gridSignature,
   createCleanDiamondStarter,
+  scaleTemplateToGrid,
+  placeTemplateUnscaled,
+  createLegacyDiamondStarter,
+  resampleGridToSize,
+  computeStarterFitZoom,
   getStampOffsets,
   analyzeGridSymmetry,
   fixGridLeftRightSymmetry
@@ -240,10 +245,40 @@ Page({
       doodleBrush: savedDoodle ? savedDoodle.brush : 1
     });
 
+    const initPinzi = savedDoodle ? savedDoodle.pinzi : true;
     if (savedDoodle && savedDoodle.rows && savedDoodle.rows.length === initSize) {
       this.doodleRows = savedDoodle.rows;
+      const detected = this.detectStarterId(this.doodleRows, initSize, initPinzi);
+      if (detected && detected.isLegacy && initSize > 21) {
+        // Automatically upgrade pre-v36g unscaled starter drafts saved on larger grids (e.g., 13x13 heart on 181x181)
+        const upgraded = this.buildStarterForSize(detected.id, initSize, initPinzi);
+        this.doodleRows = upgraded.rows;
+        this._activeStarter = { id: detected.id, sig: gridSignature(this.doodleRows) };
+        const fitZ = computeStarterFitZoom(initSize, upgraded.span);
+        this.setData({
+          doodleZoom: fitZ,
+          zoomSliderVal: Math.round(fitZ * 10),
+          doodleZoomText: `${fitZ.toFixed(1)}×`
+        });
+        this.scheduleDoodleSave();
+      } else {
+        this._activeStarter = detected ? { id: detected.id, sig: detected.sig } : null;
+        if (detected && initSize > 41) {
+          const span = detected.id === 'diamond'
+            ? (Math.max(4, Math.min(Math.floor((initSize - 5) / 2), Math.floor(initSize * 0.28))) * 2 + 1)
+            : Math.round(initSize * 0.58);
+          const fitZ = computeStarterFitZoom(initSize, span);
+          this.setData({
+            doodleZoom: fitZ,
+            zoomSliderVal: Math.round(fitZ * 10),
+            doodleZoomText: `${fitZ.toFixed(1)}×`
+          });
+        }
+      }
     } else {
-      this.doodleRows = createCleanDiamondStarter(initSize, savedDoodle ? savedDoodle.pinzi : true);
+      const fresh = this.buildStarterForSize('diamond', initSize, initPinzi);
+      this.doodleRows = fresh.rows;
+      this._activeStarter = { id: 'diamond', sig: gridSignature(this.doodleRows) };
     }
     this.loadSample('swatch');
 
@@ -1134,11 +1169,22 @@ Page({
     const snap = this.doodleHistory.undo(this.data.doodleSize, this.doodleRows);
     if (!snap) return;
     this.doodleRows = snap.rows;
-    this.setData({
+    const det = this.detectStarterId(snap.rows, snap.size, !!this.data.doodlePinzi);
+    this._activeStarter = det ? { id: det.id, sig: det.sig } : null;
+    const patch = {
       doodleSize: snap.size,
       canUndoDoodle: this.doodleHistory.canUndo(),
       canRedoDoodle: this.doodleHistory.canRedo()
-    }, () => {
+    };
+    if (snap.size !== this.data.doodleSize) {
+      const z = det ? computeStarterFitZoom(snap.size, Math.round(snap.size * 0.58)) : (snap.size <= 31 ? 1 : this.data.doodleZoom);
+      this.doodlePanX = 0;
+      this.doodlePanY = 0;
+      patch.doodleZoom = z;
+      patch.zoomSliderVal = Math.round(z * 10);
+      patch.doodleZoomText = `${z.toFixed(1)}×`;
+    }
+    this.setData(patch, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
@@ -1150,11 +1196,22 @@ Page({
     const snap = this.doodleHistory.redo(this.data.doodleSize, this.doodleRows);
     if (!snap) return;
     this.doodleRows = snap.rows;
-    this.setData({
+    const det = this.detectStarterId(snap.rows, snap.size, !!this.data.doodlePinzi);
+    this._activeStarter = det ? { id: det.id, sig: det.sig } : null;
+    const patch = {
       doodleSize: snap.size,
       canUndoDoodle: this.doodleHistory.canUndo(),
       canRedoDoodle: this.doodleHistory.canRedo()
-    }, () => {
+    };
+    if (snap.size !== this.data.doodleSize) {
+      const z = det ? computeStarterFitZoom(snap.size, Math.round(snap.size * 0.58)) : (snap.size <= 31 ? 1 : this.data.doodleZoom);
+      this.doodlePanX = 0;
+      this.doodlePanY = 0;
+      patch.doodleZoom = z;
+      patch.zoomSliderVal = Math.round(z * 10);
+      patch.doodleZoomText = `${z.toFixed(1)}×`;
+    }
+    this.setData(patch, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
@@ -1295,6 +1352,7 @@ Page({
     this.pushDoodleUndo();
     const N = this.data.doodleSize;
     this.doodleRows = Array.from({ length: N }, () => new Uint8Array(N));
+    this._activeStarter = null;
     this.setData({ showMoreDrawer: false, eyeMode: 'grid' }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
@@ -1389,6 +1447,55 @@ Page({
     });
   },
 
+  buildStarterForSize(starterId, N, pinzi) {
+    if (starterId === 'diamond') {
+      const rows = createCleanDiamondStarter(N, pinzi);
+      const rad = Math.max(4, Math.min(Math.floor((N - 5) / 2), Math.floor(N * 0.28)));
+      return { rows, span: rad * 2 + 1 };
+    }
+    const tpl = DOODLE_TEMPLATES[starterId] || DOODLE_TEMPLATES.coconut;
+    const res = scaleTemplateToGrid(tpl, N, pinzi);
+    return { rows: res.rows, span: Math.max(res.spanW, res.spanH) };
+  },
+
+  detectStarterId(rows, N, pinzi) {
+    if (!rows || rows.length !== N) return null;
+    const sig = gridSignature(rows);
+    // 1. Current proportionally-scaled diamond & templates
+    const dia = createCleanDiamondStarter(N, pinzi);
+    if (gridSignature(dia) === sig) return { id: 'diamond', sig, isLegacy: false };
+    const tplIds = Object.keys(DOODLE_TEMPLATES);
+    for (let i = 0; i < tplIds.length; i++) {
+      const id = tplIds[i];
+      const scaled = scaleTemplateToGrid(DOODLE_TEMPLATES[id], N, pinzi);
+      if (gridSignature(scaled.rows) === sig) return { id, sig, isLegacy: false };
+    }
+    // 2. Legacy pre-v36g unscaled 1:1 templates & capped diamond (so saved drafts at N > 21 scale cleanly)
+    if (N > 21) {
+      const legDia = createLegacyDiamondStarter(N, pinzi);
+      if (gridSignature(legDia) === sig) return { id: 'diamond', sig, isLegacy: true };
+      for (let i = 0; i < tplIds.length; i++) {
+        const id = tplIds[i];
+        const legTpl = placeTemplateUnscaled(DOODLE_TEMPLATES[id], N, pinzi);
+        if (gridSignature(legTpl) === sig) return { id, sig, isLegacy: true };
+      }
+    }
+    // 3. Fallback: exact match of trimmed non-empty region against any built-in 1:1 template
+    //    (catches a pre-v36g starter that was resized across intermediate grid sizes)
+    const trimmed = trimMotifGrid({ w: N, h: N, rows, nativePinzi: pinzi }, 0);
+    if (trimmed && trimmed.w <= 15 && trimmed.h <= 15) {
+      for (let i = 0; i < tplIds.length; i++) {
+        const id = tplIds[i];
+        const legN = Math.max(15, N);
+        const legRef = trimMotifGrid({ w: legN, h: legN, rows: placeTemplateUnscaled(DOODLE_TEMPLATES[id], legN, pinzi), nativePinzi: pinzi }, 0);
+        if (legRef.w === trimmed.w && legRef.h === trimmed.h && gridSignature(legRef.rows) === gridSignature(trimmed.rows)) {
+          return { id, sig, isLegacy: N > 21 };
+        }
+      }
+    }
+    return null;
+  },
+
   resizeDoodleGrid(nextSize) {
     const raw = Math.max(MIN_DOODLE_SIZE, Math.min(MAX_DOODLE_SIZE, Math.round(nextSize)));
     // Keep odd grid size so vertical AND horizontal mirror axes align 100% dead-center on both Pinzi & Square grids!
@@ -1396,24 +1503,30 @@ Page({
     if (N === this.data.doodleSize) return;
     this.pushDoodleUndo();
     const oldN = this.data.doodleSize;
+    const pinzi = !!this.data.doodlePinzi;
     const oldRows = this.doodleRows || Array.from({ length: oldN }, () => new Uint8Array(oldN));
-    const out = Array.from({ length: N }, () => new Uint8Array(N));
-    // Center existing pattern preserving even-row Pinzi parity & exact vertical axis alignment
-    const rShift = Math.floor((N - oldN) / 2) & ~1;
-    const cShift = Math.floor((N - oldN) / 2);
-    for (let r = 0; r < oldN; r++) {
-      const nr = r + rShift;
-      if (nr < 0 || nr >= N) continue;
-      for (let c = 0; c < oldN; c++) {
-        const nc = c + cShift;
-        if (nc >= 0 && nc < N) out[nr][nc] = oldRows[r][c];
-      }
+    const curSig = gridSignature(oldRows);
+    const activeStarter = (this._activeStarter && this._activeStarter.sig === curSig)
+      ? this._activeStarter
+      : this.detectStarterId(oldRows, oldN, pinzi);
+
+    let nextZoom;
+    if (activeStarter) {
+      // Unedited starter shape: scale the starter proportionally to the new grid size N
+      const built = this.buildStarterForSize(activeStarter.id, N, pinzi);
+      this.doodleRows = built.rows;
+      nextZoom = computeStarterFitZoom(N, built.span);
+      this._activeStarter = { id: activeStarter.id, sig: gridSignature(this.doodleRows) };
+    } else {
+      // User has custom edits: center verbatim when it fits, or symmetrically scale down instead of slicing
+      this.doodleRows = resampleGridToSize(oldRows, oldN, N, pinzi);
+      this._activeStarter = null;
+      const autoZoom = N >= 120 ? 4 : (N >= 51 ? 2 : 1);
+      nextZoom = this.data.doodleZoom < autoZoom ? autoZoom : (N <= 31 ? 1 : this.data.doodleZoom);
     }
-    this.doodleRows = out;
+
     this.doodlePanX = 0;
     this.doodlePanY = 0;
-    const autoZoom = N >= 120 ? 4 : (N >= 51 ? 2 : 1);
-    const nextZoom = this.data.doodleZoom < autoZoom ? autoZoom : (N <= 31 ? 1 : this.data.doodleZoom);
     this.setData({
       doodleSize: N,
       doodleZoom: nextZoom,
@@ -1458,40 +1571,30 @@ Page({
   },
 
   initDoodleFromTemplate(tplId, sizeOverride) {
-    const tpl = DOODLE_TEMPLATES[tplId] || DOODLE_TEMPLATES.coconut;
+    const id = DOODLE_TEMPLATES[tplId] ? tplId : 'coconut';
+    const tpl = DOODLE_TEMPLATES[id];
     const N = sizeOverride || this.data.doodleSize;
-    const out = Array.from({ length: N }, () => new Uint8Array(N));
-    const rOff = Math.max(0, Math.floor((N - tpl.h) / 2)) & ~1;
-    const cOff = Math.max(0, Math.floor((N - tpl.w) / 2));
-    for (let r = 0; r < Math.min(N - rOff, tpl.h); r++) {
-      const src = tpl.rows[r];
-      const dr = rOff + r;
-      if (!this.data.doodlePinzi || (dr & 1) === 0) {
-        for (let c = 0; c < Math.min(N - cOff, tpl.w); c++) out[dr][cOff + c] = src[c];
-      } else {
-        // Exact symmetric 1-2-1 Pinzi mapping: odd-row brick k spans [k+0.5, k+1.5),
-        // overlapping blueprint cells k and k+1; smaller non-zero colour wins on ties
-        // so axially symmetric templates remain 100% axially symmetric.
-        for (let k = -1; k < tpl.w; k++) {
-          const dc = cOff + k;
-          if (dc < 0 || dc >= N - 1) continue;
-          const v0 = (k >= 0 && k < tpl.w) ? src[k] : 0;
-          const v1 = (k + 1 >= 0 && k + 1 < tpl.w) ? src[k + 1] : 0;
-          let s = 0;
-          if (v0 > 0 && v1 > 0) s = Math.min(v0, v1);
-          else s = v0 || v1;
-          if (s > 0) out[dr][dc] = s;
-        }
-      }
-    }
-    this.doodleRows = out;
+    const res = scaleTemplateToGrid(tpl, N, !!this.data.doodlePinzi);
+    this.doodleRows = res.rows;
+    this._activeStarter = { id, sig: gridSignature(this.doodleRows) };
+    return res;
   },
 
   onLoadDoodleTemplate(e) {
     app.haptic();
     this.pushDoodleUndo();
-    this.initDoodleFromTemplate(e.currentTarget.dataset.tpl);
-    this.setData({ showMoreDrawer: false }, () => {
+    const res = this.initDoodleFromTemplate(e.currentTarget.dataset.tpl);
+    const N = this.data.doodleSize;
+    const fitZoom = computeStarterFitZoom(N, Math.max(res.spanW, res.spanH));
+    this.doodlePanX = 0;
+    this.doodlePanY = 0;
+    this.setData({
+      showMoreDrawer: false,
+      doodleZoom: fitZoom,
+      zoomSliderVal: Math.round(fitZoom * 10),
+      doodleZoomText: `${fitZoom.toFixed(1)}×`,
+      doodlePanMode: false
+    }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
@@ -1510,9 +1613,21 @@ Page({
       if (memo && memo.fromPinzi === nextPinzi && memo.size === N && memo.sig === gridSignature(this.doodleRows)) {
         this.doodleRows = memo.rows.map((r) => new Uint8Array(r));
         this._latticeMemo = null;
+        const det = this.detectStarterId(this.doodleRows, N, nextPinzi);
+        this._activeStarter = det ? { id: det.id, sig: det.sig } : null;
       } else {
+        const prevSig = gridSignature(this.doodleRows);
+        const wasStarter = (this._activeStarter && this._activeStarter.sig === prevSig)
+          ? this._activeStarter
+          : this.detectStarterId(this.doodleRows, N, curPinzi);
         const before = this.doodleRows.map((r) => new Uint8Array(r));
-        this.doodleRows = convertGridLattice(this.doodleRows, N, curPinzi, nextPinzi);
+        if (wasStarter) {
+          this.doodleRows = this.buildStarterForSize(wasStarter.id, N, nextPinzi).rows;
+          this._activeStarter = { id: wasStarter.id, sig: gridSignature(this.doodleRows) };
+        } else {
+          this.doodleRows = convertGridLattice(this.doodleRows, N, curPinzi, nextPinzi);
+          this._activeStarter = null;
+        }
         this._latticeMemo = { fromPinzi: curPinzi, size: N, rows: before, sig: gridSignature(this.doodleRows) };
       }
     }
@@ -1677,6 +1792,7 @@ Page({
     this.pushDoodleUndo();
     const N = this.data.doodleSize;
     this.doodleRows = Array.from({ length: N }, () => new Uint8Array(N));
+    this._activeStarter = null;
     this.setData({ showMoreDrawer: false }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
@@ -1686,8 +1802,11 @@ Page({
   onDoodleTouchStart(e) {
     if (!e.touches || !e.touches[0]) return;
     if (this.data.activeTray || this.data.showColorTray || this.data.showSizePopover) {
+      this._popoverJustClosed = true;
       this.setData({ activeTray: '', showColorTray: false, showSizePopover: false });
+      return;
     }
+    this._popoverJustClosed = false;
     // 2-finger pinch-to-zoom & pan right on the 180-cell chart canvas!
     if (e.touches.length === 2) {
       const dx = e.touches[0].x - e.touches[1].x;
@@ -1816,6 +1935,7 @@ Page({
   },
 
   onDoodleTouch(e) {
+    if (this._popoverJustClosed) return;
     if (!e.touches || !e.touches[0] || !this.doodlePadRect) return;
     if (e.touches.length === 2 && this.doodlePinchDist > 0) {
       const dx = e.touches[0].x - e.touches[1].x;
@@ -1919,6 +2039,10 @@ Page({
   },
 
   onDoodleTouchEnd() {
+    if (this._popoverJustClosed) {
+      this._popoverJustClosed = false;
+      return;
+    }
     const wasPinch = this.doodlePinchDist > 0;
     this.doodleLastPanTouch = null;
     this.doodlePinchDist = 0;

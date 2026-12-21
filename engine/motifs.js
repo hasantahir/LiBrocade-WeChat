@@ -1,9 +1,9 @@
 // Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
-// engine/motifs.js — All 91 figures from librocade v2.9 (lazy-decoded from motifs-data.js),
+// engine/motifs.js — All 91 figures from librocade 3.6 (lazily rasterized from figures-data.js),
 // organized into 5 categories, plus bands, stories, and starter templates.
 
-const DATA = require('./motifs-data');
+const { figurePrims, weaveFigure, hasFigure } = require('./composer');
 
 // Provenance: "heritage" holds only the figures that librocade's provenance appendix
 // traces to documented Li brocade references (21). "newstyle" holds new compositions
@@ -16,111 +16,27 @@ const FIGURE_CATEGORIES = [
     "nameZh": "传统黎锦",
     "nameEn": "Li Heritage",
     "figures": [
-      {
-        "id": "deer",
-        "nameZh": "回首坡鹿",
-        "nameEn": "Deer"
-      },
-      {
-        "id": "frog",
-        "nameZh": "吉祥青蛙",
-        "nameEn": "Frog"
-      },
-      {
-        "id": "peacock",
-        "nameZh": "开屏孔雀",
-        "nameEn": "Peacock"
-      },
-      {
-        "id": "human",
-        "nameZh": "大力神纹",
-        "nameEn": "Hero"
-      },
-      {
-        "id": "turtle",
-        "nameZh": "长寿灵龟",
-        "nameEn": "Turtle"
-      },
-      {
-        "id": "goat",
-        "nameZh": "长角山羊",
-        "nameEn": "Goat"
-      },
-      {
-        "id": "elk",
-        "nameZh": "昂角梅花鹿",
-        "nameEn": "Elk"
-      },
-      {
-        "id": "duck",
-        "nameZh": "翡翠水鸭",
-        "nameEn": "Duck"
-      },
-      {
-        "id": "kingfisher",
-        "nameZh": "翠鸟花纹",
-        "nameEn": "Kingfisher"
-      },
-      {
-        "id": "hill",
-        "nameZh": "叠山纹",
-        "nameEn": "Stepped Hill"
-      },
-      {
-        "id": "star",
-        "nameZh": "八角星纹",
-        "nameEn": "Eight-Star"
-      },
-      {
-        "id": "saltire",
-        "nameZh": "斜十字纹",
-        "nameEn": "Saltire"
-      },
-      {
-        "id": "sapling",
-        "nameZh": "枝芽小树",
-        "nameEn": "Sapling"
-      },
-      {
-        "id": "crab",
-        "nameZh": "河蟹纹",
-        "nameEn": "Crab"
-      },
-      {
-        "id": "fish",
-        "nameZh": "双鱼戏水",
-        "nameEn": "Twin Fish"
-      },
-      {
-        "id": "bird",
-        "nameZh": "甘工鸟",
-        "nameEn": "Gangong Bird"
-      },
-      {
-        "id": "ox",
-        "nameZh": "水牛头",
-        "nameEn": "Ox Head"
-      },
-      {
-        "id": "banyan",
-        "nameZh": "古榕树",
-        "nameEn": "Banyan"
-      },
-      {
-        "id": "ancestors",
-        "nameZh": "牵手先祖",
-        "nameEn": "Ancestors"
-      },
-      {
-        "id": "lizard",
-        "nameZh": "壁虎纹",
-        "nameEn": "Lizard"
-      },
-      {
-        "id": "butterfly",
-        "nameZh": "蝴蝶纹",
-        "nameEn": "Butterfly"
-      }
+      {"id":"deer","nameZh":"回首坡鹿","nameEn":"Deer"},
+      {"id":"frog","nameZh":"吉祥青蛙","nameEn":"Frog"},
+      {"id":"peacock","nameZh":"开屏孔雀","nameEn":"Peacock"},
+      {"id":"human","nameZh":"大力神纹","nameEn":"Hero"},
+      {"id":"turtle","nameZh":"长寿灵龟","nameEn":"Turtle"},
+      {"id":"goat","nameZh":"长角山羊","nameEn":"Goat"},
+      {"id":"elk","nameZh":"昂角梅花鹿","nameEn":"Elk"},
+      {"id":"duck","nameZh":"翡翠水鸭","nameEn":"Duck"},
+      {"id":"kingfisher","nameZh":"翠鸟花纹","nameEn":"Kingfisher"},
+      {"id":"hill","nameZh":"叠山纹","nameEn":"Stepped Hill"},
+      {"id":"star","nameZh":"八角星纹","nameEn":"Eight-Star"},
+      {"id":"saltire","nameZh":"斜十字纹","nameEn":"Saltire"},
+      {"id":"sapling","nameZh":"枝芽小树","nameEn":"Sapling"},
+      {"id":"crab","nameZh":"河蟹纹","nameEn":"Crab"},
+      {"id":"fish","nameZh":"双鱼戏水","nameEn":"Twin Fish"},
+      {"id":"bird","nameZh":"甘工鸟","nameEn":"Gangong Bird"},
+      {"id":"ox","nameZh":"水牛头","nameEn":"Ox Head"},
+      {"id":"banyan","nameZh":"古榕树","nameEn":"Banyan"},
+      {"id":"ancestors","nameZh":"牵手先祖","nameEn":"Ancestors"},
+      {"id":"lizard","nameZh":"壁虎纹","nameEn":"Lizard"},
+      {"id":"butterfly","nameZh":"蝴蝶纹","nameEn":"Butterfly"}
     ]
   },
   {
@@ -128,41 +44,13 @@ const FIGURE_CATEGORIES = [
     "nameZh": "新创纹样",
     "nameEn": "New Designs",
     "figures": [
-      {
-        "id": "coconut",
-        "nameZh": "海南椰树",
-        "nameEn": "Coconut"
-      },
-      {
-        "id": "pine",
-        "nameZh": "山松纹",
-        "nameEn": "Mountain Pine"
-      },
-      {
-        "id": "spiralfrog",
-        "nameZh": "螺腹青蛙",
-        "nameEn": "Spiral Frog"
-      },
-      {
-        "id": "twindiamond",
-        "nameZh": "双连菱纹",
-        "nameEn": "Twin Diamond"
-      },
-      {
-        "id": "sun",
-        "nameZh": "太阳纹",
-        "nameEn": "Sun"
-      },
-      {
-        "id": "moon",
-        "nameZh": "星月纹",
-        "nameEn": "Crescent Moon"
-      },
-      {
-        "id": "roads",
-        "nameZh": "村寨交路",
-        "nameEn": "Village Roads"
-      }
+      {"id":"coconut","nameZh":"海南椰树","nameEn":"Coconut"},
+      {"id":"pine","nameZh":"山松纹","nameEn":"Mountain Pine"},
+      {"id":"spiralfrog","nameZh":"螺腹青蛙","nameEn":"Spiral Frog"},
+      {"id":"twindiamond","nameZh":"双连菱纹","nameEn":"Twin Diamond"},
+      {"id":"sun","nameZh":"太阳纹","nameEn":"Sun"},
+      {"id":"moon","nameZh":"星月纹","nameEn":"Crescent Moon"},
+      {"id":"roads","nameZh":"村寨交路","nameEn":"Village Roads"}
     ]
   },
   {
@@ -170,111 +58,27 @@ const FIGURE_CATEGORIES = [
     "nameZh": "恐龙萌宠",
     "nameEn": "Dinos & Pets",
     "figures": [
-      {
-        "id": "trex",
-        "nameZh": "霸王龙",
-        "nameEn": "T. Rex"
-      },
-      {
-        "id": "triceratops",
-        "nameZh": "三角龙",
-        "nameEn": "Triceratops"
-      },
-      {
-        "id": "stegosaurus",
-        "nameZh": "剑龙",
-        "nameEn": "Stegosaurus"
-      },
-      {
-        "id": "brachiosaurus",
-        "nameZh": "腕龙",
-        "nameEn": "Brachiosaurus"
-      },
-      {
-        "id": "pteranodon",
-        "nameZh": "翼龙",
-        "nameEn": "Pteranodon"
-      },
-      {
-        "id": "ankylosaurus",
-        "nameZh": "甲龙",
-        "nameEn": "Ankylosaurus"
-      },
-      {
-        "id": "raptor",
-        "nameZh": "迅猛龙",
-        "nameEn": "Raptor"
-      },
-      {
-        "id": "dinoegg",
-        "nameZh": "破壳恐龙",
-        "nameEn": "Dino Egg"
-      },
-      {
-        "id": "cat",
-        "nameZh": "坐姿小猫",
-        "nameEn": "Cat"
-      },
-      {
-        "id": "kitten",
-        "nameZh": "毛线小猫",
-        "nameEn": "Kitten"
-      },
-      {
-        "id": "dog",
-        "nameZh": "忠诚小狗",
-        "nameEn": "Dog"
-      },
-      {
-        "id": "puppy",
-        "nameZh": "吐舌幼犬",
-        "nameEn": "Puppy"
-      },
-      {
-        "id": "rabbit",
-        "nameZh": "长耳小兔",
-        "nameEn": "Rabbit"
-      },
-      {
-        "id": "goldfish",
-        "nameZh": "扇尾金鱼",
-        "nameEn": "Goldfish"
-      },
-      {
-        "id": "hamster",
-        "nameZh": "瓜子仓鼠",
-        "nameEn": "Hamster"
-      },
-      {
-        "id": "budgie",
-        "nameZh": "虎皮鹦鹉",
-        "nameEn": "Budgie"
-      },
-      {
-        "id": "child",
-        "nameZh": "挥手男孩",
-        "nameEn": "Boy"
-      },
-      {
-        "id": "girl",
-        "nameZh": "双髻女孩",
-        "nameEn": "Girl"
-      },
-      {
-        "id": "friends",
-        "nameZh": "牵手伙伴",
-        "nameEn": "Friends"
-      },
-      {
-        "id": "kite",
-        "nameZh": "放风筝",
-        "nameEn": "Kite"
-      },
-      {
-        "id": "balloon",
-        "nameZh": "气球女孩",
-        "nameEn": "Balloons"
-      }
+      {"id":"trex","nameZh":"霸王龙","nameEn":"T. Rex"},
+      {"id":"triceratops","nameZh":"三角龙","nameEn":"Triceratops"},
+      {"id":"stegosaurus","nameZh":"剑龙","nameEn":"Stegosaurus"},
+      {"id":"brachiosaurus","nameZh":"腕龙","nameEn":"Brachiosaurus"},
+      {"id":"pteranodon","nameZh":"翼龙","nameEn":"Pteranodon"},
+      {"id":"ankylosaurus","nameZh":"甲龙","nameEn":"Ankylosaurus"},
+      {"id":"raptor","nameZh":"迅猛龙","nameEn":"Raptor"},
+      {"id":"dinoegg","nameZh":"破壳恐龙","nameEn":"Dino Egg"},
+      {"id":"cat","nameZh":"坐姿小猫","nameEn":"Cat"},
+      {"id":"kitten","nameZh":"毛线小猫","nameEn":"Kitten"},
+      {"id":"dog","nameZh":"忠诚小狗","nameEn":"Dog"},
+      {"id":"puppy","nameZh":"吐舌幼犬","nameEn":"Puppy"},
+      {"id":"rabbit","nameZh":"长耳小兔","nameEn":"Rabbit"},
+      {"id":"goldfish","nameZh":"扇尾金鱼","nameEn":"Goldfish"},
+      {"id":"hamster","nameZh":"瓜子仓鼠","nameEn":"Hamster"},
+      {"id":"budgie","nameZh":"虎皮鹦鹉","nameEn":"Budgie"},
+      {"id":"child","nameZh":"挥手男孩","nameEn":"Boy"},
+      {"id":"girl","nameZh":"双髻女孩","nameEn":"Girl"},
+      {"id":"friends","nameZh":"牵手伙伴","nameEn":"Friends"},
+      {"id":"kite","nameZh":"放风筝","nameEn":"Kite"},
+      {"id":"balloon","nameZh":"气球女孩","nameEn":"Balloons"}
     ]
   },
   {
@@ -282,66 +86,18 @@ const FIGURE_CATEGORIES = [
     "nameZh": "通信无线",
     "nameEn": "Comms & RF",
     "figures": [
-      {
-        "id": "mast",
-        "nameZh": "发射塔",
-        "nameEn": "Radio Mast"
-      },
-      {
-        "id": "aircraft",
-        "nameZh": "航电飞机",
-        "nameEn": "Aircraft"
-      },
-      {
-        "id": "dish",
-        "nameZh": "抛物面天线",
-        "nameEn": "Dish"
-      },
-      {
-        "id": "satellite",
-        "nameZh": "通信卫星",
-        "nameEn": "Satellite"
-      },
-      {
-        "id": "yagi",
-        "nameZh": "八木天线",
-        "nameEn": "Yagi"
-      },
-      {
-        "id": "qpsk",
-        "nameZh": "QPSK星座",
-        "nameEn": "QPSK"
-      },
-      {
-        "id": "qam16",
-        "nameZh": "16-QAM",
-        "nameEn": "16-QAM"
-      },
-      {
-        "id": "eye",
-        "nameZh": "信号眼图",
-        "nameEn": "Eye Diagram"
-      },
-      {
-        "id": "spectrum",
-        "nameZh": "方波频谱",
-        "nameEn": "Spectrum"
-      },
-      {
-        "id": "bessel",
-        "nameZh": "贝塞尔谱",
-        "nameEn": "FM Bessel"
-      },
-      {
-        "id": "smith",
-        "nameZh": "史密斯圆图",
-        "nameEn": "Smith Chart"
-      },
-      {
-        "id": "phasor",
-        "nameZh": "欧拉相量",
-        "nameEn": "Phasor"
-      }
+      {"id":"mast","nameZh":"发射塔","nameEn":"Radio Mast"},
+      {"id":"aircraft","nameZh":"航电飞机","nameEn":"Aircraft"},
+      {"id":"dish","nameZh":"抛物面天线","nameEn":"Dish"},
+      {"id":"satellite","nameZh":"通信卫星","nameEn":"Satellite"},
+      {"id":"yagi","nameZh":"八木天线","nameEn":"Yagi"},
+      {"id":"qpsk","nameZh":"QPSK星座","nameEn":"QPSK"},
+      {"id":"qam16","nameZh":"16-QAM","nameEn":"16-QAM"},
+      {"id":"eye","nameZh":"信号眼图","nameEn":"Eye Diagram"},
+      {"id":"spectrum","nameZh":"方波频谱","nameEn":"Spectrum"},
+      {"id":"bessel","nameZh":"贝塞尔谱","nameEn":"FM Bessel"},
+      {"id":"smith","nameZh":"史密斯圆图","nameEn":"Smith Chart"},
+      {"id":"phasor","nameZh":"欧拉相量","nameEn":"Phasor"}
     ]
   },
   {
@@ -349,61 +105,17 @@ const FIGURE_CATEGORIES = [
     "nameZh": "编程计算",
     "nameEn": "Computing",
     "figures": [
-      {
-        "id": "pointer",
-        "nameZh": "指针箭矢",
-        "nameEn": "Pointer"
-      },
-      {
-        "id": "string",
-        "nameZh": "字符串珠",
-        "nameEn": "C String"
-      },
-      {
-        "id": "linkedlist",
-        "nameZh": "游鱼链表",
-        "nameEn": "Linked List"
-      },
-      {
-        "id": "recursion",
-        "nameZh": "叠龟递归",
-        "nameEn": "Recursion"
-      },
-      {
-        "id": "sync",
-        "nameZh": "竹竿同步",
-        "nameEn": "Sync Dance"
-      },
-      {
-        "id": "chip",
-        "nameZh": "青蛙芯片",
-        "nameEn": "Microchip"
-      },
-      {
-        "id": "led",
-        "nameZh": "萤火LED",
-        "nameEn": "Firefly LED"
-      },
-      {
-        "id": "loom",
-        "nameZh": "织机线程",
-        "nameEn": "Loom"
-      },
-      {
-        "id": "house",
-        "nameZh": "船型结构体",
-        "nameEn": "Struct House"
-      },
-      {
-        "id": "ring",
-        "nameZh": "环形缓冲",
-        "nameEn": "Ring Buffer"
-      },
-      {
-        "id": "spiral",
-        "nameZh": "回纹循环",
-        "nameEn": "Loop Spiral"
-      }
+      {"id":"pointer","nameZh":"指针箭矢","nameEn":"Pointer"},
+      {"id":"string","nameZh":"字符串珠","nameEn":"C String"},
+      {"id":"linkedlist","nameZh":"游鱼链表","nameEn":"Linked List"},
+      {"id":"recursion","nameZh":"叠龟递归","nameEn":"Recursion"},
+      {"id":"sync","nameZh":"竹竿同步","nameEn":"Sync Dance"},
+      {"id":"chip","nameZh":"青蛙芯片","nameEn":"Microchip"},
+      {"id":"led","nameZh":"萤火LED","nameEn":"Firefly LED"},
+      {"id":"loom","nameZh":"织机线程","nameEn":"Loom"},
+      {"id":"house","nameZh":"船型结构体","nameEn":"Struct House"},
+      {"id":"ring","nameZh":"环形缓冲","nameEn":"Ring Buffer"},
+      {"id":"spiral","nameZh":"回纹循环","nameEn":"Loop Spiral"}
     ]
   },
   {
@@ -411,101 +123,25 @@ const FIGURE_CATEGORIES = [
     "nameZh": "纳米光学",
     "nameEn": "Nano & Math",
     "figures": [
-      {
-        "id": "sunflower",
-        "nameZh": "向日葵叶序",
-        "nameEn": "Sunflower"
-      },
-      {
-        "id": "zoneplate",
-        "nameZh": "菲涅耳波带",
-        "nameEn": "Zone Plate"
-      },
-      {
-        "id": "beam",
-        "nameZh": "相控阵波束",
-        "nameEn": "Array Beam"
-      },
-      {
-        "id": "patch",
-        "nameZh": "微带贴片",
-        "nameEn": "Patch Antenna"
-      },
-      {
-        "id": "patcharray",
-        "nameZh": "功分阵列",
-        "nameEn": "Patch Array"
-      },
-      {
-        "id": "patchgrid",
-        "nameZh": "2×2阵列",
-        "nameEn": "Patch Grid"
-      },
-      {
-        "id": "srr",
-        "nameZh": "开口谐振环",
-        "nameEn": "SRR"
-      },
-      {
-        "id": "srrgrid",
-        "nameZh": "超表面阵",
-        "nameEn": "SRR Grid"
-      },
-      {
-        "id": "bowtie",
-        "nameZh": "领结天线",
-        "nameEn": "Bowtie"
-      },
-      {
-        "id": "lens",
-        "nameZh": "凸透镜",
-        "nameEn": "Convex Lens"
-      },
-      {
-        "id": "prism",
-        "nameZh": "三棱镜",
-        "nameEn": "Prism"
-      },
-      {
-        "id": "metalens",
-        "nameZh": "超构透镜",
-        "nameEn": "Metalens"
-      },
-      {
-        "id": "microscope",
-        "nameZh": "显微镜",
-        "nameEn": "Microscope"
-      },
-      {
-        "id": "ringres",
-        "nameZh": "微环谐振器",
-        "nameEn": "Ring Res"
-      },
-      {
-        "id": "phc",
-        "nameZh": "光子晶体",
-        "nameEn": "Photonic Crystal"
-      },
-      {
-        "id": "grating",
-        "nameZh": "光栅耦合",
-        "nameEn": "Grating"
-      },
-      {
-        "id": "wafer",
-        "nameZh": "硅晶圆",
-        "nameEn": "Wafer"
-      },
-      {
-        "id": "litho",
-        "nameZh": "光刻曝光",
-        "nameEn": "Lithography"
-      },
-      {
-        "id": "ebeam",
-        "nameZh": "电子束刻蚀",
-        "nameEn": "E-Beam"
-      }
+      {"id":"sunflower","nameZh":"向日葵叶序","nameEn":"Sunflower"},
+      {"id":"zoneplate","nameZh":"菲涅耳波带","nameEn":"Zone Plate"},
+      {"id":"beam","nameZh":"相控阵波束","nameEn":"Array Beam"},
+      {"id":"patch","nameZh":"微带贴片","nameEn":"Patch Antenna"},
+      {"id":"patcharray","nameZh":"功分阵列","nameEn":"Patch Array"},
+      {"id":"patchgrid","nameZh":"2×2阵列","nameEn":"Patch Grid"},
+      {"id":"srr","nameZh":"开口谐振环","nameEn":"SRR"},
+      {"id":"srrgrid","nameZh":"超表面阵","nameEn":"SRR Grid"},
+      {"id":"bowtie","nameZh":"领结天线","nameEn":"Bowtie"},
+      {"id":"lens","nameZh":"凸透镜","nameEn":"Convex Lens"},
+      {"id":"prism","nameZh":"三棱镜","nameEn":"Prism"},
+      {"id":"metalens","nameZh":"超构透镜","nameEn":"Metalens"},
+      {"id":"microscope","nameZh":"显微镜","nameEn":"Microscope"},
+      {"id":"ringres","nameZh":"微环谐振器","nameEn":"Ring Res"},
+      {"id":"phc","nameZh":"光子晶体","nameEn":"Photonic Crystal"},
+      {"id":"grating","nameZh":"光栅耦合","nameEn":"Grating"},
+      {"id":"wafer","nameZh":"硅晶圆","nameEn":"Wafer"},
+      {"id":"litho","nameZh":"光刻曝光","nameEn":"Lithography"},
+      {"id":"ebeam","nameZh":"电子束刻蚀","nameEn":"E-Beam"}
     ]
   }
 ];
@@ -523,40 +159,64 @@ for (const cat of FIGURE_CATEGORIES) {
 // Cache decoded Uint8Array grids on demand so startup stays instantaneous
 const _decodedCache = {};
 
-function decodeRle(raw) {
-  const w = raw.w;
-  const h = raw.h;
-  const rows = [];
-  for (let r = 0; r < h; r++) {
-    const arr = new Uint8Array(w);
-    const line = raw.rows[r];
-    if (line) {
-      let col = 0;
-      const parts = line.split(',');
-      for (let i = 0; i < parts.length; i++) {
-        const sep = parts[i].indexOf(':');
-        if (sep < 0) continue;
-        const sl = Number(parts[i].slice(0, sep));
-        const cnt = Number(parts[i].slice(sep + 1));
-        const end = Math.min(w, col + cnt);
-        if (sl > 0) arr.fill(sl, col, end);
-        col = end;
+/**
+ * Lazily rasterize any of the 91 librocade 3.6 figures from engine/figures-data.js
+ * onto a canonical square stitch grid (u = 2, line weight w = 1) using the shared loom.
+ * Symmetric figures snap symmetrically about column 25 (x = 25.5), matching tests/run.js.
+ */
+function rasterizeFigure(id) {
+  const figId = hasFigure(id) ? id : 'coconut';
+  const S = 51;
+  const cx = 25.5;
+  const cy = 25.5;
+  const buf = new Uint8Array(S * S);
+  const region = {
+    nc: S,
+    nr: S,
+    lattice: 'square',
+    put(c, r, prim) {
+      if (c >= 0 && c < S && r >= 0 && r < S) {
+        buf[r * S + c] = prim.col > 0 ? prim.col : 0;
       }
     }
+  };
+  const colourOf = (role) => (role < 0 ? 0 : (role % 4) + 1);
+  const prims = figurePrims(figId, 'square', 2, 1, cx, cy, 1, colourOf, 1 / 17.5);
+  weaveFigure(region, prims);
+
+  let cMin = S, cMax = -1, rMin = S, rMax = -1;
+  for (let r = 0; r < S; r++) {
+    for (let c = 0; c < S; c++) {
+      if (buf[r * S + c] > 0) {
+        if (c < cMin) cMin = c;
+        if (c > cMax) cMax = c;
+        if (r < rMin) rMin = r;
+        if (r > rMax) rMax = r;
+      }
+    }
+  }
+  if (cMax < cMin || rMax < rMin) {
+    return { w: 15, h: 15, rows: Array.from({ length: 15 }, () => new Uint8Array(15)) };
+  }
+  const w = cMax - cMin + 1;
+  const h = rMax - rMin + 1;
+  const rows = [];
+  for (let r = rMin; r <= rMax; r++) {
+    const arr = new Uint8Array(w);
+    for (let c = 0; c < w; c++) arr[c] = buf[r * S + (cMin + c)];
     rows.push(arr);
   }
   return { w, h, rows };
 }
 
 function getFigure(id) {
-  if (_decodedCache[id]) return _decodedCache[id];
-  const raw = DATA.figures[id] || DATA.figures.coconut;
-  const meta = FIGURE_META[id] || FIGURE_META.coconut;
-  const decoded = { ...meta, ...decodeRle(raw) };
-  _decodedCache[id] = decoded;
+  const key = hasFigure(id) ? id : 'coconut';
+  if (_decodedCache[key]) return _decodedCache[key];
+  const meta = FIGURE_META[key] || FIGURE_META.coconut;
+  const decoded = { ...meta, ...rasterizeFigure(key) };
+  _decodedCache[key] = decoded;
   return decoded;
 }
-
 function parseAscii(lines) {
   const cleaned = lines.map((l) => l.replace(/\s+/g, '')).filter((l) => l.length > 0);
   const h = cleaned.length;

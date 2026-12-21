@@ -1,1159 +1,1042 @@
 <view class="studio-root {{isLandscape ? 'is-landscape' : ''}} {{isDesktop ? 'is-desktop' : ''}} {{isWideDesktop ? 'is-wide-desktop' : ''}} {{activeSheet ? 'has-sheet' : ''}} {{uiZen ? 'is-zen' : ''}} {{careMode ? 'care-mode' : ''}}">
-  <!-- Full-Bleed Seamless Brocade Tabletop Canvas -->
-  <canvas
-    type="2d"
-    id="studioCanvas"
-    class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{(showTermsModal || showTutorialModal || (isDevtools && activeSheet)) ? 'full-canvas-devtools-hidden' : ''}}"
-    style="{{isDevtools && !showTermsModal && !showTutorialModal && !activeSheet ? ('top: ' + (navTop + navHeight + (showSharedBanner ? 76 : 36)) + 'px; bottom: calc(' + (viewMode === 'draft' ? 148 : 108) + 'px + env(safe-area-inset-bottom));') : ''}}"
-    bindtap="onTapCanvas"
-    bindlongpress="onLongPressCanvas"
-    disable-scroll="true"
-    bindtouchstart="onCanvasTouchStart"
-    catchtouchmove="onCanvasTouchMove"
-    bindtouchend="onCanvasTouchEnd"
-    bindtouchcancel="onCanvasTouchEnd"
-  ></canvas>
-
-  <!-- Perceived-Speed Woven Cloth Skeleton -->
-  <view class="cloth-skeleton {{canvasReady ? 'cloth-skeleton-done' : ''}}">
-    <view class="skel-frame">
-      <view class="skel-band skeleton-shimmer"></view>
-      <view class="skel-middle">
-        <view class="skel-motif skeleton-shimmer"></view>
-        <view class="skel-motif skeleton-shimmer"></view>
-        <view class="skel-motif skeleton-shimmer"></view>
-      </view>
-      <view class="skel-band skeleton-shimmer"></view>
-      <view class="skel-caption">{{zh ? '正在上机织造...' : 'Preparing backstrap loom...'}}</view>
-    </view>
-  </view>
-
-  <!-- Calm 1-Row Canvas-First Top Bar (strictly bounded left of WeChat capsule) -->
-  <view class="top-bar ui-chrome {{uiZen ? 'ui-chrome-hidden' : ''}}" style="top: {{navTop}}px; height: {{navHeight}}px; right: {{navRightPad}}px;">
-    <!-- Core Artisan Loop: Cloth | Draft Segmented Toggle -->
-    <view class="seg-mode-pill">
-      <view
-        class="seg-mode-opt {{viewMode !== 'draft' ? 'seg-mode-opt-active' : ''}}"
-        catchtap="onSetViewModeCloth"
-        hover-class="pill-press"
-      >
-        <text>{{zh ? '实织' : 'Cloth'}}</text>
-      </view>
-      <view
-        class="seg-mode-opt {{viewMode === 'draft' ? 'seg-mode-opt-active' : ''}}"
-        catchtap="onSetViewModeDraft"
-        hover-class="pill-press"
-      >
-        <text>{{zh ? '织稿' : 'Draft'}}</text>
-      </view>
-    </view>
-
-    <!-- Minimal Right Utility Cluster: Undo (conditional) + Export + Overflow -->
-    <view class="row top-actions">
-      <view wx:if="{{canUndo}}" class="calm-icon-pill" catchtap="onUndo" hover-class="pill-press" aria-label="Undo">↩</view>
-      <view class="top-export-pill" catchtap="onOpenExport" hover-class="pill-press">
-        <text>{{zh ? '导出' : 'Export'}}</text>
-      </view>
-      <view class="calm-icon-pill {{showMoreMenu ? 'calm-icon-pill-active' : ''}}" catchtap="onToggleMoreMenu" hover-class="pill-press" aria-label="More">⋯</view>
-    </view>
-  </view>
-
-  <!-- Shared-Arrival Context Strip -->
-  <view wx:if="{{showSharedBanner && !activeSheet && !uiZen}}" class="glass shared-banner" style="top: {{navTop + navHeight + 8}}px;">
-    <view class="row shared-banner-left">
-      <text class="shared-banner-txt">{{zh ? '好友分享的黎锦 · 点底部可改版' : 'Shared Brocade · Tap below to remix'}}</text>
-    </view>
-    <view class="row shared-banner-actions">
-      <text wx:if="{{hasPreviousDraft}}" class="shared-restore-btn" catchtap="onRestorePreviousDraft">{{zh ? '我的草稿' : 'My Draft'}}</text>
-      <text class="shared-close-btn" catchtap="onDismissSharedBanner">✕</text>
-    </view>
-  </view>
-
-  <!-- Quiet Borderless Spec Metadata Line (tappable to open Craft sheet) -->
-  <view
-    wx:if="{{!activeSheet}}"
-    class="quiet-spec-line ui-chrome {{uiZen ? 'ui-chrome-hidden' : ''}}"
-    style="top: {{navTop + navHeight + (showSharedBanner ? 48 : 6)}}px;"
-    data-sheet="craft"
-    catchtap="onOpenSheet"
-    hover-class="pill-press"
-  >
-    <text>{{(design.technique === 'warp_jacquard' ? (zh ? '经线提花(田字格)' : 'Warp Pick-Up') : formatLabel) + ' · ' + centreLabel + ' · ' + threadSizeText}}</text>
-  </view>
-
-  <!-- Quiet 1-Row View Control Strip (sits cleanly below the canvas & above the dock — zero canvas overlap) -->
-  <view wx:if="{{viewMode !== 'draft'}}" class="view-strip-wrap ui-chrome {{(activeSheet || uiZen) ? 'stack-hidden' : ''}}">
-    <view class="view-strip-bar">
-      <view class="view-strip-btn {{isRotated ? 'view-strip-btn-on' : ''}}" catchtap="onToggleRotate" hover-class="pill-press">
-        <text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
-      </view>
-      <view class="view-strip-sep"></view>
-      <view class="view-strip-btn {{viewMode === 'back' ? 'view-strip-btn-on' : ''}}" catchtap="onToggleBack" hover-class="pill-press">
-        <text>⇄ {{viewMode === 'back' ? (zh ? '正面' : 'Front') : (zh ? '背面' : 'Back')}}</text>
-      </view>
-      <view class="view-strip-sep"></view>
-      <view class="view-strip-btn {{zoomLevel !== 'full' ? 'view-strip-btn-on' : ''}}" catchtap="onCycleZoom" hover-class="pill-press">
-        <text>⊕ {{zoomLevel === 'hero' ? (zh ? '特写' : 'Hero') : (zoomLevel === 'macro' ? (zh ? '微距' : 'Macro') : (zh ? '放大' : 'Zoom'))}}</text>
-      </view>
-      <view class="view-strip-sep"></view>
-      <view class="view-strip-btn {{renderStyle !== 'stitch' ? 'view-strip-btn-on' : ''}}" catchtap="onCycleRenderStyle" hover-class="pill-press">
-        <text>⊞ {{renderStyle === 'dot' ? (zh ? '点阵' : 'Dot') : (renderStyle === 'vector' ? (zh ? '矢量' : 'Vector') : (zh ? '棉线' : 'Woven'))}}</text>
-      </view>
-      <block wx:if="{{isDesktop}}">
-        <view class="view-strip-sep"></view>
-        <view class="view-strip-btn view-strip-zoom" data-dir="out" catchtap="onStepZoom" hover-class="pill-press">－</view>
-        <view class="view-strip-btn view-strip-zoom" data-dir="in" catchtap="onStepZoom" hover-class="pill-press">＋</view>
-      </block>
-    </view>
-  </view>
-
-  <!-- Draft Mode Switcher + Diagnostic Float Checker + Waist-Loom Panels (Draft Mode ONLY) -->
-  <view wx:if="{{viewMode === 'draft' && !activeSheet && !uiZen}}" class="draft-controls-wrap">
-    <view wx:if="{{draftMode !== 'compare'}}" class="glass float-diag-pill {{floatThreshold > 0 && floatFlaggedCount > 0 ? 'float-diag-warn' : ''}}" catchtap="onCycleFloatThreshold" hover-class="pill-press">
-      <text class="float-diag-dot {{floatThreshold > 0 ? (floatFlaggedCount > 0 ? 'dot-warn' : 'dot-ok') : ''}}"></text>
-      <text>{{zh ? '最长浮线 ' + floatMaxLen + ' 针' : 'Max Float ' + floatMaxLen + ' st'}}</text>
-      <text class="float-diag-sep">·</text>
-      <text class="float-diag-mode">{{floatThreshold > 0 ? (zh ? '警戒 >' + floatThreshold + ' (' + floatFlaggedCount + ')' : '>' + floatThreshold + ' (' + floatFlaggedCount + ')') : (zh ? '浮线检查' : 'Float Check')}}</text>
-    </view>
-
-    <view wx:if="{{draftPanelMode === 'rods' && draftMode !== 'compare'}}" class="glass loom-subpanel">
-      <view class="row-between loom-subhead">
-        <text class="loom-sub-title">{{zh ? '挑花杆清单 · 共 ' + rodPlanUnique + ' 根（复用 ' + rodPlanReusePct + '%）' : 'Pick-Up Rods · ' + rodPlanUnique + ' unique (' + rodPlanReusePct + '% reused)'}}</text>
-        <text wx:if="{{highlightRodId > 0}}" class="loom-clear-link" catchtap="onClearHighlightRod">{{zh ? '取消高亮' : 'Clear'}}</text>
-      </view>
-      <scroll-view scroll-x class="rod-list-scroll">
-        <view class="rod-chip-row">
-          <view
-            class="rod-chip {{highlightRodId === item.rodId ? 'rod-chip-active' : ''}}"
-            wx:for="{{rodPlanList}}"
-            wx:key="rodId"
-            data-rod="{{item.rodId}}"
-            catchtap="onSelectHighlightRod"
-            hover-class="pill-press"
-          >
-            <view class="rod-chip-top">
-              <text class="rod-id">#{{item.rodId}}</text>
-              <view class="rod-dots">
-                <view wx:for="{{item.colors}}" wx:for-item="cHex" wx:key="*this" class="rod-mini-dot" style="background: {{cHex}};"></view>
-              </view>
-            </view>
-            <text class="rod-meta">{{zh ? item.count + '纬·' + item.lifts + '针' : item.count + 'p·' + item.lifts + 'l'}}</text>
-          </view>
-        </view>
-      </scroll-view>
-    </view>
-
-    <view wx:if="{{draftPanelMode === 'cross' && draftMode !== 'compare'}}" class="glass loom-subpanel">
-      <view class="row-between loom-subhead">
-        <view class="row" style="gap: 8rpx;">
-          <view class="xsec-mini-btn" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">▼</view>
-          <text class="loom-sub-title">{{zh ? '第 ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' 纬剖面' : 'Pick ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' X-Sec'}}</text>
-          <view class="xsec-mini-btn" data-delta="1" catchtap="onStepDraftRow" hover-class="pill-press">▲</view>
-        </view>
-        <view class="row" style="gap: 8rpx;">
-          <view class="xsec-mini-btn" data-shift="-8" catchtap="onShiftCrossSection" hover-class="pill-press">◀</view>
-          <text class="xsec-range">{{crossSectionRange}}</text>
-          <view class="xsec-mini-btn" data-shift="8" catchtap="onShiftCrossSection" hover-class="pill-press">▶</view>
-        </view>
-      </view>
-      <canvas type="2d" id="crossSectionCanvas" class="xsec-canvas"></canvas>
-      <view class="row-between xsec-foot">
-        <text class="xsec-note">{{draftRowSummary || (zh ? '点织稿任意一行切换纬线剖面' : 'Tap any row on draft to inspect pick')}}</text>
-        <text class="xsec-note">{{zh ? '橙点=挑线固结' : 'Amber=Tie-down'}}</text>
-      </view>
-    </view>
-
-    <view wx:if="{{draftStepMode && draftPanelMode !== 'cross'}}" class="glass row-stepper-bar">
-      <view class="stepper-arrow" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">◀</view>
-      <view class="stepper-info">
-        <text class="stepper-main">{{zh ? '第 ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' 纬' : 'Pick ' + (draftActiveRow + 1) + '/' + draftTotalRows}}</text>
-        <text class="stepper-sub">{{draftRowSummary}}</text>
-      </view>
-      <view class="stepper-arrow" data-delta="1" catchtap="onStepDraftRow" hover-class="pill-press">▶</view>
-    </view>
-
-    <view class="glass draft-float-bar">
-      <view class="draft-opt {{draftMode === 'pinzi' ? 'draft-opt-active' : ''}}" data-dmode="pinzi" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '品字稿' : 'Pinzi'}}</view>
-      <view class="draft-opt {{draftMode === 'compare' ? 'draft-opt-active' : ''}}" data-dmode="compare" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '对照' : 'Cmp'}}</view>
-      <view class="draft-opt {{draftMode === 'square' ? 'draft-opt-active' : ''}}" data-dmode="square" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '方格' : 'Sq'}}</view>
-      <view wx:if="{{draftMode !== 'compare'}}" class="draft-opt draft-opt-step {{draftPanelMode === 'rods' ? 'draft-opt-step-on' : ''}}" data-panel="rods" catchtap="onToggleDraftPanel" hover-class="pill-press">{{zh ? '杆单' : 'Rods'}}</view>
-      <view wx:if="{{draftMode !== 'compare'}}" class="draft-opt draft-opt-step {{draftPanelMode === 'cross' ? 'draft-opt-step-on' : ''}}" data-panel="cross" catchtap="onToggleDraftPanel" hover-class="pill-press">{{zh ? '剖面' : 'X-Sec'}}</view>
-      <view class="draft-opt draft-opt-step {{draftStepMode ? 'draft-opt-step-on' : ''}}" catchtap="onToggleDraftStep" hover-class="pill-press">{{draftStepMode ? (zh ? '全稿' : 'All') : (zh ? '逐纬' : 'Step')}}</view>
-    </view>
-  </view>
-
-  <!-- ==================== SINGLE SLIM FLOATING DOCK (Monochrome Craft Icons) ==================== -->
-  <view class="dock-wrap ui-chrome {{(activeSheet && !isWideDesktop) || uiZen ? 'dock-hidden' : ''}}">
-    <view class="glass dock-pill">
-      <view class="dock-item {{activeSheet === 'style' ? 'dock-item-active' : ''}}" data-sheet="style" catchtap="onOpenSheet" hover-class="pill-press">
-        <view class="dock-glyph dock-glyph-style"></view>
-        <text class="dock-lbl">{{zh ? '版式' : 'Style'}}</text>
-      </view>
-      <view class="dock-item {{activeSheet === 'motif' ? 'dock-item-active' : ''}}" data-sheet="motif" catchtap="onOpenSheet" hover-class="pill-press">
-        <view class="dock-glyph dock-glyph-centre"></view>
-        <text class="dock-lbl">{{zh ? '织面' : 'Centre'}}</text>
-      </view>
-      <view class="dock-item {{activeSheet === 'yarn' ? 'dock-item-active' : ''}}" data-sheet="yarn" catchtap="onOpenSheet" hover-class="pill-press">
-        <view class="dock-yarn-dot" style="background: {{activeGroundHex}}; border-color: {{activeThreadHex}};"></view>
-        <text class="dock-lbl">{{zh ? '配色' : 'Yarn'}}</text>
-      </view>
-      <view class="dock-item {{activeSheet === 'craft' ? 'dock-item-active' : ''}}" data-sheet="craft" catchtap="onOpenSheet" hover-class="pill-press">
-        <view class="dock-glyph dock-glyph-craft"></view>
-        <text class="dock-lbl">{{zh ? '工艺' : 'Craft'}}</text>
-      </view>
-    </view>
-  </view>
-
-  <!-- ==================== FROSTED BOTTOM SHEET ==================== -->
-  <view class="sheet-wrap {{activeSheet ? 'sheet-open' : ''}}">
-    <view class="glass sheet-card">
-      <view class="sheet-handle-row" catchtap="onCloseSheet">
-        <view class="sheet-handle"></view>
-      </view>
-      <view class="row-between sheet-head">
-        <text class="sheet-title">{{sheetTitle}}</text>
-        <view class="sheet-close" catchtap="onCloseSheet" hover-class="pill-press">✕</view>
-      </view>
-
-      <!-- 1. STYLE SHEET (+ Recent Interruption-Safe Works & 32-Char Remix Code Import) -->
-      <scroll-view wx:if="{{activeSheet === 'style'}}" scroll-y class="sheet-body">
-        <view class="remix-import-bar" catchtap="onImportRemixCode" hover-class="pill-press">
-          <view class="remix-import-left">
-            <text class="remix-import-title">🔑 {{zh ? '输入好友 32 位续织码 · 一键同款' : 'Load 32-Char Remix Code'}}</text>
-            <text class="remix-import-sub">{{zh ? '粘贴 LB3-... 织码或链接，直接织出好友同款配色与纹样' : 'Paste any LB3-... code to load & remix a shared brocade'}}</text>
-          </view>
-          <text class="remix-import-arrow">›</text>
-        </view>
-
-        <view wx:if="{{recentDesigns.length > 0}}" class="recent-section">
-          <view class="sub-label">{{zh ? '最近作品 · 一键续织' : 'Recent Works · Resume Instantly'}}</view>
-          <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 16rpx;">
-            <view class="cat-row">
-              <view
-                class="recent-pill"
-                wx:for="{{recentDesigns}}"
-                wx:key="id"
-                data-idx="{{index}}"
-                catchtap="onTapRecentDesign"
-                hover-class="pill-press"
-              >
-                <view class="recent-swatch" style="background: {{item.swatchBg}};">
-                  <view class="recent-swatch-in" style="background: {{item.swatchFg}};"></view>
-                </view>
-                <text class="recent-name">{{zh ? item.titleZh : item.titleEn}}</text>
-              </view>
-            </view>
-          </scroll-view>
-        </view>
-
-        <view class="style-grid">
-          <view
-            class="style-tile"
-            wx:for="{{stories}}"
-            wx:key="id"
-            data-id="{{item.id}}"
-            catchtap="onTapStory"
-            hover-class="pill-press"
-          >
-            <view class="style-dot-row">
-              <view class="style-swatch" style="background: {{item.swatchBg}};">
-                <view class="style-swatch-in" style="background: {{item.swatchFg}};"></view>
-              </view>
-              <text class="style-badge">{{zh ? item.badgeZh : item.badgeEn}}</text>
-            </view>
-            <view class="style-name">{{zh ? item.titleZh : item.titleEn}}</view>
-            <view class="style-sub">{{zh ? item.subZh : item.subEn}}</view>
-            <view class="style-src" wx:if="{{item.sourceZh}}">{{zh ? item.sourceZh : item.sourceEn}}</view>
-          </view>
-        </view>
-      </scroll-view>
-
-      <!-- 2. MIDDLE PANE SHEET (9 Centre Modes + Visual Motif Thumbnails + Provenance + Direct Doodle/Photo) -->
-      <view wx:if="{{activeSheet === 'motif'}}" class="sheet-body-flex">
-        <!-- Middle Pane Mode Strip (includes Heritage Crosses & Warp Stripes) -->
-        <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 10rpx;">
-          <view class="cat-row">
-            <view
-              class="mode-pill {{design.centreMode === item.id ? 'mode-pill-active' : ''}}"
-              wx:for="{{centreModes}}"
-              wx:key="id"
-              data-mode="{{item.id}}"
-              catchtap="onSelectCentreMode"
-              hover-class="pill-press"
-            >
-              {{zh ? item.nameZh : item.nameEn}}
-            </view>
-          </view>
-        </scroll-view>
-
-        <!-- MODE A: Multi-Motif Sequence Picker with Visual Thumbnails -->
-        <view wx:if="{{design.centreMode === 'figures'}}">
-          <!-- Multi-Motif Slot Bar (+ Tap-on-Cloth indicator) -->
-          <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 10rpx;">
-            <view class="cat-row">
-              <view class="slot-pill {{activeSlot === -1 ? 'slot-pill-active' : ''}}" data-slot="-1" catchtap="onSelectSlot" hover-class="pill-press">
-                {{zh ? '全部统一' : 'All Slots'}}
-              </view>
-              <view
-                class="slot-pill {{activeSlot === idx ? 'slot-pill-active' : ''}}"
-                wx:for="{{slotItems}}"
-                wx:for-index="idx"
-                wx:key="idx"
-                data-slot="{{idx}}"
-                catchtap="onSelectSlot"
-                hover-class="pill-press"
-              >
-                {{idx + 1}}: {{item.label}}
-              </view>
-              <view class="slot-pill slot-pill-mix" catchtap="onMixMotifs" hover-class="pill-press">
-                🔀 {{zh ? '混搭' : 'Mix'}}
-              </view>
-            </view>
-          </scroll-view>
-
-          <!-- Clear 2-Button Custom Creation Row (Direct to Doodle OR Photo/File) -->
-          <view class="create-split-row">
-            <view class="create-split-btn create-split-doodle" catchtap="onGoDoodle" hover-class="pill-press">
-              <text class="create-split-ico">✏️</text>
-              <text class="create-split-lbl">{{zh ? '品字斜格手绘' : 'Pinzi Doodle'}}</text>
-            </view>
-            <view class="create-split-btn create-split-photo" catchtap="onGoPhoto" hover-class="pill-press">
-              <text class="create-split-ico">📷</text>
-              <text class="create-split-lbl">{{zh ? '拍照 / 织稿导入' : 'Photo / File'}}</text>
-            </view>
-          </view>
-
-          <!-- Provenance, 2-Level Taxonomy & Creator Attribution Strip -->
-          <view class="culture-strip">
-            <text class="culture-badge culture-tier-{{motifCulture.tier}}">{{zh ? motifTaxonomy.labelZh : motifTaxonomy.labelEn}}</text>
-            <text class="culture-note">{{zh ? motifCulture.noteZh : motifCulture.noteEn}}</text>
-          </view>
-
-          <!-- Level 1 Primary Taxonomy: 传统纹样 / 创新纹样 (+ 最近) -->
-          <scroll-view scroll-x class="cat-scroll">
-            <view class="cat-row">
-              <view
-                class="cat-pill {{activePrimaryCat === item.id ? 'cat-pill-active' : ''}}"
-                wx:for="{{taxonomyPrimaryList}}"
-                wx:key="id"
-                data-id="{{item.id}}"
-                catchtap="onSelectPrimaryCat"
-                hover-class="pill-press"
-              >
-                {{zh ? item.nameZh : item.nameEn}}
-              </view>
-              <view
-                wx:if="{{recentMotifItems.length > 0}}"
-                class="cat-pill {{activePrimaryCat === 'recent' ? 'cat-pill-active' : ''}}"
-                data-id="recent"
-                catchtap="onSelectPrimaryCat"
-                hover-class="pill-press"
-              >
-                🕘 {{zh ? '最近' : 'Recent'}} ({{recentMotifItems.length}})
-              </view>
-            </view>
-          </scroll-view>
-
-          <!-- Level 2 Secondary Taxonomy (6 Traditional Subcategories / 自主创新纹样) -->
-          <scroll-view wx:if="{{activeSubList.length > 0}}" scroll-x class="cat-scroll" style="margin-top: 6rpx;">
-            <view class="cat-row">
-              <view
-                class="chip {{activeSubCat === item.id ? 'chip-active' : ''}}"
-                style="padding: 8rpx 18rpx; font-size: 22rpx; white-space: nowrap;"
-                wx:for="{{activeSubList}}"
-                wx:key="id"
-                data-id="{{item.id}}"
-                catchtap="onSelectSubCat"
-                hover-class="pill-press"
-              >
-                {{zh ? item.nameZh : item.nameEn}} ({{item.figureIds.length}})
-              </view>
-            </view>
-          </scroll-view>
-
-          <!-- Visual Motif Thumbnail Grid (91 Built-in Motifs + Custom Motif) -->
-          <scroll-view scroll-y class="motif-list-scroll">
-            <view class="motif-thumb-grid">
-              <view
-                wx:if="{{hasCustomMotif}}"
-                class="motif-thumb-card {{activeSlotFigure === 'custom' ? 'motif-thumb-active' : ''}}"
-                data-id="custom"
-                catchtap="onSelectFigure"
-                hover-class="pill-press"
-              >
-                <image wx:if="{{customMotifThumb}}" class="motif-thumb-img" src="{{customMotifThumb}}" mode="aspectFit" />
-                <text class="motif-thumb-name">✨ {{customMotifName}}</text>
-              </view>
-              <view
-                wx:for="{{savedMotifUnits}}"
-                wx:key="id"
-                class="motif-thumb-card"
-                data-id="{{item.id}}"
-                catchtap="onSelectMotifUnit"
-                hover-class="pill-press"
-              >
-                <image wx:if="{{item.thumb}}" class="motif-thumb-img" src="{{item.thumb}}" mode="aspectFit" />
-                <text class="motif-thumb-name">📌 {{zh ? item.nameZh : item.nameEn}}</text>
-              </view>
-              <view
-                class="motif-thumb-card {{activeSlotFigure === item.id ? 'motif-thumb-active' : ''}}"
-                wx:for="{{visibleFigures}}"
-                wx:key="id"
-                data-id="{{item.id}}"
-                catchtap="onSelectFigure"
-                hover-class="pill-press"
-              >
-                <image wx:if="{{item.thumb}}" class="motif-thumb-img" src="{{item.thumb}}" mode="aspectFit" />
-                <text class="motif-thumb-name">{{zh ? item.nameZh : item.nameEn}}</text>
-              </view>
-            </view>
-          </scroll-view>
-        </view>
-
-        <!-- MODE B: Non-Motif Middle-Pane Fields -->
-        <view wx:else class="field-panel">
-          <view class="field-desc-card">
-            <view class="field-desc-title">{{centreLabel}}</view>
-            <view class="field-desc-text">{{centreDesc}}</view>
-          </view>
-
-          <view class="sub-label">{{zh ? '中心织面疏密' : 'Field Pattern Density'}}</view>
-          <view class="row-between" style="margin-bottom: 20rpx;">
-            <view class="gauge-pill {{design.fieldDensity === 'sparse' ? 'gauge-pill-active' : ''}}" data-fd="sparse" catchtap="onSelectFieldDensity" hover-class="pill-press">
-              {{zh ? '舒朗大图' : 'Open'}}
-            </view>
-            <view class="gauge-pill {{design.fieldDensity === 'medium' ? 'gauge-pill-active' : ''}}" data-fd="medium" catchtap="onSelectFieldDensity" hover-class="pill-press">
-              {{zh ? '标准均衡' : 'Balanced'}}
-            </view>
-            <view class="gauge-pill {{design.fieldDensity === 'dense' ? 'gauge-pill-active' : ''}}" data-fd="dense" catchtap="onSelectFieldDensity" hover-class="pill-press">
-              {{zh ? '细密满地' : 'Dense'}}
-            </view>
-          </view>
-
-          <view class="row" style="gap: 14rpx;">
-            <button class="btn-secondary" style="flex: 1;" catchtap="onNewSeed" hover-class="btn-press">
-              🎲 {{zh ? '换一组肌理种子' : 'New Pattern Seed'}}
-            </button>
-          </view>
-        </view>
-      </view>
-
-      <!-- 3. YARN PALETTE, FIBER, DIALECT COLORWAYS & WARP-STRIPE BUILDER SHEET -->
-      <view wx:if="{{activeSheet === 'yarn'}}" class="sheet-body-flex">
-        <view class="seg-bar">
-          <view class="seg-item {{yarnTab === 'palettes' ? 'seg-item-active' : ''}}" data-tab="palettes" catchtap="onSwitchYarnTab">
-            {{zh ? '配色与质感' : 'Dyes & Fiber'}}
-          </view>
-          <view class="seg-item {{yarnTab === 'stripes' ? 'seg-item-active' : ''}}" data-tab="stripes" catchtap="onSwitchYarnTab">
-            {{zh ? '经纱彩条' : 'Warp Stripes'}}
-          </view>
-        </view>
-
-        <!-- Yarn Tab 1: Fiber Material, Slot Swapper, 5-Dialect Variants & Palettes -->
-        <scroll-view wx:if="{{yarnTab === 'palettes'}}" scroll-y class="sheet-body-tabbed">
-          <!-- Pre-Baked Yarn Fiber Profile Strip -->
-          <view class="sub-label">{{zh ? '纱线质感（实时织面）' : 'Yarn Fiber Material'}}</view>
-          <view class="fiber-strip">
-            <view
-              class="fiber-pill {{(design.fiberProfile || 'handspun') === item.id ? 'fiber-pill-active' : ''}}"
-              wx:for="{{fiberProfiles}}"
-              wx:key="id"
-              data-fiber="{{item.id}}"
-              catchtap="onSelectFiber"
-              hover-class="pill-press"
-            >
-              <text>{{zh ? item.nameZh : item.nameEn}}</text>
-            </view>
-          </view>
-
-          <!-- O(1) Yarn Slot Swapper (Swap/Rotate Pattern Yarn Channels Without Redrawing) -->
-          <view class="slot-swap-card">
-            <view class="row-between" style="margin-bottom: 10rpx;">
-              <text class="mini-label" style="margin-bottom: 0;">{{zh ? '花纬配色序（点两色互换）' : 'Yarn Channels (Tap 2 to Swap)'}}</text>
-              <view class="row" style="gap: 10rpx;">
-                <view wx:if="{{yarnSlotsPermuted}}" class="swap-mini-btn" catchtap="onResetYarnSlots" hover-class="pill-press">
-                  ↺ {{zh ? '还原' : 'Reset'}}
-                </view>
-                <view class="swap-mini-btn swap-mini-primary" catchtap="onRotateYarnSlots" hover-class="pill-press">
-                  🔄 {{zh ? '换纱序' : 'Swap'}}
-                </view>
-              </view>
-            </view>
-            <view class="swatch-slot-row">
-              <view
-                class="swatch-slot-item {{selectedSwapSlot === idx ? 'swatch-slot-picked' : ''}}"
-                wx:for="{{activeYarnSwatches}}"
-                wx:for-index="idx"
-                wx:key="idx"
-                data-slot="{{idx}}"
-                catchtap="onTapYarnSlot"
-                hover-class="pill-press"
-              >
-                <view class="swatch-slot-dot" style="background: {{item}};"></view>
-                <text class="swatch-slot-num">{{idx + 1}}</text>
-              </view>
-            </view>
-          </view>
-
-          <!-- Live Colorway Preview Strip (Re-Tinted Active Pattern Previews) -->
-          <view wx:if="{{dialectVariants.length > 0}}" style="margin-bottom: 18rpx;">
-            <view class="sub-label">{{zh ? '当前纹样实时换色预览' : 'Live Colorway Preview (Current Pattern)'}}</view>
-            <scroll-view scroll-x class="dialect-scroll">
-              <view class="dialect-row">
-                <view
-                  class="dialect-card {{design.palette === item.paletteId ? 'dialect-card-active' : ''}}"
-                  wx:for="{{dialectVariants}}"
-                  wx:key="id"
-                  data-id="{{item.paletteId}}"
-                  catchtap="onSelectPalette"
-                  hover-class="pill-press"
-                >
-                  <image wx:if="{{item.thumb}}" class="dialect-thumb" src="{{item.thumb}}" mode="aspectFill" />
-                  <text class="dialect-name">{{zh ? item.nameZh : item.nameEn}}</text>
-                  <text class="dialect-sub">{{zh ? item.roleZh : item.roleEn}}</text>
-                </view>
-              </view>
-            </scroll-view>
-          </view>
-
-          <view class="sub-label">{{zh ? '全部传世色盘' : 'Heritage Dye Palettes'}}</view>
-          <view class="yarn-grid">
-            <view
-              class="yarn-card {{design.palette === item.id ? 'yarn-card-active' : ''}}"
-              wx:for="{{displayedPalettes}}"
-              wx:key="id"
-              data-id="{{item.id}}"
-              catchtap="onSelectPalette"
-              hover-class="pill-press"
-            >
-              <view class="yarn-ball" style="background: {{item.ground}};">
-                <view class="yarn-dot" style="background: {{item.threads[0]}};"></view>
-                <view class="yarn-dot" style="background: {{item.threads[1]}};"></view>
-              </view>
-              <text class="yarn-name">{{zh ? item.nameZh : item.nameEn}}</text>
-            </view>
-          </view>
-          <view class="more-btn" catchtap="onToggleAllPalettes" hover-class="pill-press">
-            {{showAllPalettes ? (zh ? '收起更多配色 ▲' : 'Show Core 6 ▲') : (zh ? '展开全部 ' + totalPaletteCount + ' 款配色 ▼' : 'Show All ' + totalPaletteCount + ' Palettes ▼')}}
-          </view>
-        </scroll-view>
-
-        <!-- Yarn Tab 2: Stage 2 Warp-Stripe Sequence Builder (经纱彩条编辑器) -->
-        <scroll-view wx:else scroll-y class="sheet-body-tabbed">
-          <view class="sub-label">{{zh ? '彩条应用范围（同步织稿经纱与用纱估算）' : 'Warp Stripe Scope (Syncs Draft & Spec)'}}</view>
-          <view class="row-between" style="margin-bottom: 16rpx; gap: 12rpx;">
-            <view class="gauge-pill {{(design.warpStripeMode || 'selvedge') === 'selvedge' ? 'gauge-pill-active' : ''}}" data-mode="selvedge" catchtap="onSetWarpStripeMode" hover-class="pill-press">
-              {{zh ? '仅左右织边' : 'Selvedges Only'}}
-            </view>
-            <view class="gauge-pill {{design.warpStripeMode === 'full' ? 'gauge-pill-active' : ''}}" data-mode="full" catchtap="onSetWarpStripeMode" hover-class="pill-press">
-              {{zh ? '满幅经纱彩条（筒裙）' : 'Full-Width Stripes (Skirt)'}}
-            </view>
-          </view>
-
-          <view class="sub-label">{{zh ? '黎锦经纱预设（一键套用）' : 'Authentic Li Warp Presets'}}</view>
-          <view class="row-between" style="margin-bottom: 18rpx; gap: 8rpx;">
-            <view
-              class="gauge-pill {{activeStripePresetId === item.id ? 'gauge-pill-active' : ''}}"
-              wx:for="{{warpStripePresets}}"
-              wx:key="id"
-              data-preset="{{item.id}}"
-              catchtap="onApplyWarpStripePreset"
-              hover-class="pill-press"
-            >
-              {{zh ? item.nameZh : item.nameEn}}
-            </view>
-          </view>
-
-          <!-- Current Counted Warp-Stripe Recipe -->
-          <view class="slot-swap-card">
-            <view class="row-between" style="margin-bottom: 10rpx;">
-              <text class="mini-label" style="margin-bottom: 0;">{{zh ? '当前经纱排列（点色条改根数）' : 'Active Sequence (Tap to Edit Ends)'}}</text>
-              <text wx:if="{{warpStripeItems.length > 0}}" class="loom-clear-link" catchtap="onClearWarpStripes">{{zh ? '清空' : 'Clear'}}</text>
-            </view>
-            <view wx:if="{{warpStripeItems.length === 0}}" class="stripe-empty-note">
-              {{zh ? '当前使用色盘默认织边 · 点上方预设或下方“+ 添加色条”自定义经纱排列' : 'Using palette default selvedge · pick a preset or add stripes below'}}
-            </view>
-            <view wx:else class="stripe-chip-wrap">
-              <view
-                class="stripe-chip"
-                wx:for="{{warpStripeItems}}"
-                wx:for-index="idx"
-                wx:key="idx"
-                data-idx="{{idx}}"
-                catchtap="onStepWarpStripeEnds"
-                hover-class="pill-press"
-              >
-                <view class="stripe-chip-dot" style="background: {{item.hex}};"></view>
-                <text class="stripe-chip-txt">{{item.ends}}{{zh ? '根' : 'e'}}</text>
-                <text class="stripe-chip-del" data-idx="{{idx}}" catchtap="onRemoveWarpStripe">×</text>
-              </view>
-            </view>
-          </view>
-
-          <!-- Add New Stripe Segment -->
-          <view class="slot-swap-card">
-            <view class="mini-label">{{zh ? '添加新经纱色条' : 'Add Warp Stripe Segment'}}</view>
-            <view class="swatch-slot-row" style="margin-bottom: 12rpx;">
-              <view
-                class="swatch-slot-item {{stripePickColor === idx ? 'swatch-slot-picked' : ''}}"
-                wx:for="{{stripePaletteSwatches}}"
-                wx:for-index="idx"
-                wx:key="idx"
-                data-cidx="{{idx}}"
-                catchtap="onPickStripeColor"
-                hover-class="pill-press"
-              >
-                <view class="swatch-slot-dot" style="background: {{item}};"></view>
-                <text class="swatch-slot-num">{{idx === 0 ? (zh ? '底' : 'G') : idx}}</text>
-              </view>
-            </view>
-            <view class="row-between" style="gap: 8rpx;">
-              <view class="row" style="gap: 8rpx;">
-                <view wx:for="{{stripeEndOpts}}" wx:key="*this"
-                      class="swap-mini-btn {{stripePickEnds === item ? 'swap-mini-primary' : ''}}"
-                      data-ends="{{item}}" catchtap="onPickStripeEnds" hover-class="pill-press">
-                  {{item}}{{zh ? '根' : 'e'}}
-                </view>
-              </view>
-              <view class="swap-mini-btn swap-mini-primary" catchtap="onAddWarpStripe" hover-class="pill-press">
-                ＋ {{zh ? '添加色条' : 'Add Stripe'}}
-              </view>
-            </view>
-          </view>
-        </scroll-view>
-      </view>
-
-      <!-- 4. CRAFT SHEET (Task-Isolated 2-Tab Control: Format & Gauge | Loom, Bands & Care) -->
-      <view wx:if="{{activeSheet === 'craft'}}" class="sheet-body-flex">
-        <view class="seg-bar">
-          <view class="seg-item {{craftTab === 'format' ? 'seg-item-active' : ''}}" data-tab="format" catchtap="onSwitchCraftTab">
-            {{zh ? '幅面与纱线' : 'Format & Gauge'}}
-          </view>
-          <view class="seg-item {{craftTab === 'loom' ? 'seg-item-active' : ''}}" data-tab="loom" catchtap="onSwitchCraftTab">
-            {{zh ? '花带、对称与关怀' : 'Bands, Loom & Care'}}
-          </view>
-        </view>
-
-        <!-- Craft Tab 1: Cloths of known size (librocade's panel and belt) + Thread Size -->
-        <scroll-view wx:if="{{craftTab === 'format'}}" scroll-y class="sheet-body-tabbed">
-          <view class="sub-label">{{zh ? '幅面（实际尺寸）' : 'Cloth (actual size)'}}</view>
-          <view class="row-between" style="margin-bottom: 8rpx; gap: 10rpx;">
-            <view class="gauge-pill {{design.format !== 'belt' ? 'gauge-pill-active' : ''}}" data-fmt="panel" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '标准锦片 12×8 厘米' : 'Patch 12 × 8 cm'}}
-            </view>
-            <view class="gauge-pill {{design.format === 'belt' ? 'gauge-pill-active' : ''}}" data-fmt="belt" catchtap="onSelectFormat" hover-class="pill-press">
-              {{zh ? '织锦腰带 4×24 厘米' : 'Belt 4 × 24 cm'}}
-            </view>
-          </view>
-          <view style="font-size: 20rpx; color: #5A6474; margin-bottom: 14rpx; line-height: 1.45;">
-            {{zh ? '尺寸固定，与 librocade 相同；纱线越细，同一块布的针数越多，纹样和花带随之重新织出。腰带按织机从下往上纵向织造，纹样竖排正立。' : 'Sizes are fixed, as in librocade; a finer thread gives the same cloth more stitches, and the motifs and bands are woven again for it. A belt is woven lengthwise from the bottom up, its motifs stacked upright.'}}
-          </view>
-
-          <view class="gauge-box">
-            <view class="row-between" style="margin-bottom: 6rpx;">
-              <text class="sub-label" style="margin-bottom:0; color:#161C26;">{{zh ? '纱线粗细（针距）' : 'Thread size (stitch size)'}}</text>
-              <text class="gauge-readout">{{threadSizeText}} · {{resolutionText}}</text>
-            </view>
-            <slider
-              min="40" max="100" step="1" value="{{threadSliderVal}}"
-              activeColor="#B7473A" backgroundColor="rgba(22,28,38,0.12)" block-size="20"
-              bindchanging="onThreadSliderChanging" bindchange="onThreadSliderChange"
-            />
-            <view class="row-between" style="margin-top: 4rpx; gap: 10rpx;">
-              <view class="gauge-pill {{threadSliderVal <= 49 ? 'gauge-pill-active' : ''}}" data-ts="42" catchtap="onPickThreadPreset" hover-class="pill-press">
-                {{zh ? '细 24 针/厘米' : 'Fine 24/cm'}}
-              </view>
-              <view class="gauge-pill {{threadSliderVal >= 50 && threadSliderVal <= 69 ? 'gauge-pill-active' : ''}}" data-ts="57" catchtap="onPickThreadPreset" hover-class="pill-press">
-                {{zh ? '标准 17.5 针/厘米' : 'Standard 17.5/cm'}}
-              </view>
-              <view class="gauge-pill {{threadSliderVal >= 70 ? 'gauge-pill-active' : ''}}" data-ts="83" catchtap="onPickThreadPreset" hover-class="pill-press">
-                {{zh ? '粗 12 针/厘米' : 'Coarse 12/cm'}}
-              </view>
-            </view>
-            <view wx:if="{{clothNote}}" style="font-size: 20rpx; color: #9A3B2E; margin-top: 10rpx; line-height: 1.45;">{{clothNote}}</view>
-          </view>
-        </scroll-view>
-
-        <!-- Craft Tab 2: Technique (Weft Brocade vs Warp Jacquard), Fringe, Loom Toggles, Border Bands & Care -->
-        <scroll-view wx:else scroll-y class="sheet-body-tabbed">
-          <view class="sub-label">{{zh ? '核心织造技法（对应品字格 / 田字格）' : 'Core Weaving Technique (Pinzi / Square)'}}</view>
-          <view class="row-between" style="margin-bottom: 10rpx; gap: 10rpx;">
-            <view class="gauge-pill {{(design.technique || 'brocade') !== 'warp_jacquard' ? 'gauge-pill-active' : ''}}" data-tech="brocade" catchtap="onSelectTechnique" hover-class="pill-press">
-              🧵 {{zh ? '单面织·纬显花(品字格)' : 'Weft Brocade (Pinzi)'}}
-            </view>
-            <view class="gauge-pill {{design.technique === 'warp_jacquard' ? 'gauge-pill-active' : ''}}" data-tech="warp_jacquard" catchtap="onSelectTechnique" hover-class="pill-press">
-              🧶 {{zh ? '经线提花·双层经(田字格)' : 'Warp Pick-Up (Square)'}}
-            </view>
-          </view>
-          <view style="font-size: 21rpx; color: #556070; background: rgba(22,28,38,0.045); border-radius: 12rpx; padding: 10rpx 14rpx; margin-bottom: 12rpx; line-height: 1.55;">
-            {{design.technique === 'warp_jacquard'
-              ? (zh ? '经线提花（田字格）：整经时预先绕好上/下双层彩经，一经绕好不可中途改色；挑提上层经线显花，点「背面」可看阴阳双面效果。' : 'Warp Pick-Up (Square): upper & lower warp layers are pre-wound in fixed colour bands — cannot change mid-weave; front & back form complementary yin-yang faces.')
-              : (zh ? '单面织·纬线显花（品字格）：素色地经配彩色花纬通经断纬，织造时可随心更换任意花纬配色。' : 'Weft Brocade (Pinzi): supplementary pattern weft yarns can swap colours freely on any row.')}}
-          </view>
-          <view wx:if="{{design.technique === 'warp_jacquard'}}" style="margin-bottom: 14rpx;">
-            <view class="sub-label">{{zh ? '上/下双层经线整经配色（绕好即锁色）' : 'Pre-Wound Dual-Layer Warp Preset'}}</view>
-            <view class="row-between" style="gap: 8rpx;">
-              <view
-                class="gauge-pill {{(design.warpJacquardPreset || 'festival_dual') === item.id ? 'gauge-pill-active' : ''}}"
-                wx:for="{{warpJacquardPresets}}"
-                wx:key="id"
-                data-preset="{{item.id}}"
-                catchtap="onSelectWarpJacquardPreset"
-                hover-class="pill-press"
-              >
-                {{zh ? item.nameZh : item.nameEn}}
-              </view>
-            </view>
-          </view>
-
-          <view class="sub-label">{{zh ? '流苏方向' : 'Fringe Direction'}}</view>
-          <view class="row-between" style="margin-bottom: 14rpx;">
-            <view class="gauge-pill {{design.fringeDir === 'auto' ? 'gauge-pill-active' : ''}}" data-fdir="auto" catchtap="onSelectFringeDir" hover-class="pill-press">
-              {{zh ? '自动跟随' : 'Auto'}}
-            </view>
-            <view class="gauge-pill {{design.fringeDir === 'vertical' ? 'gauge-pill-active' : ''}}" data-fdir="vertical" catchtap="onSelectFringeDir" hover-class="pill-press">
-              {{zh ? '↕ 上下' : '↕ Top/Bot'}}
-            </view>
-            <view class="gauge-pill {{design.fringeDir === 'horizontal' ? 'gauge-pill-active' : ''}}" data-fdir="horizontal" catchtap="onSelectFringeDir" hover-class="pill-press">
-              {{zh ? '↔ 左右' : '↔ Left/Right'}}
-            </view>
-            <view class="gauge-pill {{design.fringeDir === 'none' ? 'gauge-pill-active' : ''}}" data-fdir="none" catchtap="onSelectFringeDir" hover-class="pill-press">
-              {{zh ? '无流苏' : 'None'}}
-            </view>
-          </view>
-
-          <view class="sub-label">{{zh ? '织造工艺与关怀显示' : 'Loom Controls & Accessibility'}}</view>
-          <view class="chip-wrap" style="margin-bottom: 14rpx;">
-            <view class="chip {{design.lattice === 'pinzi' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="lattice" catchtap="onToggleOption" hover-class="pill-press">
-              {{design.lattice === 'pinzi' ? (zh ? '网格：品字斜格' : 'Grid: Pinzi') : (zh ? '网格：标准方格' : 'Grid: Square')}}
-            </view>
-            <view class="chip {{design.symmetryLR ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryLR" catchtap="onToggleOption" hover-class="pill-press">
-              {{zh ? '左右对称' : 'Mirror L-R'}}
-            </view>
-            <view class="chip {{design.symmetryTB ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryTB" catchtap="onToggleOption" hover-class="pill-press">
-              {{zh ? '上下对称' : 'Symmetry T-B'}}
-            </view>
-            <view class="chip {{design.paneSeeds ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="paneSeeds" catchtap="onToggleOption" hover-class="pill-press">
-              ✦ {{zh ? '地纹小花' : 'Pane Seeds'}}
-            </view>
-            <view class="chip" style="margin:0 12rpx 12rpx 0;" catchtap="onCycleSeparator" hover-class="pill-press">
-              {{zh ? '分隔：' + sepLabel : 'Divider: ' + sepLabel}}
-            </view>
-            <view class="chip" style="margin:0 12rpx 12rpx 0;" catchtap="onWeaveAnimate" hover-class="pill-press">
-              ▶ {{zh ? '织一遍' : 'Weave Anim'}}
-            </view>
-            <view class="chip {{design.customFitMode !== 'stretch' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="customFitMode" catchtap="onToggleOption" hover-class="pill-press">
-              {{design.customFitMode !== 'stretch' ? (zh ? '手绘：按原格 1:1' : 'Sketch: Exact 1:1') : (zh ? '手绘：放大铺满' : 'Sketch: Fill Cloth')}}
-            </view>
-            <view class="chip {{careMode ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" catchtap="onToggleCareMode" hover-class="pill-press">
-              👁️ {{zh ? '大字关怀模式' : 'Care Large Text'}}
-            </view>
-          </view>
-
-          <view class="sub-label">{{zh ? '上下花带' : 'Border Band'}}</view>
-          <view class="chip-wrap" style="margin-bottom: 14rpx;">
-            <view
-              class="chip {{design.band === item.id ? 'chip-active' : ''}}"
-              style="margin: 0 12rpx 12rpx 0;"
-              wx:for="{{bands}}"
-              wx:key="id"
-              data-id="{{item.id}}"
-              catchtap="onSelectBand"
-              hover-class="pill-press"
-            >
-              {{zh ? item.nameZh : item.nameEn}}
-            </view>
-          </view>
-
-          <view class="screening-strip">
-            <view class="row-between" style="margin-bottom: 4rpx;">
-              <text class="screening-badge screening-{{screeningLevel}}">{{screeningLevelLabel}}</text>
-              <text class="screening-disclaimer">{{zh ? '设计参考 · 非织造认证' : 'Estimate · not certification'}}</text>
-            </view>
-            <text>{{zh ? screening.sheds + ' 根挑花杆 · 最长浮线 ' + screening.longest + ' 针 · 单纬最多 ' + screening.colours + ' 色' : screening.sheds + ' pattern rods · max float ' + screening.longest + ' · ' + screening.colours + ' yarns/pick'}}</text>
-          </view>
-        </scroll-view>
-      </view>
-
-      <!-- 5. EXPORT & SHARE SHEET (Task-Isolated: Share & Image | Pro Loom Files) -->
-      <view wx:if="{{activeSheet === 'export'}}" class="sheet-body-flex">
-        <view class="export-quick-bar">
-          <view class="export-quick-btn" catchtap="onSaveToMine" hover-class="pill-press">
-            <text>✓ {{zh ? '保存到「我的」' : 'Save to Mine'}}</text>
-          </view>
-          <button class="export-quick-btn export-quick-share" open-type="share" hover-class="pill-press">
-            <text>↗ {{zh ? '直接转发好友' : 'Share to Chat'}}</text>
-          </button>
-        </view>
-        <view class="seg-bar">
-          <view class="seg-item {{exportTab === 'visual' ? 'seg-item-active' : ''}}" data-tab="visual" catchtap="onSwitchExportTab">
-            {{zh ? '分享卡片与高清图' : 'Share & Image'}}
-          </view>
-          <view class="seg-item {{exportTab === 'files' ? 'seg-item-active' : ''}}" data-tab="files" catchtap="onSwitchExportTab">
-            {{zh ? '专业织稿文件 (20)' : 'Pro Files (20)'}}
-          </view>
-        </view>
-
-        <!-- Export Tab 1: Visual Share Card, Postcard, Wallpaper, Draft -->
-        <scroll-view wx:if="{{exportTab === 'visual'}}" scroll-y class="sheet-body-tabbed">
-          <view class="export-top-row">
-            <view class="export-thumb-wrap" catchtap="onPreviewExportImage" hover-class="pill-press">
-              <canvas type="2d" id="exportThumbCanvas" class="export-thumb {{exportKind === 'card' ? 'export-thumb-card' : ''}}"></canvas>
-              <view class="thumb-zoom-tag">{{zh ? '点图预览' : 'Preview'}}</view>
-            </view>
-
-            <view class="export-opts-col">
-              <view class="chip-wrap" style="margin-bottom: 10rpx;">
-                <view class="chip sm-chip {{exportKind === 'card' ? 'chip-active' : ''}}" data-kind="card" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '微信卡片' : 'Chat Card'}}</view>
-                <view class="chip sm-chip {{exportKind === 'postcard' ? 'chip-active' : ''}}" data-kind="postcard" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '明信片' : 'Postcard'}}</view>
-                <view class="chip sm-chip {{exportKind === 'mockup' ? 'chip-active' : ''}}" data-kind="mockup" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '文创实物' : 'Mockup'}}</view>
-                <view class="chip sm-chip {{exportKind === 'wallpaper' ? 'chip-active' : ''}}" data-kind="wallpaper" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '壁纸' : 'Wallpaper'}}</view>
-                <view class="chip sm-chip {{exportKind === 'draft' ? 'chip-active' : ''}}" data-kind="draft" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '品字稿' : 'Draft'}}</view>
-              </view>
-
-              <!-- Stage 3: Soft Product Mockup Scene Switcher -->
-              <view wx:if="{{exportKind === 'mockup'}}" style="margin-bottom: 8rpx;">
-                <view class="mini-label">{{zh ? '实物展示场景' : 'Product Scene'}}</view>
-                <view class="row" style="gap: 8rpx;">
-                  <view
-                    class="chip xs-chip {{mockupScene === item.id ? 'chip-active' : ''}}"
-                    wx:for="{{mockupScenes}}"
-                    wx:key="id"
-                    data-scene="{{item.id}}"
-                    catchtap="onSelectMockupScene"
-                    hover-class="pill-press"
-                  >
-                    {{item.icon}} {{zh ? item.nameZh : item.nameEn}}
-                  </view>
-                </view>
-              </view>
-
-              <!-- Export Background Swatch Picker -->
-              <view wx:if="{{exportKind !== 'draft'}}">
-                <view class="mini-label">{{zh ? '画布底衬' : 'Backdrop'}}</view>
-                <view class="bg-swatch-row">
-                  <view
-                    class="bg-pill {{exportBg === item.id ? 'bg-pill-active' : ''}}"
-                    wx:for="{{exportBgList}}"
-                    wx:key="id"
-                    data-bg="{{item.id}}"
-                    catchtap="onSelectExportBg"
-                    hover-class="pill-press"
-                  >
-                    <view class="bg-dot" style="background: {{item.id === 'cloth' ? activeGroundHex : item.preview}};"></view>
-                    <text>{{zh ? item.nameZh : item.nameEn}}</text>
-                  </view>
-                </view>
-              </view>
-            </view>
-          </view>
-
-          <!-- Zero-Typing Tap-First Blessing & Subtitle Selector -->
-          <view wx:if="{{exportKind === 'postcard' || exportKind === 'card' || exportKind === 'mockup'}}" class="postcard-text-box">
-            <view class="row-between" style="margin-bottom: 8rpx;">
-              <text class="mini-label" style="margin-bottom: 0;">{{zh ? '点选吉语（免打字）' : 'One-Tap Greeting (Zero Typing)'}}</text>
-              <text class="clear-text-btn" catchtap="onToggleCustomTextInput">
-                {{showCustomTextInput ? (zh ? '收起输入' : 'Hide Input') : (zh ? '✏️ 自定义文字' : '✏️ Custom Text')}}
-              </text>
-            </view>
-
-            <view class="chip-wrap">
-              <view
-                class="chip xs-chip {{blessingId === item.id ? 'chip-active' : ''}}"
-                wx:for="{{blessings}}"
-                wx:key="id"
-                data-id="{{item.id}}"
-                catchtap="onSelectBlessing"
-                hover-class="pill-press"
-              >
-                {{zh ? item.zh : item.en}}
-              </view>
-            </view>
-
-            <!-- Tap-based Subtitle Presets (for Postcard & Product Mockup) -->
-            <view wx:if="{{exportKind === 'postcard' || exportKind === 'mockup'}}" style="margin-top: 8rpx;">
-              <view class="mini-label">{{zh ? '副标题样式' : 'Subtitle Style'}}</view>
-              <scroll-view scroll-x class="cat-scroll" style="margin-bottom: 0;">
-                <view class="cat-row">
-                  <view
-                    class="chip xs-chip {{subtitlePresetId === item.id ? 'chip-active' : ''}}"
-                    wx:for="{{subtitlePresets}}"
-                    wx:key="id"
-                    data-id="{{item.id}}"
-                    catchtap="onSelectSubtitlePreset"
-                    hover-class="pill-press"
-                  >
-                    {{zh ? item.zh : item.en}}
-                  </view>
-                </view>
-              </scroll-view>
-
-              <!-- Optional Tap-to-Edit Weaver Signature Seal (default empty = watermark-free) -->
-              <view class="row-between" style="margin-top: 10rpx;">
-                <text class="mini-label" style="margin-bottom: 0;">{{zh ? '落款印章（可选）' : 'Signature Seal (Optional)'}}</text>
-                <view class="row" style="gap: 8rpx;">
-                  <view class="chip xs-chip {{!sealText ? 'chip-active' : ''}}" data-seal="" catchtap="onSetSealPreset" hover-class="pill-press">{{zh ? '无印章' : 'None'}}</view>
-                  <view class="chip xs-chip {{sealText === '黎锦' ? 'chip-active' : ''}}" data-seal="黎锦" catchtap="onSetSealPreset" hover-class="pill-press">{{zh ? '黎锦' : 'Li'}}</view>
-                  <view class="chip xs-chip {{showSealInput ? 'chip-active' : ''}}" catchtap="onToggleSealInput" hover-class="pill-press">{{zh ? '✏️ 自定' : '✏️ Custom'}}</view>
-                </view>
-              </view>
-              <view wx:if="{{showSealInput}}" class="row" style="gap: 10rpx; margin-top: 8rpx;">
-                <input
-                  class="glass-input glass-input-sm"
-                  style="flex: 1;"
-                  value="{{sealText}}"
-                  maxlength="4"
-                  placeholder="{{zh ? '输入 1–4 字印章落款（如姓名）' : '1–4 char weaver chop'}}"
-                  placeholder-class="input-ph"
-                  bindinput="onSealTextInput"
-                />
-                <view class="clear-pill" data-seal="" catchtap="onSetSealPreset">{{zh ? '清除' : 'Clear'}}</view>
-              </view>
-
-              <!-- Stage 3: Compact 32-Char Remix Code & Optional Scannable QR Badge -->
-              <view class="row-between" style="margin-top: 10rpx;">
-                <view class="chip xs-chip {{showRemixQr ? 'chip-active' : ''}}" catchtap="onToggleRemixQr" hover-class="pill-press">
-                  📱 {{showRemixQr ? (zh ? '已附续织二维码' : 'Remix QR: ON') : (zh ? '附续织二维码' : 'Add Remix QR')}}
-                </view>
-                <view class="chip xs-chip" catchtap="onCopyRemixCode" hover-class="pill-press">
-                  🔑 {{zh ? '复制续织码' : 'Copy Code'}}
-                </view>
-              </view>
-            </view>
-
-            <!-- Optional Custom Text Inputs (only revealed on explicit tap) -->
-            <view wx:if="{{showCustomTextInput}}" class="custom-input-drawer">
-              <view class="input-row">
-                <input
-                  class="glass-input"
-                  value="{{customTitle}}"
-                  maxlength="80"
-                  placeholder="{{zh ? '自定义主标题 / 祝福语' : 'Custom title or greeting'}}"
-                  placeholder-class="input-ph"
-                  bindinput="onPostcardTitleInput"
-                />
-              </view>
-              <view wx:if="{{exportKind === 'postcard'}}" class="row" style="gap: 10rpx; margin-top: 8rpx;">
-                <input
-                  class="glass-input glass-input-sm"
-                  style="flex: 1;"
-                  value="{{customSubtitle}}"
-                  maxlength="80"
-                  placeholder="{{zh ? '自定义副标题 / 署名' : 'Custom subtitle / signature'}}"
-                  placeholder-class="input-ph"
-                  bindinput="onPostcardSubtitleInput"
-                />
-                <view class="clear-pill" catchtap="onClearPostcardText">{{zh ? '清空' : 'Clear'}}</view>
-              </view>
-            </view>
-          </view>
-
-          <!-- Image Output Format (PNG / JPG) -->
-          <view class="row-between" style="margin: 10rpx 0 12rpx;">
-            <text class="sub-label" style="margin-bottom:0;">{{zh ? '图片格式' : 'Image Format'}}</text>
-            <view class="row" style="gap: 10rpx; flex-shrink: 0;">
-              <view class="chip {{exportImgFormat === 'png' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="png" catchtap="onSetExportImgFormat" hover-class="pill-press">{{zh ? 'PNG 无损' : 'PNG Lossless'}}</view>
-              <view class="chip {{exportImgFormat === 'jpg' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="jpg" catchtap="onSetExportImgFormat" hover-class="pill-press">{{zh ? 'JPG 高清' : 'JPG HD'}}</view>
-            </view>
-          </view>
-
-          <!-- Primary WeChat Share + Native Image Menu + Album Save (Localized Loading) -->
-          <view class="export-action-stack">
-            <button class="btn-wechat export-full-btn" open-type="share" hover-class="btn-press">
-              {{zh ? '微信转发好友 · 附可改版织锦卡片' : 'Share Interactive Card to WeChat Chat'}}
-            </button>
-            <view class="row" style="gap: 12rpx; margin-top: 12rpx;">
-              <button class="btn-primary" style="flex: 1.15;" disabled="{{savingPng}}" catchtap="onQuickShareImage" hover-class="btn-press">
-                <text wx:if="{{sharingImg}}" class="inline-dot-loader"></text>
-                <text>{{sharingImg ? (zh ? '生成中...' : 'Preparing...') : (zh ? '📤 发高清图 / 收藏' : '📤 Send / Save Image')}}</text>
-              </button>
-              <button class="btn-secondary" style="flex: 1;" disabled="{{savingPng}}" catchtap="onSaveToAlbum" hover-class="btn-press">
-                <text wx:if="{{savingPng}}" class="inline-dot-loader"></text>
-                <text>{{savingPng ? (zh ? '保存中...' : 'Saving...') : (isDesktop ? (zh ? '💾 保存到电脑' : '💾 Save to Disk') : (zh ? '💾 存入相册' : '💾 Save Album'))}}</text>
-              </button>
-            </view>
-          </view>
-        </scroll-view>
-
-        <!-- Export Tab 2: Artisan Spec Sheet Subpackage + 6 Technical Loom & Vector Files -->
-        <scroll-view wx:else scroll-y class="sheet-body-tabbed">
-          <view class="spec-entry-card" catchtap="onOpenArtisanSpec" hover-class="pill-press">
-            <view class="spec-entry-left">
-              <text class="spec-entry-title">📋 {{zh ? '织造工艺单与用纱估算' : 'Artisan Spec Sheet & Yarn Calc'}}</text>
-              <text class="spec-entry-sub">{{zh ? '成布厘米 · 经纬密 · 挑花杆 · 分色米数与克重 · A4导出' : 'cm×cm · EPI/PPI · Rods · Meters & Grams · A4 PNG'}}</text>
-            </view>
-            <text class="spec-entry-arrow">›</text>
-          </view>
-
-          <view class="sub-label">{{zh ? '照着织 · 织娘随身小册子（直接打印拿去织）' : 'Weaver Handbooks (Print & Weave)'}}</view>
-          <view class="export-file-grid" style="margin-bottom: 14rpx;">
-            <view class="file-chip" data-fmt="booklet-color" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📖 {{zh ? '彩色编织小册子' : 'Color Booklet PDF'}}</view>
-              <view class="file-chip-sub">{{zh ? '配线表 + 横转图 + 逐行打钩' : 'Yarn key + chart + checklist'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="booklet-bw" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🖨️ {{zh ? '黑白省墨小册子' : 'B&W Symbol Booklet'}}</view>
-              <view class="file-chip-sub">{{zh ? '几何符号分色 · 黑白机直印' : 'Crisp symbols · B&W printer'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="blank-paper" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📝 {{zh ? '空白格子打印纸' : 'Blank Grid Paper'}}</view>
-              <view class="file-chip-sub">{{zh ? 'A4 横版 · 打印出来手画稿' : 'A4 landscape hand-draw sheet'}}</view>
-            </view>
-          </view>
-
-          <view class="sub-label">{{zh ? '高清图纸与设计稿（放大不糊 / 可用设计软件编辑）' : 'Vector & Print (Infinite Zoom / AI / CDR)'}}</view>
-          <view class="export-file-grid">
-            <view class="file-chip" data-fmt="pdf" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📕 {{zh ? 'PDF 矢量图纸' : 'Vector PDF'}}</view>
-              <view class="file-chip-sub">{{zh ? '无限放大清晰 · 含色卡' : 'Vector PDF 1.4 + legend'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="svg-cad" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📐 {{zh ? 'SVG 矢量图纸' : 'CAD Vector SVG'}}</view>
-              <view class="file-chip-sub">{{zh ? '纯色分色 · 适配 AI/CDR' : 'Flat colour CAD SVG'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="svg" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧶 {{zh ? 'SVG 织物纹理' : 'Fabric Texture SVG'}}</view>
-              <view class="file-chip-sub">{{zh ? '哑光棉纱质感矢量' : 'Matte yarn vector'}}</view>
-            </view>
-            <view class="file-chip" catchtap="onExportJpg" hover-class="pill-press">
-              <view class="file-chip-title">🖼️ {{zh ? 'JPG 高清图' : 'HD JPEG Image'}}</view>
-              <view class="file-chip-sub">{{zh ? '通用图片 · 方便发群' : 'High-res JPEG'}}</view>
-            </view>
-          </view>
-
-          <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '提花 / 贾卡机（适合电子提花与意匠打版）' : 'Jacquard & Loom Formats'}}</view>
-          <view class="export-file-grid">
-            <view class="file-chip" data-fmt="wif" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧵 WIF 1.1</view>
-              <view class="file-chip-sub">{{zh ? '织布机通用格式' : 'Loom draft'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="tif" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🏁 1bit TIFF</view>
-              <view class="file-chip-sub">{{zh ? '300 DPI 单色分色图' : '1-bit separation'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="bmp" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧩 {{zh ? 'BMP 意匠图' : 'BMP Pixel Chart'}}</view>
-              <view class="file-chip-sub">{{zh ? '1像素=1针 无压缩' : '24-bit pixel chart'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="ep" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📇 {{zh ? 'EP 电子提花' : 'EP Jacquard'}}</view>
-              <view class="file-chip-sub">{{zh ? '提花纹板位图' : 'Electronic punch'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="wea" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧬 {{zh ? 'WEA 组织图' : 'WEA Weave'}}</view>
-              <view class="file-chip-sub">{{zh ? '提花结构交换文件' : 'Weave interchange'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="s01" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🎛️ {{zh ? 'S01 纹板' : 'S01 Card'}}</view>
-              <view class="file-chip-sub">{{zh ? '电子提花选纬卡' : 'Jacquard card'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="dat" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">💾 {{zh ? 'DAT 意匠数据' : 'DAT Matrix'}}</view>
-              <view class="file-chip-sub">{{zh ? '原始色表矩阵' : 'Raw CAD matrix'}}</view>
-            </view>
-          </view>
-
-          <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '绣花机（优先 DST，兼容 Brother / Melco / Janome / Pfaff）' : 'Embroidery Machines (DST, PES, EXP, JEF, VP3)'}}</view>
-          <view class="export-file-grid">
-            <view class="file-chip" data-fmt="dst" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🪡 {{zh ? 'DST 田岛绣花' : 'Tajima DST'}}</view>
-              <view class="file-chip-sub">{{zh ? '通用首选 · 自动分色' : 'Tajima standard'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="pes" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧵 {{zh ? 'PES 兄弟绣花' : 'Brother PES'}}</view>
-              <view class="file-chip-sub">{{zh ? 'Brother #PES0001' : 'Brother PES/PEC'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="exp" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">⚙️ {{zh ? 'EXP 梅尔科' : 'Melco EXP'}}</view>
-              <view class="file-chip-sub">{{zh ? 'Melco / Bernina' : 'Melco / Bernina'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="jef" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🧷 {{zh ? 'JEF 车乐美' : 'Janome JEF'}}</view>
-              <view class="file-chip-sub">{{zh ? 'Janome 标准色表' : 'Janome thread map'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="vp3" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">✨ {{zh ? 'VP3 百福' : 'Pfaff VP3'}}</view>
-              <view class="file-chip-sub">{{zh ? 'Pfaff / Viking' : 'Pfaff / Viking'}}</view>
-            </view>
-          </view>
-
-          <view class="sub-label" style="margin-top: 14rpx;">{{zh ? '计数表与科研排版（手工挑花 / 表格 / 论文）' : 'Counted Charts & Data'}}</view>
-          <view class="export-file-grid">
-            <view class="file-chip" data-fmt="txt" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📄 {{zh ? 'TXT 织稿' : 'TXT Chart'}}</view>
-              <view class="file-chip-sub">{{zh ? '挑花计数表' : 'Counted chart'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="csv" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">📊 {{zh ? 'CSV 矩阵' : 'CSV Matrix'}}</view>
-              <view class="file-chip-sub">{{zh ? '表格软件可编辑' : 'Grid matrix'}}</view>
-            </view>
-            <view class="file-chip" data-fmt="json" catchtap="onExportFile" hover-class="pill-press">
-              <view class="file-chip-title">🗂️ JSON</view>
-              <view class="file-chip-sub">{{zh ? '完整结构数据' : 'Full structure'}}</view>
-            </view>
-            <view class="file-chip" catchtap="onCopyLatex" hover-class="pill-press">
-              <view class="file-chip-title">📋 LaTeX</view>
-              <view class="file-chip-sub">{{zh ? '复制 v3.1.3 代码' : 'Copy v3.1.3 TeX'}}</view>
-            </view>
-          </view>
-
-          <view class="privacy-note">
-            {{zh ? '纯本地运行，草稿仅存在本机，不上传照片或身份信息。对个人学习及手工艺人织造销售手工实物永久免费（AGPLv3 / 商业双许可）。' : '100% on-device. Drafts stay local; zero uploads or sign-in. Free for personal use & independent artisans weaving handmade textiles (AGPLv3 / Commercial).'}}
-          </view>
-        </scroll-view>
-      </view>
-    </view>
-  </view>
-
-  <!-- Conversational Loom Tour-Guide Modal (第 2 站 · 织布机大白话小导游) -->
-  <view wx:if="{{showTutorialModal}}" class="guide-mask" catchtap="onCloseTutorial">
-    <view class="guide-card" catchtap="onNoop">
-      <view class="guide-head">
-        <view class="guide-badge-row">
-          <text class="guide-badge">{{loomGuideData.badge}}</text>
-          <text class="guide-close-x" catchtap="onCloseTutorial">✕</text>
-        </view>
-        <view class="guide-title">{{loomGuideData.title}}</view>
-        <view class="guide-sub">{{loomGuideData.subtitle}}</view>
-      </view>
-      <scroll-view scroll-y class="guide-body">
-        <view class="guide-step-item" wx:for="{{loomGuideData.steps}}" wx:key="index">
-          <text class="guide-step-ico">{{item.icon}}</text>
-          <view class="guide-step-content">
-            <view class="guide-step-head">{{item.head}}</view>
-            <view class="guide-step-body">{{item.body}}</view>
-          </view>
-        </view>
-      </scroll-view>
-      <view class="guide-footer">
-        <view class="guide-primary-btn" catchtap="onCloseTutorial" hover-class="btn-press">{{loomGuideData.primaryBtn}}</view>
-      </view>
-    </view>
-  </view>
-
-  <!-- First-Launch Bilingual Terms of Use Modal (模式 3 使用须知) -->
-  <view wx:if="{{showTermsModal}}" class="terms-mask">
-    <view class="terms-card" catchtap="onNoop">
-      <view class="terms-header">
-        <view>
-          <view class="terms-brand">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</view>
-          <view class="terms-sub">{{zh ? '纹样设计工具 · 使用须知' : 'Pattern Design Tool · Terms of Use'}}</view>
-        </view>
-        <view class="terms-lang-pill" catchtap="onSwitchTermsLang">{{zh ? '中 | EN' : 'EN | 中'}}</view>
-      </view>
-      <scroll-view scroll-y class="terms-body">
-        <view class="terms-item" wx:for="{{termsData.items}}" wx:key="index">{{item}}</view>
-      </scroll-view>
-      <view class="terms-agree-row" catchtap="onToggleTermsCheck">
-        <view class="terms-checkbox {{termsAgreedCheck ? 'terms-checkbox-on' : ''}}">{{termsAgreedCheck ? '✓' : ''}}</view>
-        <text class="terms-agree-txt">{{termsData.checkbox}}</text>
-      </view>
-      <view class="terms-confirm-btn {{termsAgreedCheck ? '' : 'terms-confirm-disabled'}}" catchtap="onConfirmTerms" hover-class="btn-press">
-        {{termsData.confirmBtn}}
-      </view>
-    </view>
-  </view>
-
-  <canvas type="2d" id="hdExportCanvas" class="hidden-export-canvas"></canvas>
-  <canvas type="2d" id="shareCardCanvas" class="hidden-share-canvas"></canvas>
+<canvas
+type="2d"
+id="studioCanvas"
+class="full-canvas {{isDevtools ? 'full-canvas-devtools' : ''}} {{(showTermsModal || showTutorialModal || (isDevtools && activeSheet)) ? 'full-canvas-devtools-hidden' : ''}}"
+style="{{isDevtools && !showTermsModal && !showTutorialModal && !activeSheet ? ('top: ' + (navTop + navHeight + (showSharedBanner ? 76 : 36)) + 'px; bottom: calc(' + (viewMode === 'draft' ? 148 : 108) + 'px + env(safe-area-inset-bottom));') : ''}}"
+bindtap="onTapCanvas"
+bindlongpress="onLongPressCanvas"
+disable-scroll="true"
+bindtouchstart="onCanvasTouchStart"
+catchtouchmove="onCanvasTouchMove"
+bindtouchend="onCanvasTouchEnd"
+bindtouchcancel="onCanvasTouchEnd"
+></canvas>
+<view class="cloth-skeleton {{canvasReady ? 'cloth-skeleton-done' : ''}}">
+<view class="skel-frame">
+<view class="skel-band skeleton-shimmer"></view>
+<view class="skel-middle">
+<view class="skel-motif skeleton-shimmer"></view>
+<view class="skel-motif skeleton-shimmer"></view>
+<view class="skel-motif skeleton-shimmer"></view>
+</view>
+<view class="skel-band skeleton-shimmer"></view>
+<view class="skel-caption">{{zh ? '正在上机织造...' : 'Preparing backstrap loom...'}}</view>
+</view>
+</view>
+<view class="top-bar ui-chrome {{uiZen ? 'ui-chrome-hidden' : ''}}" style="top: {{navTop}}px; height: {{navHeight}}px; right: {{navRightPad}}px;">
+<view class="seg-mode-pill">
+<view
+class="seg-mode-opt {{viewMode !== 'draft' ? 'seg-mode-opt-active' : ''}}"
+catchtap="onSetViewModeCloth"
+hover-class="pill-press"
+>
+<text>{{zh ? '实织' : 'Cloth'}}</text>
+</view>
+<view
+class="seg-mode-opt {{viewMode === 'draft' ? 'seg-mode-opt-active' : ''}}"
+catchtap="onSetViewModeDraft"
+hover-class="pill-press"
+>
+<text>{{zh ? '织稿' : 'Draft'}}</text>
+</view>
+</view>
+<view class="row top-actions">
+<view wx:if="{{canUndo}}" class="calm-icon-pill" catchtap="onUndo" hover-class="pill-press" aria-label="Undo">↩</view>
+<view class="top-export-pill" catchtap="onOpenExport" hover-class="pill-press">
+<text>{{zh ? '导出' : 'Export'}}</text>
+</view>
+<view class="calm-icon-pill {{showMoreMenu ? 'calm-icon-pill-active' : ''}}" catchtap="onToggleMoreMenu" hover-class="pill-press" aria-label="More">⋯</view>
+</view>
+</view>
+<view wx:if="{{showSharedBanner && !activeSheet && !uiZen}}" class="glass shared-banner" style="top: {{navTop + navHeight + 8}}px;">
+<view class="row shared-banner-left">
+<text class="shared-banner-txt">{{zh ? '好友分享的黎锦 · 点底部可改版' : 'Shared Brocade · Tap below to remix'}}</text>
+</view>
+<view class="row shared-banner-actions">
+<text wx:if="{{hasPreviousDraft}}" class="shared-restore-btn" catchtap="onRestorePreviousDraft">{{zh ? '我的草稿' : 'My Draft'}}</text>
+<text class="shared-close-btn" catchtap="onDismissSharedBanner">✕</text>
+</view>
+</view>
+<view
+wx:if="{{!activeSheet}}"
+class="quiet-spec-line ui-chrome {{uiZen ? 'ui-chrome-hidden' : ''}}"
+style="top: {{navTop + navHeight + (showSharedBanner ? 48 : 6)}}px;"
+data-sheet="craft"
+catchtap="onOpenSheet"
+hover-class="pill-press"
+>
+<text>{{(design.technique === 'warp_jacquard' ? (zh ? '经线提花(田字格)' : 'Warp Pick-Up') : formatLabel) + ' · ' + centreLabel + ' · ' + threadSizeText}}</text>
+</view>
+<view wx:if="{{viewMode !== 'draft'}}" class="view-strip-wrap ui-chrome {{(activeSheet || uiZen) ? 'stack-hidden' : ''}}">
+<view class="view-strip-bar">
+<view class="view-strip-btn {{isRotated ? 'view-strip-btn-on' : ''}}" catchtap="onToggleRotate" hover-class="pill-press">
+<text>↻ {{zh ? '旋转' : 'Rotate'}}</text>
+</view>
+<view class="view-strip-sep"></view>
+<view class="view-strip-btn {{zoomLevel !== 'full' ? 'view-strip-btn-on' : ''}}" catchtap="onCycleZoom" hover-class="pill-press">
+<text>⊕ {{zoomLevel === 'hero' ? (zh ? '特写' : 'Hero') : (zoomLevel === 'macro' ? (zh ? '微距' : 'Macro') : (zh ? '放大' : 'Zoom'))}}</text>
+</view>
+<view class="view-strip-sep"></view>
+<view class="view-strip-btn {{renderStyle !== 'stitch' ? 'view-strip-btn-on' : ''}}" catchtap="onCycleRenderStyle" hover-class="pill-press">
+<text>⊞ {{renderStyle === 'dot' ? (zh ? '点阵' : 'Dot') : (renderStyle === 'vector' ? (zh ? '矢量' : 'Vector') : (zh ? '棉线' : 'Woven'))}}</text>
+</view>
+<block wx:if="{{isDesktop}}">
+<view class="view-strip-sep"></view>
+<view class="view-strip-btn view-strip-zoom" data-dir="out" catchtap="onStepZoom" hover-class="pill-press">－</view>
+<view class="view-strip-btn view-strip-zoom" data-dir="in" catchtap="onStepZoom" hover-class="pill-press">＋</view>
+</block>
+</view>
+</view>
+<view wx:if="{{viewMode === 'draft' && !activeSheet && !uiZen}}" class="draft-controls-wrap">
+<view wx:if="{{draftMode !== 'compare'}}" class="glass float-diag-pill {{floatThreshold > 0 && floatFlaggedCount > 0 ? 'float-diag-warn' : ''}}" catchtap="onCycleFloatThreshold" hover-class="pill-press">
+<text class="float-diag-dot {{floatThreshold > 0 ? (floatFlaggedCount > 0 ? 'dot-warn' : 'dot-ok') : ''}}"></text>
+<text>{{zh ? '最长浮线 ' + floatMaxLen + ' 针' : 'Max Float ' + floatMaxLen + ' st'}}</text>
+<text class="float-diag-sep">·</text>
+<text class="float-diag-mode">{{floatThreshold > 0 ? (zh ? '警戒 >' + floatThreshold + ' (' + floatFlaggedCount + ')' : '>' + floatThreshold + ' (' + floatFlaggedCount + ')') : (zh ? '浮线检查' : 'Float Check')}}</text>
+</view>
+<view wx:if="{{draftPanelMode === 'rods' && draftMode !== 'compare'}}" class="glass loom-subpanel">
+<view class="row-between loom-subhead">
+<text class="loom-sub-title">{{zh ? '挑花杆清单 · 共 ' + rodPlanUnique + ' 根（复用 ' + rodPlanReusePct + '%）' : 'Pick-Up Rods · ' + rodPlanUnique + ' unique (' + rodPlanReusePct + '% reused)'}}</text>
+<text wx:if="{{highlightRodId > 0}}" class="loom-clear-link" catchtap="onClearHighlightRod">{{zh ? '取消高亮' : 'Clear'}}</text>
+</view>
+<scroll-view scroll-x class="rod-list-scroll">
+<view class="rod-chip-row">
+<view
+class="rod-chip {{highlightRodId === item.rodId ? 'rod-chip-active' : ''}}"
+wx:for="{{rodPlanList}}"
+wx:key="rodId"
+data-rod="{{item.rodId}}"
+catchtap="onSelectHighlightRod"
+hover-class="pill-press"
+>
+<view class="rod-chip-top">
+<text class="rod-id">#{{item.rodId}}</text>
+<view class="rod-dots">
+<view wx:for="{{item.colors}}" wx:for-item="cHex" wx:key="*this" class="rod-mini-dot" style="background: {{cHex}};"></view>
+</view>
+</view>
+<text class="rod-meta">{{zh ? item.count + '纬·' + item.lifts + '针' : item.count + 'p·' + item.lifts + 'l'}}</text>
+</view>
+</view>
+</scroll-view>
+</view>
+<view wx:if="{{draftPanelMode === 'cross' && draftMode !== 'compare'}}" class="glass loom-subpanel">
+<view class="row-between loom-subhead">
+<view class="row" style="gap: 8rpx;">
+<view class="xsec-mini-btn" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">▼</view>
+<text class="loom-sub-title">{{zh ? '第 ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' 纬剖面' : 'Pick ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' X-Sec'}}</text>
+<view class="xsec-mini-btn" data-delta="1" catchtap="onStepDraftRow" hover-class="pill-press">▲</view>
+</view>
+<view class="row" style="gap: 8rpx;">
+<view class="xsec-mini-btn" data-shift="-8" catchtap="onShiftCrossSection" hover-class="pill-press">◀</view>
+<text class="xsec-range">{{crossSectionRange}}</text>
+<view class="xsec-mini-btn" data-shift="8" catchtap="onShiftCrossSection" hover-class="pill-press">▶</view>
+</view>
+</view>
+<canvas type="2d" id="crossSectionCanvas" class="xsec-canvas"></canvas>
+<view class="row-between xsec-foot">
+<text class="xsec-note">{{draftRowSummary || (zh ? '点织稿任意一行切换纬线剖面' : 'Tap any row on draft to inspect pick')}}</text>
+<text class="xsec-note">{{zh ? '橙点=挑线固结' : 'Amber=Tie-down'}}</text>
+</view>
+</view>
+<view wx:if="{{draftStepMode && draftPanelMode !== 'cross'}}" class="glass row-stepper-bar">
+<view class="stepper-arrow" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">◀</view>
+<view class="stepper-info">
+<text class="stepper-main">{{zh ? '第 ' + (draftActiveRow + 1) + '/' + draftTotalRows + ' 纬' : 'Pick ' + (draftActiveRow + 1) + '/' + draftTotalRows}}</text>
+<text class="stepper-sub">{{draftRowSummary}}</text>
+</view>
+<view class="stepper-arrow" data-delta="1" catchtap="onStepDraftRow" hover-class="pill-press">▶</view>
+</view>
+<view class="glass draft-float-bar">
+<view class="draft-opt {{draftMode === 'pinzi' ? 'draft-opt-active' : ''}}" data-dmode="pinzi" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '品字稿' : 'Pinzi'}}</view>
+<view class="draft-opt {{draftMode === 'compare' ? 'draft-opt-active' : ''}}" data-dmode="compare" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '对照' : 'Cmp'}}</view>
+<view class="draft-opt {{draftMode === 'square' ? 'draft-opt-active' : ''}}" data-dmode="square" catchtap="onSetDraftMode" hover-class="pill-press">{{zh ? '方格' : 'Sq'}}</view>
+<view wx:if="{{draftMode !== 'compare'}}" class="draft-opt draft-opt-step {{draftPanelMode === 'rods' ? 'draft-opt-step-on' : ''}}" data-panel="rods" catchtap="onToggleDraftPanel" hover-class="pill-press">{{zh ? '杆单' : 'Rods'}}</view>
+<view wx:if="{{draftMode !== 'compare'}}" class="draft-opt draft-opt-step {{draftPanelMode === 'cross' ? 'draft-opt-step-on' : ''}}" data-panel="cross" catchtap="onToggleDraftPanel" hover-class="pill-press">{{zh ? '剖面' : 'X-Sec'}}</view>
+<view class="draft-opt draft-opt-step {{draftStepMode ? 'draft-opt-step-on' : ''}}" catchtap="onToggleDraftStep" hover-class="pill-press">{{draftStepMode ? (zh ? '全稿' : 'All') : (zh ? '逐纬' : 'Step')}}</view>
+</view>
+</view>
+<view class="dock-wrap ui-chrome {{(activeSheet && !isWideDesktop) || uiZen ? 'dock-hidden' : ''}}">
+<view class="glass dock-pill">
+<view class="dock-item {{activeSheet === 'style' ? 'dock-item-active' : ''}}" data-sheet="style" catchtap="onOpenSheet" hover-class="pill-press">
+<view class="dock-glyph dock-glyph-style"></view>
+<text class="dock-lbl">{{zh ? '版式' : 'Style'}}</text>
+</view>
+<view class="dock-item {{activeSheet === 'motif' ? 'dock-item-active' : ''}}" data-sheet="motif" catchtap="onOpenSheet" hover-class="pill-press">
+<view class="dock-glyph dock-glyph-centre"></view>
+<text class="dock-lbl">{{zh ? '织面' : 'Centre'}}</text>
+</view>
+<view class="dock-item {{activeSheet === 'yarn' ? 'dock-item-active' : ''}}" data-sheet="yarn" catchtap="onOpenSheet" hover-class="pill-press">
+<view class="dock-yarn-dot" style="background: {{activeGroundHex}}; border-color: {{activeThreadHex}};"></view>
+<text class="dock-lbl">{{zh ? '配色' : 'Yarn'}}</text>
+</view>
+<view class="dock-item {{activeSheet === 'craft' ? 'dock-item-active' : ''}}" data-sheet="craft" catchtap="onOpenSheet" hover-class="pill-press">
+<view class="dock-glyph dock-glyph-craft"></view>
+<text class="dock-lbl">{{zh ? '工艺' : 'Craft'}}</text>
+</view>
+</view>
+</view>
+<view class="sheet-wrap {{activeSheet ? 'sheet-open' : ''}}">
+<view class="glass sheet-card">
+<view class="sheet-handle-row" catchtap="onCloseSheet">
+<view class="sheet-handle"></view>
+</view>
+<view class="row-between sheet-head">
+<text class="sheet-title">{{sheetTitle}}</text>
+<view class="sheet-close" catchtap="onCloseSheet" hover-class="pill-press">✕</view>
+</view>
+<scroll-view wx:if="{{activeSheet === 'style'}}" scroll-y class="sheet-body">
+<view class="remix-import-bar" catchtap="onImportRemixCode" hover-class="pill-press">
+<view class="remix-import-left">
+<text class="remix-import-title">🔑 {{zh ? '输入好友 32 位续织码 · 一键同款' : 'Load 32-Char Remix Code'}}</text>
+<text class="remix-import-sub">{{zh ? '粘贴 LB3-... 织码或链接，直接织出好友同款配色与纹样' : 'Paste any LB3-... code to load & remix a shared brocade'}}</text>
+</view>
+<text class="remix-import-arrow">›</text>
+</view>
+<view wx:if="{{recentDesigns.length > 0}}" class="recent-section">
+<view class="sub-label">{{zh ? '最近作品 · 一键续织' : 'Recent Works · Resume Instantly'}}</view>
+<scroll-view scroll-x class="cat-scroll" style="margin-bottom: 16rpx;">
+<view class="cat-row">
+<view
+class="recent-pill"
+wx:for="{{recentDesigns}}"
+wx:key="id"
+data-idx="{{index}}"
+catchtap="onTapRecentDesign"
+hover-class="pill-press"
+>
+<view class="recent-swatch" style="background: {{item.swatchBg}};">
+<view class="recent-swatch-in" style="background: {{item.swatchFg}};"></view>
+</view>
+<text class="recent-name">{{zh ? item.titleZh : item.titleEn}}</text>
+</view>
+</view>
+</scroll-view>
+</view>
+<view class="style-grid">
+<view
+class="style-tile"
+wx:for="{{stories}}"
+wx:key="id"
+data-id="{{item.id}}"
+catchtap="onTapStory"
+hover-class="pill-press"
+>
+<view class="style-dot-row">
+<view class="style-swatch" style="background: {{item.swatchBg}};">
+<view class="style-swatch-in" style="background: {{item.swatchFg}};"></view>
+</view>
+<text class="style-badge">{{zh ? item.badgeZh : item.badgeEn}}</text>
+</view>
+<view class="style-name">{{zh ? item.titleZh : item.titleEn}}</view>
+<view class="style-sub">{{zh ? item.subZh : item.subEn}}</view>
+<view class="style-src" wx:if="{{item.sourceZh}}">{{zh ? item.sourceZh : item.sourceEn}}</view>
+</view>
+</view>
+</scroll-view>
+<view wx:if="{{activeSheet === 'motif'}}" class="sheet-body-flex">
+<scroll-view scroll-x class="cat-scroll" style="margin-bottom: 10rpx;">
+<view class="cat-row">
+<view
+class="mode-pill {{design.centreMode === item.id ? 'mode-pill-active' : ''}}"
+wx:for="{{centreModes}}"
+wx:key="id"
+data-mode="{{item.id}}"
+catchtap="onSelectCentreMode"
+hover-class="pill-press"
+>
+{{zh ? item.nameZh : item.nameEn}}
+</view>
+</view>
+</scroll-view>
+<view wx:if="{{design.centreMode === 'figures'}}">
+<scroll-view scroll-x class="cat-scroll" style="margin-bottom: 10rpx;">
+<view class="cat-row">
+<view class="slot-pill {{activeSlot === -1 ? 'slot-pill-active' : ''}}" data-slot="-1" catchtap="onSelectSlot" hover-class="pill-press">
+{{zh ? '全部统一' : 'All Slots'}}
+</view>
+<view
+class="slot-pill {{activeSlot === idx ? 'slot-pill-active' : ''}}"
+wx:for="{{slotItems}}"
+wx:for-index="idx"
+wx:key="idx"
+data-slot="{{idx}}"
+catchtap="onSelectSlot"
+hover-class="pill-press"
+>
+{{idx + 1}}: {{item.label}}
+</view>
+<view class="slot-pill slot-pill-mix" catchtap="onMixMotifs" hover-class="pill-press">
+🔀 {{zh ? '混搭' : 'Mix'}}
+</view>
+</view>
+</scroll-view>
+<view class="create-split-row">
+<view class="create-split-btn create-split-doodle" catchtap="onGoDoodle" hover-class="pill-press">
+<text class="create-split-ico">✏️</text>
+<text class="create-split-lbl">{{zh ? '品字斜格手绘' : 'Pinzi Doodle'}}</text>
+</view>
+<view class="create-split-btn create-split-photo" catchtap="onGoPhoto" hover-class="pill-press">
+<text class="create-split-ico">📷</text>
+<text class="create-split-lbl">{{zh ? '拍照 / 织稿导入' : 'Photo / File'}}</text>
+</view>
+</view>
+<view class="culture-strip">
+<text class="culture-badge culture-tier-{{motifCulture.tier}}">{{zh ? motifTaxonomy.labelZh : motifTaxonomy.labelEn}}</text>
+<text class="culture-note">{{zh ? motifCulture.noteZh : motifCulture.noteEn}}</text>
+</view>
+<scroll-view scroll-x class="cat-scroll">
+<view class="cat-row">
+<view
+class="cat-pill {{activePrimaryCat === item.id ? 'cat-pill-active' : ''}}"
+wx:for="{{taxonomyPrimaryList}}"
+wx:key="id"
+data-id="{{item.id}}"
+catchtap="onSelectPrimaryCat"
+hover-class="pill-press"
+>
+{{zh ? item.nameZh : item.nameEn}}
+</view>
+<view
+wx:if="{{recentMotifItems.length > 0}}"
+class="cat-pill {{activePrimaryCat === 'recent' ? 'cat-pill-active' : ''}}"
+data-id="recent"
+catchtap="onSelectPrimaryCat"
+hover-class="pill-press"
+>
+🕘 {{zh ? '最近' : 'Recent'}} ({{recentMotifItems.length}})
+</view>
+</view>
+</scroll-view>
+<scroll-view wx:if="{{activeSubList.length > 0}}" scroll-x class="cat-scroll" style="margin-top: 6rpx;">
+<view class="cat-row">
+<view
+class="chip {{activeSubCat === item.id ? 'chip-active' : ''}}"
+style="padding: 8rpx 18rpx; font-size: 22rpx; white-space: nowrap;"
+wx:for="{{activeSubList}}"
+wx:key="id"
+data-id="{{item.id}}"
+catchtap="onSelectSubCat"
+hover-class="pill-press"
+>
+{{zh ? item.nameZh : item.nameEn}} ({{item.figureIds.length}})
+</view>
+</view>
+</scroll-view>
+<scroll-view scroll-y class="motif-list-scroll">
+<view class="motif-thumb-grid">
+<view
+wx:if="{{hasCustomMotif}}"
+class="motif-thumb-card {{activeSlotFigure === 'custom' ? 'motif-thumb-active' : ''}}"
+data-id="custom"
+catchtap="onSelectFigure"
+hover-class="pill-press"
+>
+<image wx:if="{{customMotifThumb}}" class="motif-thumb-img" src="{{customMotifThumb}}" mode="aspectFit" />
+<text class="motif-thumb-name">✨ {{customMotifName}}</text>
+</view>
+<view
+wx:for="{{savedMotifUnits}}"
+wx:key="id"
+class="motif-thumb-card"
+data-id="{{item.id}}"
+catchtap="onSelectMotifUnit"
+hover-class="pill-press"
+>
+<image wx:if="{{item.thumb}}" class="motif-thumb-img" src="{{item.thumb}}" mode="aspectFit" />
+<text class="motif-thumb-name">📌 {{zh ? item.nameZh : item.nameEn}}</text>
+</view>
+<view
+class="motif-thumb-card {{activeSlotFigure === item.id ? 'motif-thumb-active' : ''}}"
+wx:for="{{visibleFigures}}"
+wx:key="id"
+data-id="{{item.id}}"
+catchtap="onSelectFigure"
+hover-class="pill-press"
+>
+<image wx:if="{{item.thumb}}" class="motif-thumb-img" src="{{item.thumb}}" mode="aspectFit" />
+<text class="motif-thumb-name">{{zh ? item.nameZh : item.nameEn}}</text>
+</view>
+</view>
+</scroll-view>
+</view>
+<view wx:else class="field-panel">
+<view class="field-desc-card">
+<view class="field-desc-title">{{centreLabel}}</view>
+<view class="field-desc-text">{{centreDesc}}</view>
+</view>
+<view class="sub-label">{{zh ? '中心织面疏密' : 'Field Pattern Density'}}</view>
+<view class="row-between" style="margin-bottom: 20rpx;">
+<view class="gauge-pill {{design.fieldDensity === 'sparse' ? 'gauge-pill-active' : ''}}" data-fd="sparse" catchtap="onSelectFieldDensity" hover-class="pill-press">
+{{zh ? '舒朗大图' : 'Open'}}
+</view>
+<view class="gauge-pill {{design.fieldDensity === 'medium' ? 'gauge-pill-active' : ''}}" data-fd="medium" catchtap="onSelectFieldDensity" hover-class="pill-press">
+{{zh ? '标准均衡' : 'Balanced'}}
+</view>
+<view class="gauge-pill {{design.fieldDensity === 'dense' ? 'gauge-pill-active' : ''}}" data-fd="dense" catchtap="onSelectFieldDensity" hover-class="pill-press">
+{{zh ? '细密满地' : 'Dense'}}
+</view>
+</view>
+<view class="row" style="gap: 14rpx;">
+<button class="btn-secondary" style="flex: 1;" catchtap="onNewSeed" hover-class="btn-press">
+🎲 {{zh ? '换一组肌理种子' : 'New Pattern Seed'}}
+</button>
+</view>
+</view>
+</view>
+<view wx:if="{{activeSheet === 'yarn'}}" class="sheet-body-flex">
+<view class="seg-bar">
+<view class="seg-item {{yarnTab === 'palettes' ? 'seg-item-active' : ''}}" data-tab="palettes" catchtap="onSwitchYarnTab">
+{{zh ? '配色与质感' : 'Dyes & Fiber'}}
+</view>
+<view class="seg-item {{yarnTab === 'stripes' ? 'seg-item-active' : ''}}" data-tab="stripes" catchtap="onSwitchYarnTab">
+{{zh ? '经纱彩条' : 'Warp Stripes'}}
+</view>
+</view>
+<scroll-view wx:if="{{yarnTab === 'palettes'}}" scroll-y class="sheet-body-tabbed">
+<view class="sub-label">{{zh ? '纱线质感（实时织面）' : 'Yarn Fiber Material'}}</view>
+<view class="fiber-strip">
+<view
+class="fiber-pill {{(design.fiberProfile || 'handspun') === item.id ? 'fiber-pill-active' : ''}}"
+wx:for="{{fiberProfiles}}"
+wx:key="id"
+data-fiber="{{item.id}}"
+catchtap="onSelectFiber"
+hover-class="pill-press"
+>
+<text>{{zh ? item.nameZh : item.nameEn}}</text>
+</view>
+</view>
+<view class="slot-swap-card">
+<view class="row-between" style="margin-bottom: 10rpx;">
+<text class="mini-label" style="margin-bottom: 0;">{{zh ? '花纬配色序（点两色互换）' : 'Yarn Channels (Tap 2 to Swap)'}}</text>
+<view class="row" style="gap: 10rpx;">
+<view wx:if="{{yarnSlotsPermuted}}" class="swap-mini-btn" catchtap="onResetYarnSlots" hover-class="pill-press">
+↺ {{zh ? '还原' : 'Reset'}}
+</view>
+<view class="swap-mini-btn swap-mini-primary" catchtap="onRotateYarnSlots" hover-class="pill-press">
+🔄 {{zh ? '换纱序' : 'Swap'}}
+</view>
+</view>
+</view>
+<view class="swatch-slot-row">
+<view
+class="swatch-slot-item {{selectedSwapSlot === idx ? 'swatch-slot-picked' : ''}}"
+wx:for="{{activeYarnSwatches}}"
+wx:for-index="idx"
+wx:key="idx"
+data-slot="{{idx}}"
+catchtap="onTapYarnSlot"
+hover-class="pill-press"
+>
+<view class="swatch-slot-dot" style="background: {{item}};"></view>
+<text class="swatch-slot-num">{{idx + 1}}</text>
+</view>
+</view>
+</view>
+<view wx:if="{{dialectVariants.length > 0}}" style="margin-bottom: 18rpx;">
+<view class="sub-label">{{zh ? '当前纹样实时换色预览' : 'Live Colorway Preview (Current Pattern)'}}</view>
+<scroll-view scroll-x class="dialect-scroll">
+<view class="dialect-row">
+<view
+class="dialect-card {{design.palette === item.paletteId ? 'dialect-card-active' : ''}}"
+wx:for="{{dialectVariants}}"
+wx:key="id"
+data-id="{{item.paletteId}}"
+catchtap="onSelectPalette"
+hover-class="pill-press"
+>
+<image wx:if="{{item.thumb}}" class="dialect-thumb" src="{{item.thumb}}" mode="aspectFill" />
+<text class="dialect-name">{{zh ? item.nameZh : item.nameEn}}</text>
+<text class="dialect-sub">{{zh ? item.roleZh : item.roleEn}}</text>
+</view>
+</view>
+</scroll-view>
+</view>
+<view class="sub-label">{{zh ? '全部传世色盘' : 'Heritage Dye Palettes'}}</view>
+<view class="yarn-grid">
+<view
+class="yarn-card {{design.palette === item.id ? 'yarn-card-active' : ''}}"
+wx:for="{{displayedPalettes}}"
+wx:key="id"
+data-id="{{item.id}}"
+catchtap="onSelectPalette"
+hover-class="pill-press"
+>
+<view class="yarn-ball" style="background: {{item.ground}};">
+<view class="yarn-dot" style="background: {{item.threads[0]}};"></view>
+<view class="yarn-dot" style="background: {{item.threads[1]}};"></view>
+</view>
+<text class="yarn-name">{{zh ? item.nameZh : item.nameEn}}</text>
+</view>
+</view>
+<view class="more-btn" catchtap="onToggleAllPalettes" hover-class="pill-press">
+{{showAllPalettes ? (zh ? '收起更多配色 ▲' : 'Show Core 6 ▲') : (zh ? '展开全部 ' + totalPaletteCount + ' 款配色 ▼' : 'Show All ' + totalPaletteCount + ' Palettes ▼')}}
+</view>
+</scroll-view>
+<scroll-view wx:else scroll-y class="sheet-body-tabbed">
+<view class="sub-label">{{zh ? '彩条应用范围（同步织稿经纱与用纱估算）' : 'Warp Stripe Scope (Syncs Draft & Spec)'}}</view>
+<view class="row-between" style="margin-bottom: 16rpx; gap: 12rpx;">
+<view class="gauge-pill {{(design.warpStripeMode || 'selvedge') === 'selvedge' ? 'gauge-pill-active' : ''}}" data-mode="selvedge" catchtap="onSetWarpStripeMode" hover-class="pill-press">
+{{zh ? '仅左右织边' : 'Selvedges Only'}}
+</view>
+<view class="gauge-pill {{design.warpStripeMode === 'full' ? 'gauge-pill-active' : ''}}" data-mode="full" catchtap="onSetWarpStripeMode" hover-class="pill-press">
+{{zh ? '满幅经纱彩条（筒裙）' : 'Full-Width Stripes (Skirt)'}}
+</view>
+</view>
+<view class="sub-label">{{zh ? '黎锦经纱预设（一键套用）' : 'Authentic Li Warp Presets'}}</view>
+<view class="row-between" style="margin-bottom: 18rpx; gap: 8rpx;">
+<view
+class="gauge-pill {{activeStripePresetId === item.id ? 'gauge-pill-active' : ''}}"
+wx:for="{{warpStripePresets}}"
+wx:key="id"
+data-preset="{{item.id}}"
+catchtap="onApplyWarpStripePreset"
+hover-class="pill-press"
+>
+{{zh ? item.nameZh : item.nameEn}}
+</view>
+</view>
+<view class="slot-swap-card">
+<view class="row-between" style="margin-bottom: 10rpx;">
+<text class="mini-label" style="margin-bottom: 0;">{{zh ? '当前经纱排列（点色条改根数）' : 'Active Sequence (Tap to Edit Ends)'}}</text>
+<text wx:if="{{warpStripeItems.length > 0}}" class="loom-clear-link" catchtap="onClearWarpStripes">{{zh ? '清空' : 'Clear'}}</text>
+</view>
+<view wx:if="{{warpStripeItems.length === 0}}" class="stripe-empty-note">
+{{zh ? '当前使用色盘默认织边 · 点上方预设或下方“+ 添加色条”自定义经纱排列' : 'Using palette default selvedge · pick a preset or add stripes below'}}
+</view>
+<view wx:else class="stripe-chip-wrap">
+<view
+class="stripe-chip"
+wx:for="{{warpStripeItems}}"
+wx:for-index="idx"
+wx:key="idx"
+data-idx="{{idx}}"
+catchtap="onStepWarpStripeEnds"
+hover-class="pill-press"
+>
+<view class="stripe-chip-dot" style="background: {{item.hex}};"></view>
+<text class="stripe-chip-txt">{{item.ends}}{{zh ? '根' : 'e'}}</text>
+<text class="stripe-chip-del" data-idx="{{idx}}" catchtap="onRemoveWarpStripe">×</text>
+</view>
+</view>
+</view>
+<view class="slot-swap-card">
+<view class="mini-label">{{zh ? '添加新经纱色条' : 'Add Warp Stripe Segment'}}</view>
+<view class="swatch-slot-row" style="margin-bottom: 12rpx;">
+<view
+class="swatch-slot-item {{stripePickColor === idx ? 'swatch-slot-picked' : ''}}"
+wx:for="{{stripePaletteSwatches}}"
+wx:for-index="idx"
+wx:key="idx"
+data-cidx="{{idx}}"
+catchtap="onPickStripeColor"
+hover-class="pill-press"
+>
+<view class="swatch-slot-dot" style="background: {{item}};"></view>
+<text class="swatch-slot-num">{{idx === 0 ? (zh ? '底' : 'G') : idx}}</text>
+</view>
+</view>
+<view class="row-between" style="gap: 8rpx;">
+<view class="row" style="gap: 8rpx;">
+<view wx:for="{{stripeEndOpts}}" wx:key="*this"
+class="swap-mini-btn {{stripePickEnds === item ? 'swap-mini-primary' : ''}}"
+data-ends="{{item}}" catchtap="onPickStripeEnds" hover-class="pill-press">
+{{item}}{{zh ? '根' : 'e'}}
+</view>
+</view>
+<view class="swap-mini-btn swap-mini-primary" catchtap="onAddWarpStripe" hover-class="pill-press">
+＋ {{zh ? '添加色条' : 'Add Stripe'}}
+</view>
+</view>
+</view>
+</scroll-view>
+</view>
+<view wx:if="{{activeSheet === 'craft'}}" class="sheet-body-flex">
+<view class="seg-bar">
+<view class="seg-item {{craftTab === 'format' ? 'seg-item-active' : ''}}" data-tab="format" catchtap="onSwitchCraftTab">
+{{zh ? '幅面与纱线' : 'Format & Gauge'}}
+</view>
+<view class="seg-item {{craftTab === 'loom' ? 'seg-item-active' : ''}}" data-tab="loom" catchtap="onSwitchCraftTab">
+{{zh ? '花带、对称与关怀' : 'Bands, Loom & Care'}}
+</view>
+</view>
+<scroll-view wx:if="{{craftTab === 'format'}}" scroll-y class="sheet-body-tabbed">
+<view class="sub-label">{{zh ? '幅面（实际尺寸）' : 'Cloth (actual size)'}}</view>
+<view class="row-between" style="margin-bottom: 8rpx; gap: 10rpx;">
+<view class="gauge-pill {{design.format !== 'belt' ? 'gauge-pill-active' : ''}}" data-fmt="panel" catchtap="onSelectFormat" hover-class="pill-press">
+{{zh ? '标准锦片 12×8 厘米' : 'Patch 12 × 8 cm'}}
+</view>
+<view class="gauge-pill {{design.format === 'belt' ? 'gauge-pill-active' : ''}}" data-fmt="belt" catchtap="onSelectFormat" hover-class="pill-press">
+{{zh ? '织锦腰带 4×24 厘米' : 'Belt 4 × 24 cm'}}
+</view>
+</view>
+<view style="font-size: 20rpx; color: #5A6474; margin-bottom: 14rpx; line-height: 1.45;">
+{{zh ? '尺寸固定，与 librocade 相同；纱线越细，同一块布的针数越多，纹样和花带随之重新织出。腰带按织机从下往上纵向织造，纹样竖排正立。' : 'Sizes are fixed, as in librocade; a finer thread gives the same cloth more stitches, and the motifs and bands are woven again for it. A belt is woven lengthwise from the bottom up, its motifs stacked upright.'}}
+</view>
+<view class="gauge-box">
+<view class="row-between" style="margin-bottom: 6rpx;">
+<text class="sub-label" style="margin-bottom:0; color:#161C26;">{{zh ? '纱线粗细（针距）' : 'Thread size (stitch size)'}}</text>
+<text class="gauge-readout">{{threadSizeText}} · {{resolutionText}}</text>
+</view>
+<slider
+min="40" max="100" step="1" value="{{threadSliderVal}}"
+activeColor="#B7473A" backgroundColor="rgba(22,28,38,0.12)" block-size="20"
+bindchanging="onThreadSliderChanging" bindchange="onThreadSliderChange"
+/>
+<view class="row-between" style="margin-top: 4rpx; gap: 10rpx;">
+<view class="gauge-pill {{threadSliderVal <= 49 ? 'gauge-pill-active' : ''}}" data-ts="42" catchtap="onPickThreadPreset" hover-class="pill-press">
+{{zh ? '细 24 针/厘米' : 'Fine 24/cm'}}
+</view>
+<view class="gauge-pill {{threadSliderVal >= 50 && threadSliderVal <= 69 ? 'gauge-pill-active' : ''}}" data-ts="57" catchtap="onPickThreadPreset" hover-class="pill-press">
+{{zh ? '标准 17.5 针/厘米' : 'Standard 17.5/cm'}}
+</view>
+<view class="gauge-pill {{threadSliderVal >= 70 ? 'gauge-pill-active' : ''}}" data-ts="83" catchtap="onPickThreadPreset" hover-class="pill-press">
+{{zh ? '粗 12 针/厘米' : 'Coarse 12/cm'}}
+</view>
+</view>
+<view wx:if="{{clothNote}}" style="font-size: 20rpx; color: #9A3B2E; margin-top: 10rpx; line-height: 1.45;">{{clothNote}}</view>
+</view>
+</scroll-view>
+<scroll-view wx:else scroll-y class="sheet-body-tabbed">
+<view class="sub-label">{{zh ? '核心织造技法（对应品字格 / 田字格）' : 'Core Weaving Technique (Pinzi / Square)'}}</view>
+<view class="row-between" style="margin-bottom: 10rpx; gap: 10rpx;">
+<view class="gauge-pill {{(design.technique || 'brocade') !== 'warp_jacquard' ? 'gauge-pill-active' : ''}}" data-tech="brocade" catchtap="onSelectTechnique" hover-class="pill-press">
+🧵 {{zh ? '单面织·纬显花(品字格)' : 'Weft Brocade (Pinzi)'}}
+</view>
+<view class="gauge-pill {{design.technique === 'warp_jacquard' ? 'gauge-pill-active' : ''}}" data-tech="warp_jacquard" catchtap="onSelectTechnique" hover-class="pill-press">
+🧶 {{zh ? '经线提花·双层经(田字格)' : 'Warp Pick-Up (Square)'}}
+</view>
+</view>
+<view style="font-size: 21rpx; color: #556070; background: rgba(22,28,38,0.045); border-radius: 12rpx; padding: 10rpx 14rpx; margin-bottom: 12rpx; line-height: 1.55;">
+{{design.technique === 'warp_jacquard'
+? (zh ? '经线提花（田字格）：整经时预先绕好上/下双层彩经，一经绕好不可中途改色；挑提上层经线显花，点「背面」可看阴阳双面效果。' : 'Warp Pick-Up (Square): upper & lower warp layers are pre-wound in fixed colour bands — cannot change mid-weave; front & back form complementary yin-yang faces.')
+: (zh ? '单面织·纬线显花（品字格）：素色地经配彩色花纬通经断纬，织造时可随心更换任意花纬配色。' : 'Weft Brocade (Pinzi): supplementary pattern weft yarns can swap colours freely on any row.')}}
+</view>
+<view wx:if="{{design.technique === 'warp_jacquard'}}" style="margin-bottom: 14rpx;">
+<view class="sub-label">{{zh ? '上/下双层经线整经配色（绕好即锁色）' : 'Pre-Wound Dual-Layer Warp Preset'}}</view>
+<view class="row-between" style="gap: 8rpx;">
+<view
+class="gauge-pill {{(design.warpJacquardPreset || 'festival_dual') === item.id ? 'gauge-pill-active' : ''}}"
+wx:for="{{warpJacquardPresets}}"
+wx:key="id"
+data-preset="{{item.id}}"
+catchtap="onSelectWarpJacquardPreset"
+hover-class="pill-press"
+>
+{{zh ? item.nameZh : item.nameEn}}
+</view>
+</view>
+</view>
+<view class="sub-label">{{zh ? '流苏方向' : 'Fringe Direction'}}</view>
+<view class="row-between" style="margin-bottom: 14rpx;">
+<view class="gauge-pill {{design.fringeDir === 'auto' ? 'gauge-pill-active' : ''}}" data-fdir="auto" catchtap="onSelectFringeDir" hover-class="pill-press">
+{{zh ? '自动跟随' : 'Auto'}}
+</view>
+<view class="gauge-pill {{design.fringeDir === 'vertical' ? 'gauge-pill-active' : ''}}" data-fdir="vertical" catchtap="onSelectFringeDir" hover-class="pill-press">
+{{zh ? '↕ 上下' : '↕ Top/Bot'}}
+</view>
+<view class="gauge-pill {{design.fringeDir === 'horizontal' ? 'gauge-pill-active' : ''}}" data-fdir="horizontal" catchtap="onSelectFringeDir" hover-class="pill-press">
+{{zh ? '↔ 左右' : '↔ Left/Right'}}
+</view>
+<view class="gauge-pill {{design.fringeDir === 'none' ? 'gauge-pill-active' : ''}}" data-fdir="none" catchtap="onSelectFringeDir" hover-class="pill-press">
+{{zh ? '无流苏' : 'None'}}
+</view>
+</view>
+<view class="sub-label">{{zh ? '织造工艺与关怀显示' : 'Loom Controls & Accessibility'}}</view>
+<view class="chip-wrap" style="margin-bottom: 14rpx;">
+<view class="chip {{design.lattice === 'pinzi' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="lattice" catchtap="onToggleOption" hover-class="pill-press">
+{{design.lattice === 'pinzi' ? (zh ? '网格：品字斜格' : 'Grid: Pinzi') : (zh ? '网格：标准方格' : 'Grid: Square')}}
+</view>
+<view class="chip {{design.symmetryLR ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryLR" catchtap="onToggleOption" hover-class="pill-press">
+{{zh ? '左右对称' : 'Mirror L-R'}}
+</view>
+<view class="chip {{design.symmetryTB ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="symmetryTB" catchtap="onToggleOption" hover-class="pill-press">
+{{zh ? '上下对称' : 'Symmetry T-B'}}
+</view>
+<view class="chip {{design.paneSeeds ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="paneSeeds" catchtap="onToggleOption" hover-class="pill-press">
+✦ {{zh ? '地纹小花' : 'Pane Seeds'}}
+</view>
+<view class="chip" style="margin:0 12rpx 12rpx 0;" catchtap="onCycleSeparator" hover-class="pill-press">
+{{zh ? '分隔：' + sepLabel : 'Divider: ' + sepLabel}}
+</view>
+<view class="chip" style="margin:0 12rpx 12rpx 0;" catchtap="onWeaveAnimate" hover-class="pill-press">
+▶ {{zh ? '织一遍' : 'Weave Anim'}}
+</view>
+<view class="chip {{design.customFitMode !== 'stretch' ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" data-key="customFitMode" catchtap="onToggleOption" hover-class="pill-press">
+{{design.customFitMode !== 'stretch' ? (zh ? '手绘：按原格 1:1' : 'Sketch: Exact 1:1') : (zh ? '手绘：放大铺满' : 'Sketch: Fill Cloth')}}
+</view>
+<view class="chip {{careMode ? 'chip-active' : ''}}" style="margin:0 12rpx 12rpx 0;" catchtap="onToggleCareMode" hover-class="pill-press">
+👁️ {{zh ? '大字关怀模式' : 'Care Large Text'}}
+</view>
+</view>
+<view class="sub-label">{{zh ? '上下花带' : 'Border Band'}}</view>
+<view class="chip-wrap" style="margin-bottom: 14rpx;">
+<view
+class="chip {{design.band === item.id ? 'chip-active' : ''}}"
+style="margin: 0 12rpx 12rpx 0;"
+wx:for="{{bands}}"
+wx:key="id"
+data-id="{{item.id}}"
+catchtap="onSelectBand"
+hover-class="pill-press"
+>
+{{zh ? item.nameZh : item.nameEn}}
+</view>
+</view>
+<view class="screening-strip">
+<view class="row-between" style="margin-bottom: 4rpx;">
+<text class="screening-badge screening-{{screeningLevel}}">{{screeningLevelLabel}}</text>
+<text class="screening-disclaimer">{{zh ? '设计参考 · 非织造认证' : 'Estimate · not certification'}}</text>
+</view>
+<text>{{zh ? screening.sheds + ' 根挑花杆 · 最长浮线 ' + screening.longest + ' 针 · 单纬最多 ' + screening.colours + ' 色' : screening.sheds + ' pattern rods · max float ' + screening.longest + ' · ' + screening.colours + ' yarns/pick'}}</text>
+</view>
+</scroll-view>
+</view>
+<view wx:if="{{activeSheet === 'export'}}" class="sheet-body-flex">
+<view class="export-quick-bar">
+<view class="export-quick-btn" catchtap="onSaveToMine" hover-class="pill-press">
+<text>✓ {{zh ? '保存到「我的」' : 'Save to Mine'}}</text>
+</view>
+<button class="export-quick-btn export-quick-share" open-type="share" hover-class="pill-press">
+<text>↗ {{zh ? '直接转发好友' : 'Share to Chat'}}</text>
+</button>
+</view>
+<view class="seg-bar">
+<view class="seg-item {{exportTab === 'visual' ? 'seg-item-active' : ''}}" data-tab="visual" catchtap="onSwitchExportTab">
+{{zh ? '分享卡片与高清图' : 'Share & Image'}}
+</view>
+<view class="seg-item {{exportTab === 'files' ? 'seg-item-active' : ''}}" data-tab="files" catchtap="onSwitchExportTab">
+{{zh ? '专业织稿文件 (20)' : 'Pro Files (20)'}}
+</view>
+</view>
+<scroll-view wx:if="{{exportTab === 'visual'}}" scroll-y class="sheet-body-tabbed">
+<view class="export-top-row">
+<view class="export-thumb-wrap" catchtap="onPreviewExportImage" hover-class="pill-press">
+<canvas type="2d" id="exportThumbCanvas" class="export-thumb {{exportKind === 'card' ? 'export-thumb-card' : ''}}"></canvas>
+<view class="thumb-zoom-tag">{{zh ? '点图预览' : 'Preview'}}</view>
+</view>
+<view class="export-opts-col">
+<view class="chip-wrap" style="margin-bottom: 10rpx;">
+<view class="chip sm-chip {{exportKind === 'card' ? 'chip-active' : ''}}" data-kind="card" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '微信卡片' : 'Chat Card'}}</view>
+<view class="chip sm-chip {{exportKind === 'postcard' ? 'chip-active' : ''}}" data-kind="postcard" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '明信片' : 'Postcard'}}</view>
+<view class="chip sm-chip {{exportKind === 'mockup' ? 'chip-active' : ''}}" data-kind="mockup" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '文创实物' : 'Mockup'}}</view>
+<view class="chip sm-chip {{exportKind === 'wallpaper' ? 'chip-active' : ''}}" data-kind="wallpaper" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '壁纸' : 'Wallpaper'}}</view>
+<view class="chip sm-chip {{exportKind === 'draft' ? 'chip-active' : ''}}" data-kind="draft" catchtap="onSetExportKind" hover-class="pill-press">{{zh ? '品字稿' : 'Draft'}}</view>
+</view>
+<view wx:if="{{exportKind === 'mockup'}}" style="margin-bottom: 8rpx;">
+<view class="mini-label">{{zh ? '实物展示场景' : 'Product Scene'}}</view>
+<view class="row" style="gap: 8rpx;">
+<view
+class="chip xs-chip {{mockupScene === item.id ? 'chip-active' : ''}}"
+wx:for="{{mockupScenes}}"
+wx:key="id"
+data-scene="{{item.id}}"
+catchtap="onSelectMockupScene"
+hover-class="pill-press"
+>
+{{item.icon}} {{zh ? item.nameZh : item.nameEn}}
+</view>
+</view>
+</view>
+<view wx:if="{{exportKind !== 'draft'}}">
+<view class="mini-label">{{zh ? '画布底衬' : 'Backdrop'}}</view>
+<view class="bg-swatch-row">
+<view
+class="bg-pill {{exportBg === item.id ? 'bg-pill-active' : ''}}"
+wx:for="{{exportBgList}}"
+wx:key="id"
+data-bg="{{item.id}}"
+catchtap="onSelectExportBg"
+hover-class="pill-press"
+>
+<view class="bg-dot" style="background: {{item.id === 'cloth' ? activeGroundHex : item.preview}};"></view>
+<text>{{zh ? item.nameZh : item.nameEn}}</text>
+</view>
+</view>
+</view>
+</view>
+</view>
+<view wx:if="{{exportKind === 'postcard' || exportKind === 'card' || exportKind === 'mockup'}}" class="postcard-text-box">
+<view class="row-between" style="margin-bottom: 8rpx;">
+<text class="mini-label" style="margin-bottom: 0;">{{zh ? '点选吉语（免打字）' : 'One-Tap Greeting (Zero Typing)'}}</text>
+<text class="clear-text-btn" catchtap="onToggleCustomTextInput">
+{{showCustomTextInput ? (zh ? '收起输入' : 'Hide Input') : (zh ? '✏️ 自定义文字' : '✏️ Custom Text')}}
+</text>
+</view>
+<view class="chip-wrap">
+<view
+class="chip xs-chip {{blessingId === item.id ? 'chip-active' : ''}}"
+wx:for="{{blessings}}"
+wx:key="id"
+data-id="{{item.id}}"
+catchtap="onSelectBlessing"
+hover-class="pill-press"
+>
+{{zh ? item.zh : item.en}}
+</view>
+</view>
+<view wx:if="{{exportKind === 'postcard' || exportKind === 'mockup'}}" style="margin-top: 8rpx;">
+<view class="mini-label">{{zh ? '副标题样式' : 'Subtitle Style'}}</view>
+<scroll-view scroll-x class="cat-scroll" style="margin-bottom: 0;">
+<view class="cat-row">
+<view
+class="chip xs-chip {{subtitlePresetId === item.id ? 'chip-active' : ''}}"
+wx:for="{{subtitlePresets}}"
+wx:key="id"
+data-id="{{item.id}}"
+catchtap="onSelectSubtitlePreset"
+hover-class="pill-press"
+>
+{{zh ? item.zh : item.en}}
+</view>
+</view>
+</scroll-view>
+<view class="row-between" style="margin-top: 10rpx;">
+<text class="mini-label" style="margin-bottom: 0;">{{zh ? '落款印章（可选）' : 'Signature Seal (Optional)'}}</text>
+<view class="row" style="gap: 8rpx;">
+<view class="chip xs-chip {{!sealText ? 'chip-active' : ''}}" data-seal="" catchtap="onSetSealPreset" hover-class="pill-press">{{zh ? '无印章' : 'None'}}</view>
+<view class="chip xs-chip {{sealText === '黎锦' ? 'chip-active' : ''}}" data-seal="黎锦" catchtap="onSetSealPreset" hover-class="pill-press">{{zh ? '黎锦' : 'Li'}}</view>
+<view class="chip xs-chip {{showSealInput ? 'chip-active' : ''}}" catchtap="onToggleSealInput" hover-class="pill-press">{{zh ? '✏️ 自定' : '✏️ Custom'}}</view>
+</view>
+</view>
+<view wx:if="{{showSealInput}}" class="row" style="gap: 10rpx; margin-top: 8rpx;">
+<input
+class="glass-input glass-input-sm"
+style="flex: 1;"
+value="{{sealText}}"
+maxlength="4"
+placeholder="{{zh ? '输入 1–4 字印章落款（如姓名）' : '1–4 char weaver chop'}}"
+placeholder-class="input-ph"
+bindinput="onSealTextInput"
+/>
+<view class="clear-pill" data-seal="" catchtap="onSetSealPreset">{{zh ? '清除' : 'Clear'}}</view>
+</view>
+<view class="row-between" style="margin-top: 10rpx;">
+<view class="chip xs-chip {{showRemixQr ? 'chip-active' : ''}}" catchtap="onToggleRemixQr" hover-class="pill-press">
+📱 {{showRemixQr ? (zh ? '已附续织二维码' : 'Remix QR: ON') : (zh ? '附续织二维码' : 'Add Remix QR')}}
+</view>
+<view class="chip xs-chip" catchtap="onCopyRemixCode" hover-class="pill-press">
+🔑 {{zh ? '复制续织码' : 'Copy Code'}}
+</view>
+</view>
+</view>
+<view wx:if="{{showCustomTextInput}}" class="custom-input-drawer">
+<view class="input-row">
+<input
+class="glass-input"
+value="{{customTitle}}"
+maxlength="80"
+placeholder="{{zh ? '自定义主标题 / 祝福语' : 'Custom title or greeting'}}"
+placeholder-class="input-ph"
+bindinput="onPostcardTitleInput"
+/>
+</view>
+<view wx:if="{{exportKind === 'postcard'}}" class="row" style="gap: 10rpx; margin-top: 8rpx;">
+<input
+class="glass-input glass-input-sm"
+style="flex: 1;"
+value="{{customSubtitle}}"
+maxlength="80"
+placeholder="{{zh ? '自定义副标题 / 署名' : 'Custom subtitle / signature'}}"
+placeholder-class="input-ph"
+bindinput="onPostcardSubtitleInput"
+/>
+<view class="clear-pill" catchtap="onClearPostcardText">{{zh ? '清空' : 'Clear'}}</view>
+</view>
+</view>
+</view>
+<view class="row-between" style="margin: 10rpx 0 12rpx;">
+<text class="sub-label" style="margin-bottom:0;">{{zh ? '图片格式' : 'Image Format'}}</text>
+<view class="row" style="gap: 10rpx; flex-shrink: 0;">
+<view class="chip {{exportImgFormat === 'png' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="png" catchtap="onSetExportImgFormat" hover-class="pill-press">{{zh ? 'PNG 无损' : 'PNG Lossless'}}</view>
+<view class="chip {{exportImgFormat === 'jpg' ? 'chip-active' : ''}}" style="padding: 8rpx 22rpx; white-space: nowrap;" data-fmt="jpg" catchtap="onSetExportImgFormat" hover-class="pill-press">{{zh ? 'JPG 高清' : 'JPG HD'}}</view>
+</view>
+</view>
+<view class="export-action-stack">
+<button class="btn-wechat export-full-btn" open-type="share" hover-class="btn-press">
+{{zh ? '微信转发好友 · 附可改版织锦卡片' : 'Share Interactive Card to WeChat Chat'}}
+</button>
+<view class="row" style="gap: 12rpx; margin-top: 12rpx;">
+<button class="btn-primary" style="flex: 1.15;" disabled="{{savingPng}}" catchtap="onQuickShareImage" hover-class="btn-press">
+<text wx:if="{{sharingImg}}" class="inline-dot-loader"></text>
+<text>{{sharingImg ? (zh ? '生成中...' : 'Preparing...') : (zh ? '📤 发高清图 / 收藏' : '📤 Send / Save Image')}}</text>
+</button>
+<button class="btn-secondary" style="flex: 1;" disabled="{{savingPng}}" catchtap="onSaveToAlbum" hover-class="btn-press">
+<text wx:if="{{savingPng}}" class="inline-dot-loader"></text>
+<text>{{savingPng ? (zh ? '保存中...' : 'Saving...') : (isDesktop ? (zh ? '💾 保存到电脑' : '💾 Save to Disk') : (zh ? '💾 存入相册' : '💾 Save Album'))}}</text>
+</button>
+</view>
+</view>
+</scroll-view>
+<scroll-view wx:else scroll-y class="sheet-body-tabbed">
+<view class="spec-entry-card" catchtap="onOpenArtisanSpec" hover-class="pill-press">
+<view class="spec-entry-left">
+<text class="spec-entry-title">📋 {{zh ? '织造工艺单与用纱估算' : 'Artisan Spec Sheet & Yarn Calc'}}</text>
+<text class="spec-entry-sub">{{zh ? '成布厘米 · 经纬密 · 挑花杆 · 分色米数与克重 · A4导出' : 'cm×cm · EPI/PPI · Rods · Meters & Grams · A4 PNG'}}</text>
+</view>
+<text class="spec-entry-arrow">›</text>
+</view>
+<view class="sub-label">{{zh ? '照着织 · 织娘随身小册子（直接打印拿去织）' : 'Weaver Handbooks (Print & Weave)'}}</view>
+<view class="export-file-grid" style="margin-bottom: 14rpx;">
+<view class="file-chip" data-fmt="booklet-color" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">📖 {{zh ? '彩色编织小册子' : 'Color Booklet PDF'}}</view>
+<view class="file-chip-sub">{{zh ? '配线表 + 横转图 + 逐行打钩' : 'Yarn key + chart + checklist'}}</view>
+</view>
+<view class="file-chip" data-fmt="booklet-bw" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🖨️ {{zh ? '黑白省墨小册子' : 'B&W Symbol Booklet'}}</view>
+<view class="file-chip-sub">{{zh ? '几何符号分色 · 黑白机直印' : 'Crisp symbols · B&W printer'}}</view>
+</view>
+<view class="file-chip" data-fmt="blank-paper" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">📝 {{zh ? '空白格子打印纸' : 'Blank Grid Paper'}}</view>
+<view class="file-chip-sub">{{zh ? 'A4 横版 · 打印出来手画稿' : 'A4 landscape hand-draw sheet'}}</view>
+</view>
+</view>
+<view class="sub-label">{{zh ? '高清图纸与设计稿（放大不糊 / 可用设计软件编辑）' : 'Vector & Print (Infinite Zoom / AI / CDR)'}}</view>
+<view class="export-file-grid">
+<view class="file-chip" data-fmt="pdf" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">📕 {{zh ? 'PDF 矢量图纸' : 'Vector PDF'}}</view>
+<view class="file-chip-sub">{{zh ? '无限放大清晰 · 含色卡' : 'Vector PDF 1.4 + legend'}}</view>
+</view>
+<view class="file-chip" data-fmt="svg-cad" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">📐 {{zh ? 'SVG 矢量图纸' : 'CAD Vector SVG'}}</view>
+<view class="file-chip-sub">{{zh ? '纯色分色 · 适配 AI/CDR' : 'Flat colour CAD SVG'}}</view>
+</view>
+<view class="file-chip" data-fmt="svg" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🧶 {{zh ? 'SVG 织物纹理' : 'Fabric Texture SVG'}}</view>
+<view class="file-chip-sub">{{zh ? '哑光棉纱质感矢量' : 'Matte yarn vector'}}</view>
+</view>
+<view class="file-chip" catchtap="onExportJpg" hover-class="pill-press">
+<view class="file-chip-title">🖼️ {{zh ? 'JPG 高清图' : 'HD JPEG Image'}}</view>
+<view class="file-chip-sub">{{zh ? '通用图片 · 方便发群' : 'High-res JPEG'}}</view>
+</view>
+</view>
+<view class="sub-label" style="margin-top: 14rpx;">{{zh ? '提花 / 贾卡机（适合电子提花与意匠打版）' : 'Jacquard & Loom Formats'}}</view>
+<view class="export-file-grid">
+<view class="file-chip" data-fmt="wif" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🧵 WIF 1.1</view>
+<view class="file-chip-sub">{{zh ? '织布机通用格式' : 'Loom draft'}}</view>
+</view>
+<view class="file-chip" data-fmt="tif" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🏁 1bit TIFF</view>
+<view class="file-chip-sub">{{zh ? '300 DPI 单色分色图' : '1-bit separation'}}</view>
+</view>
+<view class="file-chip" data-fmt="bmp" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🧩 {{zh ? 'BMP 意匠图' : 'BMP Pixel Chart'}}</view>
+<view class="file-chip-sub">{{zh ? '1像素=1针 无压缩' : '24-bit pixel chart'}}</view>
+</view>
+<view class="file-chip" data-fmt="ep" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">📇 {{zh ? 'EP 电子提花' : 'EP Jacquard'}}</view>
+<view class="file-chip-sub">{{zh ? '提花纹板位图' : 'Electronic punch'}}</view>
+</view>
+<view class="file-chip" data-fmt="wea" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🧬 {{zh ? 'WEA 组织图' : 'WEA Weave'}}</view>
+<view class="file-chip-sub">{{zh ? '提花结构交换文件' : 'Weave interchange'}}</view>
+</view>
+<view class="file-chip" data-fmt="s01" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🎛️ {{zh ? 'S01 纹板' : 'S01 Card'}}</view>
+<view class="file-chip-sub">{{zh ? '电子提花选纬卡' : 'Jacquard card'}}</view>
+</view>
+<view class="file-chip" data-fmt="dat" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">💾 {{zh ? 'DAT 意匠数据' : 'DAT Matrix'}}</view>
+<view class="file-chip-sub">{{zh ? '原始色表矩阵' : 'Raw CAD matrix'}}</view>
+</view>
+</view>
+<view class="sub-label" style="margin-top: 14rpx;">{{zh ? '绣花机（优先 DST，兼容 Brother / Melco / Janome / Pfaff）' : 'Embroidery Machines (DST, PES, EXP, JEF, VP3)'}}</view>
+<view class="export-file-grid">
+<view class="file-chip" data-fmt="dst" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🪡 {{zh ? 'DST 田岛绣花' : 'Tajima DST'}}</view>
+<view class="file-chip-sub">{{zh ? '通用首选 · 自动分色' : 'Tajima standard'}}</view>
+</view>
+<view class="file-chip" data-fmt="pes" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🧵 {{zh ? 'PES 兄弟绣花' : 'Brother PES'}}</view>
+<view class="file-chip-sub">{{zh ? 'Brother #PES0001' : 'Brother PES/PEC'}}</view>
+</view>
+<view class="file-chip" data-fmt="exp" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">⚙️ {{zh ? 'EXP 梅尔科' : 'Melco EXP'}}</view>
+<view class="file-chip-sub">{{zh ? 'Melco / Bernina' : 'Melco / Bernina'}}</view>
+</view>
+<view class="file-chip" data-fmt="jef" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🧷 {{zh ? 'JEF 车乐美' : 'Janome JEF'}}</view>
+<view class="file-chip-sub">{{zh ? 'Janome 标准色表' : 'Janome thread map'}}</view>
+</view>
+<view class="file-chip" data-fmt="vp3" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">✨ {{zh ? 'VP3 百福' : 'Pfaff VP3'}}</view>
+<view class="file-chip-sub">{{zh ? 'Pfaff / Viking' : 'Pfaff / Viking'}}</view>
+</view>
+</view>
+<view class="sub-label" style="margin-top: 14rpx;">{{zh ? '计数表与科研排版（手工挑花 / 表格 / 论文）' : 'Counted Charts & Data'}}</view>
+<view class="export-file-grid">
+<view class="file-chip" data-fmt="txt" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">📄 {{zh ? 'TXT 织稿' : 'TXT Chart'}}</view>
+<view class="file-chip-sub">{{zh ? '挑花计数表' : 'Counted chart'}}</view>
+</view>
+<view class="file-chip" data-fmt="csv" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">📊 {{zh ? 'CSV 矩阵' : 'CSV Matrix'}}</view>
+<view class="file-chip-sub">{{zh ? '表格软件可编辑' : 'Grid matrix'}}</view>
+</view>
+<view class="file-chip" data-fmt="json" catchtap="onExportFile" hover-class="pill-press">
+<view class="file-chip-title">🗂️ JSON</view>
+<view class="file-chip-sub">{{zh ? '完整结构数据' : 'Full structure'}}</view>
+</view>
+<view class="file-chip" catchtap="onCopyLatex" hover-class="pill-press">
+<view class="file-chip-title">📋 LaTeX</view>
+<view class="file-chip-sub">{{zh ? '复制 v3.1.3 代码' : 'Copy v3.1.3 TeX'}}</view>
+</view>
+</view>
+<view class="privacy-note">
+{{zh ? '纯本地运行，草稿仅存在本机，不上传照片或身份信息。对个人学习及手工艺人织造销售手工实物永久免费（AGPLv3 / 商业双许可）。' : '100% on-device. Drafts stay local; zero uploads or sign-in. Free for personal use & independent artisans weaving handmade textiles (AGPLv3 / Commercial).'}}
+</view>
+</scroll-view>
+</view>
+</view>
+</view>
+<view wx:if="{{showTutorialModal}}" class="guide-mask" catchtap="onCloseTutorial">
+<view class="guide-card" catchtap="onNoop">
+<view class="guide-head">
+<view class="guide-badge-row">
+<text class="guide-badge">{{loomGuideData.badge}}</text>
+<text class="guide-close-x" catchtap="onCloseTutorial">✕</text>
+</view>
+<view class="guide-title">{{loomGuideData.title}}</view>
+<view class="guide-sub">{{loomGuideData.subtitle}}</view>
+</view>
+<scroll-view scroll-y class="guide-body">
+<view class="guide-step-item" wx:for="{{loomGuideData.steps}}" wx:key="index">
+<text class="guide-step-ico">{{item.icon}}</text>
+<view class="guide-step-content">
+<view class="guide-step-head">{{item.head}}</view>
+<view class="guide-step-body">{{item.body}}</view>
+</view>
+</view>
+</scroll-view>
+<view class="guide-footer">
+<view class="guide-primary-btn" catchtap="onCloseTutorial" hover-class="btn-press">{{loomGuideData.primaryBtn}}</view>
+</view>
+</view>
+</view>
+<view wx:if="{{showTermsModal}}" class="terms-mask">
+<view class="terms-card" catchtap="onNoop">
+<view class="terms-header">
+<view>
+<view class="terms-brand">{{zh ? '海岛天书' : 'HAIDAOTIANSHU'}}</view>
+<view class="terms-sub">{{zh ? '纹样设计工具 · 使用须知' : 'Pattern Design Tool · Terms of Use'}}</view>
+</view>
+<view class="terms-lang-pill" catchtap="onSwitchTermsLang">{{zh ? '中 | EN' : 'EN | 中'}}</view>
+</view>
+<scroll-view scroll-y class="terms-body">
+<view class="terms-item" wx:for="{{termsData.items}}" wx:key="index">{{item}}</view>
+</scroll-view>
+<view class="terms-agree-row" catchtap="onToggleTermsCheck">
+<view class="terms-checkbox {{termsAgreedCheck ? 'terms-checkbox-on' : ''}}">{{termsAgreedCheck ? '✓' : ''}}</view>
+<text class="terms-agree-txt">{{termsData.checkbox}}</text>
+</view>
+<view class="terms-confirm-btn {{termsAgreedCheck ? '' : 'terms-confirm-disabled'}}" catchtap="onConfirmTerms" hover-class="btn-press">
+{{termsData.confirmBtn}}
+</view>
+</view>
+</view>
+<canvas type="2d" id="hdExportCanvas" class="hidden-export-canvas"></canvas>
+<canvas type="2d" id="shareCardCanvas" class="hidden-share-canvas"></canvas>
 </view>

@@ -2784,13 +2784,13 @@ function generateSvg(woven, title = 'Li Brocade Pinzi Cloth', opts = {}) {
   for (let gx = endStep; gx < W; gx += endStep) {
     warpLines.push(`M${gx.toFixed(1)},0V${H.toFixed(1)}`);
   }
-  out.push(`    <path d="${warpLines.join('')}" stroke="rgba(0,0,0,0.09)" stroke-width="${Math.max(0.5, endStep * 0.14).toFixed(1)}" fill="none"/>`);
+  out.push(`    <path d="${warpLines.join('')}" stroke="rgba(0,0,0,0.09)" stroke-width="${Math.max(0.5, endStep * 0.14).toFixed(1)}" stroke-linecap="butt" fill="none"/>`);
 
   const beatLines = [];
   for (let r = 1; r < nr; r++) {
     beatLines.push(`M0,${(r * Py).toFixed(1)}H${W.toFixed(1)}`);
   }
-  out.push(`    <path d="${beatLines.join('')}" stroke="rgba(0,0,0,0.12)" stroke-width="${(Py * 0.12).toFixed(1)}" fill="none"/>`);
+  out.push(`    <path d="${beatLines.join('')}" stroke="rgba(0,0,0,0.12)" stroke-width="${(Py * 0.12).toFixed(1)}" stroke-linecap="butt" fill="none"/>`);
 
   // Pattern floats as rounded matte cotton grains (split at tie-downs on square lattice)
   out.push('    <g clip-path="url(#c)">');
