@@ -253,6 +253,7 @@ App({
       ground: PALETTES.photo.ground,
       paneGround: PALETTES.photo.paneGround,
       threads: PALETTES.photo.threads,
+      drawn: !!PALETTES.photo.drawn,
       nameZh: PALETTES.photo.nameZh,
       nameEn: PALETTES.photo.nameEn
     } : null;

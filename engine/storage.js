@@ -292,6 +292,8 @@ function saveDoodleDraft(draft) {
     mirror: draft.mirror !== false,
     mirrorTB: !!draft.mirrorTB,
     brush: Number(draft.brush) || 1,
+    colors: Array.isArray(draft.colors) ? draft.colors.slice(0, 6) : null,
+    photoColors: !!draft.photoColors,
     activeTab: draft.activeTab === 'doodle' ? 'doodle' : 'upload',
     rle: true,
     rows: draft.rows.map((r) => encodeRowRle(r))
@@ -311,6 +313,9 @@ function loadDoodleDraft() {
     mirror: raw.mirror !== false,
     mirrorTB: !!raw.mirrorTB,
     brush: Math.max(0, Math.min(5, Number(raw.brush) || 1)),
+    colors: Array.isArray(raw.colors) && raw.colors.length === 6
+      && raw.colors.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? raw.colors : null,
+    photoColors: !!raw.photoColors,
     activeTab: raw.activeTab === 'doodle' ? 'doodle' : 'upload',
     rows
   };

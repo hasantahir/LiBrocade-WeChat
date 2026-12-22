@@ -974,7 +974,8 @@ function buildWarpJacquardColumnHexes(nc, presetId) {
 }
 
 function composeSingleMotif(motif, paletteId, opts = {}) {
-  const pal = PALETTES[paletteId] || PALETTES.cobalt;
+  // an id, or a palette itself (a drawing in its own colours)
+  const pal = (paletteId && paletteId.threads) ? paletteId : (PALETTES[paletteId] || PALETTES.cobalt);
   const technique = opts.technique === 'warp_jacquard' ? 'warp_jacquard' : 'brocade';
   const lattice = technique === 'warp_jacquard' ? 'square' : (opts.lattice || 'pinzi');
   const brushHexes = getPaletteBrushHexes(pal);

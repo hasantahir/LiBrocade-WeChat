@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Hasan T Abbas and Guiying (Sarah) Fu
 // SPDX-License-Identifier: AGPL-3.0-or-later OR LicenseRef-Commercial
 const app = getApp();
-const { PALETTES, setPhotoPalette, getPaletteBrushHexes } = require('../../engine/palettes');
+const { PALETTES, setPhotoPalette, makeDrawnPalette } = require('../../engine/palettes');
 const { DOODLE_TEMPLATES, SAMPLE_TXT_CHART, BANDS, STAMP_LIBRARY, getStampMotif, stampMotifOntoDoodleGrid } = require('../../engine/motifs');
 const { composeSingleMotif, composeBandPreview, weavePanel, WARP_JACQUARD_PRESETS, buildWarpJacquardColumnHexes } = require('../../engine/pinzi');
 const { renderCloth, renderDraft, renderArtisanChart } = require('../../engine/renderer');
@@ -104,7 +104,7 @@ Page({
     warpInkHex: '#1E3F66',
     toolSizeOptions: TOOL_SIZE_OPTIONS,
     brushSize: 1, // 1 | 2 | 3 | 5
-    customColorsEdited: false,
+    photoColors: false, // a motif from a photo, woven in the photo's colours until a colour is picked
     zoomSliderVal: 10, // 10..120 -> 1.0x..12.0x
     doodleZoomText: '1.0×',
     canRedoDoodle: false,
@@ -179,7 +179,6 @@ Page({
     doodlePanMode: false,
     savingChart: false,
     canUndoDoodle: false,
-    brushColors: ['#203E60', '#EFE2C4', '#D44B3E', '#E3A93C', '#4EA980', '#58B6D6'],
     // Symmetry diagnostic banner & red-outline markers
     symCheckBanner: '',
     symDiffCount: 0,
@@ -242,7 +241,9 @@ Page({
       doodleWarpPreset: (savedDoodle && savedDoodle.warpPreset) || (app.globalData.design && app.globalData.design.warpJacquardPreset) || 'festival_dual',
       doodleMirror: savedDoodle ? savedDoodle.mirror : true,
       doodleMirrorTB: savedDoodle ? !!savedDoodle.mirrorTB : false,
-      doodleBrush: savedDoodle ? savedDoodle.brush : 1
+      doodleBrush: savedDoodle ? savedDoodle.brush : 1,
+      paperColors: (savedDoodle && savedDoodle.colors) || PAPER_INK_COLORS.slice(),
+      photoColors: !!(savedDoodle && savedDoodle.photoColors)
     });
 
     const initPinzi = savedDoodle ? savedDoodle.pinzi : true;
@@ -296,7 +297,6 @@ Page({
 
   onShow() {
     app.syncTabBarLang();
-    const pal = PALETTES[app.globalData.design.palette] || PALETTES.hainan_indigo || PALETTES.cobalt;
     const nav = app.computeNavMetrics();
     const zh = app.globalData.lang !== 'en';
     const needTerms = !terms.hasAcceptedTerms();
@@ -312,7 +312,6 @@ Page({
       isDesktop: nav.isDesktop,
       isWideDesktop: nav.isWideDesktop,
       isMac: nav.isMac,
-      brushColors: getPaletteBrushHexes(pal),
       showTermsModal: needTerms,
       termsData: terms.getTermsContent(zh),
       showTourModal: needTour,
@@ -447,6 +446,8 @@ Page({
       mirror: this.data.doodleMirror,
       mirrorTB: this.data.doodleMirrorTB,
       brush: this.data.doodleBrush,
+      colors: this.data.paperColors,
+      photoColors: this.data.photoColors,
       activeTab: this.data.activeTab,
       rows: this.doodleRows
     });
@@ -1133,6 +1134,7 @@ Page({
     this.setData({
       activeTab: 'doodle',
       doodleSize: imported.size,
+      photoColors: true,
       doodleZoom: autoZ,
       zoomSliderVal: Math.round(autoZ * 10),
       doodleZoomText: `${autoZ.toFixed(1)}×`,
@@ -1321,9 +1323,9 @@ Page({
       editorTool: nextTool,
       doodlePanMode: false,
       doodleStampMode: false,
-      customColorsEdited: true
+      photoColors: false
     }, () => {
-      this.drawDoodlePadOnly();
+      this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
   },
@@ -1365,7 +1367,7 @@ Page({
     const N = this.data.doodleSize;
     this.doodleRows = Array.from({ length: N }, () => new Uint8Array(N));
     this._activeStarter = null;
-    this.setData({ showMoreDrawer: false, eyeMode: 'grid' }, () => {
+    this.setData({ showMoreDrawer: false, eyeMode: 'grid', photoColors: false }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
@@ -1602,6 +1604,7 @@ Page({
     this.doodlePanY = 0;
     this.setData({
       showMoreDrawer: false,
+      photoColors: false,
       doodleZoom: fitZoom,
       zoomSliderVal: Math.round(fitZoom * 10),
       doodleZoomText: `${fitZoom.toFixed(1)}×`,
@@ -1805,7 +1808,7 @@ Page({
     const N = this.data.doodleSize;
     this.doodleRows = Array.from({ length: N }, () => new Uint8Array(N));
     this._activeStarter = null;
-    this.setData({ showMoreDrawer: false }, () => {
+    this.setData({ showMoreDrawer: false, photoColors: false }, () => {
       this.drawDoodleAll();
       this.scheduleDoodleSave();
     });
@@ -2075,6 +2078,13 @@ Page({
     }, this.data.doodleSize > 80 ? 320 : 180);
   },
 
+  /** The palette the drawing is woven in: its own colours, as on the paper. */
+  doodlePalette() {
+    if (this.data.doodleInk || this.data.photoColors) return app.globalData.design.palette;
+    const used = [1, 2, 3, 4, 5].filter((s) => (this.doodleRows || []).some((row) => row.indexOf(s) >= 0));
+    return makeDrawnPalette(this.data.paperColors.slice(1, 6), used);
+  },
+
   drawDoodlePadOnly() {
     const N = this.data.doodleSize;
     const pinzi = this.data.doodlePinzi;
@@ -2093,7 +2103,7 @@ Page({
         ctx.fillStyle = '#F2ECE2';
         ctx.fillRect(0, 0, w, h);
         const lat = pinzi ? 'pinzi' : 'square';
-        const palId = app.globalData.design.palette;
+        const palId = this.doodlePalette();
         const trimmed = trimMotifGrid({ w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, 0);
         const tile = composeSingleMotif(trimmed, palId, {
           lattice: lat,
@@ -2341,7 +2351,7 @@ Page({
     const N = this.data.doodleSize;
     const pinzi = this.data.doodlePinzi;
     const lat = pinzi ? 'pinzi' : 'square';
-    const palId = app.globalData.design.palette;
+    const palId = this.doodlePalette();
     const trimmed = trimMotifGrid({ w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, 0);
     const tile = composeSingleMotif(trimmed, palId, {
       lattice: lat,
@@ -2509,6 +2519,14 @@ Page({
     });
   },
 
+  /** Chart colours, ground first: the ones on the paper, whatever palette the cloth has. */
+  doodleChartColors() {
+    if (this.data.doodleInk) return [PAPER_INK_COLORS[0], this.data.warpInkHex];
+    const inks = this.data.paperColors.slice(1, 6);
+    const pal = this.doodlePalette();
+    return [pal.drawn ? pal.paneGround : PAPER_INK_COLORS[0], ...inks];
+  },
+
   onDownloadDoodleChart() {
     if (this.data.savingChart || !this.doodleRows) return;
     const doDownload = () => {
@@ -2537,7 +2555,7 @@ Page({
 
           renderArtisanChart(ctx, { w: N, h: N, rows: this.doodleRows, nativePinzi: pinzi }, outW, outH, {
             zh,
-            colors: this.data.brushColors
+            colors: this.doodleChartColors()
           });
 
           wx.canvasToTempFilePath({
@@ -2610,15 +2628,10 @@ Page({
     const warpPick = !nativePinzi && !!this.data.doodleInk;
     d.lattice = nativePinzi ? 'pinzi' : 'square';
     d.technique = warpPick ? 'warp_jacquard' : 'brocade';
-    if (!warpPick && this.data.customColorsEdited && this.data.paperColors) {
-      setPhotoPalette({
-        ground: '#1B3452',
-        paneGround: '#162C46',
-        threads: this.data.paperColors.slice(1, 6),
-        nameZh: '自选画笔配色',
-        nameEn: 'Custom Sketch Colours'
-      });
+    if (!warpPick && !this.data.photoColors) {
+      setPhotoPalette(this.doodlePalette());
       d.palette = 'photo';
+      d.yarnSlotOrder = [0, 1, 2, 3, 4];
     }
     if (warpPick) {
       d.warpJacquardPreset = this.data.doodleWarpPreset || 'festival_dual';

@@ -19,6 +19,7 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 - Instructions: repeats are folded, `（地1 花2×1）×46`; yarns that the cloth does not use are no longer listed.
 
 ### Fixed
+- **A drawing's colours changed in the exported draft and in the cloth** (reported by an artisan). The draft was drawn in the yarns of the cloth palette, not in the colours on the paper; and when colours had been picked, a yarn close to the navy ground (the navy itself) was dropped and the ones after it moved up a place: navy became red, gold green, green cream. The fifth colour was always lost. A drawing now keeps its five colours and their order in the draft, the preview and the cloth; the ground gives way instead (indigo, else black, else undyed cotton). The colours are saved with the drawing. A motif taken from a photo is woven in the photo's colours until a colour is picked.
 - **品字格 symmetry:** on odd rows a stitch of a motif's filled body can fall on the joint between two bricks. The loom always took the right-hand brick, so a motif and its mirror image differed by a brick here and there. Same rule as librocade's `layout-budget=auto`; 174 of 180 test designs are the same in both, stitch for stitch, and the others differ inside the motif pane only.
 - Colour thumbnails of a 品字格 cloth were squeezed to half their width.
 - 换分隔 on a belt with a centre pattern turned the belt into a patch.

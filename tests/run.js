@@ -2494,6 +2494,100 @@ function recordingCtx() {
     global.Page = keep.P;
   }
 
+  // The exported draft and the cloth of a drawing have the colours on the paper.
+  {
+    const chain = {};
+    for (const k of ['in', 'select', 'fields']) chain[k] = () => chain;
+    let node = null;
+    chain.exec = (cb) => cb([node]);
+    const keep = { q: wx.createSelectorQuery, P: global.Page, sw: wx.switchTab, c: wx.canvasToTempFilePath, g: app.guideRegistrationIfNeeded };
+    wx.createSelectorQuery = () => chain;
+    wx.switchTab = () => {};
+    wx.canvasToTempFilePath = () => {};
+    app.guideRegistrationIfNeeded = (zh, what, go) => go();
+    let cfg = null;
+    global.Page = (c) => { cfg = c; };
+    const file = path.join(ROOT, 'pages/create/index.js');
+    delete require.cache[file];
+    require(file);
+    const open = () => {
+      const p = Object.create(cfg);
+      p.data = JSON.parse(JSON.stringify(cfg.data));
+      p.setData = function (patch, cb) { Object.assign(this.data, patch); if (cb) cb.call(this); };
+      p.drawDoodleAll = () => {};
+      p.drawDoodlePadOnly = () => {};
+      p.scheduleDoodleSave = () => {};
+      return p;
+    };
+    const pick = (p, slot, hex) => { p.setData({ doodleBrush: slot }); p.onPickClassicColor({ currentTarget: { dataset: { hex } } }); };
+    // colours the chart paints its cells in: { hex: number of cells }
+    const chart = (p) => {
+      const cells = {};
+      let n = 0;
+      const ctx = new Proxy({}, {
+        get: (o, k) => (k in o ? o[k] : (k === 'beginPath' ? () => { n = 0; } : k === 'rect' ? () => { n++; } : k === 'fill' ? () => { if (n) cells[o.fillStyle] = (cells[o.fillStyle] || 0) + n; n = 0; } : () => {})),
+        set: (o, k, v) => { o[k] = v; return true; }
+      });
+      node = { node: { getContext: () => ctx } };
+      p.onDownloadDoodleChart();
+      node = null;
+      return cells;
+    };
+    const cloth = (p) => {
+      p.onWeaveDoodleIntoCloth();
+      const panel = app.composeCurrentPanel();
+      const seen = {};
+      for (const v of panel.grid) { const h = palettes.rgbToHex(panel.colours[v]).toUpperCase(); seen[h] = (seen[h] || 0) + 1; }
+      return seen;
+    };
+    // five bands, of 1, 2, 3, 4 and 5 rows, each in its own colour
+    const rows = [];
+    for (let s = 1; s <= 5; s++) for (let i = 0; i < s; i++) rows.push(new Uint8Array(15).fill(s));
+    const draw = (p, only) => { p.setData({ doodleSize: 15, doodlePinzi: false, doodleInk: false }); p.doodleRows = rows.map((r) => r.map((v) => (!only || only.indexOf(v) >= 0 ? v : 0))); };
+    const right = (seen, cols) => cols.every((h) => seen[h] > 0);
+    const inks = ['#1E3F66', '#C23E32', '#D49226', '#2B7A57', '#6E4B9E'];
+    const bad = [];
+    for (const [name, slot, hex] of [['untouched'], ['navy', 1, '#1E3F66'], ['black', 2, '#232326'], ['azure', 5, '#2E77B8']]) {
+      setDesign({ palette: 'hainan_forest', yarnSlotOrder: [2, 0, 1, 3, 4] });
+      const p = open();
+      draw(p);
+      const want = inks.slice();
+      if (hex) { pick(p, slot, hex); want[slot - 1] = hex; }
+      const seen = chart(p);
+      want.forEach((h, i) => { if (seen[h] !== 15 * (i + 1)) bad.push(`${name}: chart colour ${i + 1}`); });
+      if (!right(cloth(p), want)) bad.push(`${name}: cloth`);
+      const pal = palettes.getPaletteBrushHexes('photo');
+      if (pal.slice(1).join() !== want.join()) bad.push(`${name}: order ${pal}`);
+      const g = palettes.hexToRgb(pal[0]);
+      const near = Math.min(...want.map((h) => { const t = palettes.hexToRgb(h); return Math.sqrt(((t[0] - g[0]) ** 2 + (t[1] - g[1]) ** 2 + (t[2] - g[2]) ** 2) / 3); }));
+      if (near < 0.24) bad.push(`${name}: a yarn is lost on the ground (${near.toFixed(2)})`);
+      app.restorePersistedState();
+      if (palettes.getPaletteBrushHexes('photo').join() !== pal.join()) bad.push(`${name}: not the same after a restart`);
+    }
+    check('A drawing keeps its five colours, in order, in the exported draft and in the cloth, on a ground that shows them', bad.length === 0, bad.join('; '));
+
+    const p = open();
+    draw(p, [2, 3]);
+    const dark = p.doodlePalette().paneGround === '#162C46';
+    pick(p, 4, '#E07A28');
+    p.saveDoodleNow();
+    const saved = require(path.join(ROOT, 'engine/storage.js')).loadDoodleDraft();
+    const kept = saved.colors.join() === p.data.paperColors.join() && saved.colors[4] === '#E07A28';
+    setDesign({ palette: 'hainan_festival' });
+    p.setData({ photoColors: true });
+    p.onWeaveDoodleIntoCloth();
+    const photo = app.globalData.design.palette === 'hainan_festival';
+    check('A drawing without navy stays on the indigo ground; its colours are saved with it; a photo motif keeps the photo\'s colours until one is picked',
+      dark && kept && photo, `dark=${dark} kept=${kept} photo=${photo}`);
+    app.globalData.customMotif = null;
+    delete memStore.librocade_doodle_v1;
+    wx.createSelectorQuery = keep.q;
+    wx.switchTab = keep.sw;
+    wx.canvasToTempFilePath = keep.c;
+    app.guideRegistrationIfNeeded = keep.g;
+    global.Page = keep.P;
+  }
+
   setDesign({});
   console.log(`\n${passed} of ${passed + failed} checks passed`);
   process.exit(failed ? 1 : 0);

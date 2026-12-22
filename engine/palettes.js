@@ -310,13 +310,44 @@ function setPhotoPalette(spec) {
     tagZh: '拍照提取',
     ground: spec.ground,
     paneGround: spec.paneGround || spec.ground,
-    threads: spec.threads.slice(0, 4)
+    threads: spec.threads.slice(0, spec.drawn ? 5 : 4)
   };
+  if (spec.drawn) entry.drawn = true;
   PALETTES.photo = entry;
   const existingIdx = PALETTE_LIST.findIndex((p) => p.id === 'photo');
   if (existingIdx >= 0) PALETTE_LIST[existingIdx] = entry;
   else PALETTE_LIST.unshift(entry);
   return entry;
+}
+
+// Grounds for a drawing in one's own colours: indigo, black, undyed cotton.
+const DRAWN_GROUNDS = [
+  { ground: '#1B3452', paneGround: '#162C46' },
+  { ground: '#12151C', paneGround: '#0B0E14' },
+  { ground: '#EFE6D3', paneGround: '#F4ECDC' }
+];
+
+/**
+ * Palette of a drawing: its five colours exactly as drawn and in their order. The ground
+ * gives way instead: it is the first on which every yarn in use can be seen, or else the
+ * one on which the faintest of them shows best.
+ * @param {string[]} colours the five drawing colours
+ * @param {number[]} [used] the colour numbers (1..5) the drawing uses; all when left out
+ */
+function makeDrawnPalette(colours, used) {
+  const threads = colours.slice(0, 5);
+  const inUse = threads.filter((_, i) => !used || !used.length || used.indexOf(i + 1) >= 0).map(hexToRgb);
+  let best = null;
+  let bestDist = -1;
+  for (const g of DRAWN_GROUNDS) {
+    const p = hexToRgb(g.paneGround);
+    const dist = Math.min(...inUse.map((t) => (
+      Math.sqrt(((t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t[2] - p[2]) ** 2) / 3)
+    )));
+    if (dist > bestDist) { best = g; bestDist = dist; }
+    if (dist > 0.24) break;
+  }
+  return { id: 'photo', nameZh: '自选画笔配色', nameEn: 'Custom Sketch Colours', ...best, threads, drawn: true };
 }
 
 /**
@@ -361,6 +392,8 @@ function findNearestPalette(groundRgb, threadRgbs) {
 function getPaletteBrushHexes(palOrId) {
   const pal = typeof palOrId === 'string' ? (PALETTES[palOrId] || PALETTES.hainan_indigo || PALETTES.cobalt) : (palOrId || PALETTES.cobalt);
   const groundHex = pal.paneGround || pal.ground || '#1B3858';
+  // the colours of a drawing are numbered by its cells: none may be dropped or moved
+  if (pal.drawn && pal.threads.length === 5) return [groundHex, ...pal.threads];
   const gRgb = hexToRgb(groundHex);
   const out = [];
   const used = [gRgb];
@@ -427,6 +460,7 @@ module.exports = {
   DIALECT_COLORWAYS,
   applyYarnSlotOrder,
   setPhotoPalette,
+  makeDrawnPalette,
   findNearestPalette,
   getPaletteBrushHexes,
   PALETTE_LIST,

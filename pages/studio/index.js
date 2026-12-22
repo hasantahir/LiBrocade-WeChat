@@ -678,7 +678,7 @@ Page({
 
     // Only transfer palette grid, yarn slot swatches & 5-dialect thumbnails when Yarn sheet is open
     if (sheet === 'yarn' || forceSheetData === 'yarn' || !this._lastPaletteKey) {
-      const palKey = `${this.data.showAllPalettes ? 'all' : 'core'}|${PALETTE_LIST.length}|${PALETTES.photo ? PALETTES.photo.ground : ''}`;
+      const palKey = `${this.data.showAllPalettes ? 'all' : 'core'}|${PALETTE_LIST.length}|${PALETTES.photo ? PALETTES.photo.ground + PALETTES.photo.threads.join('') : ''}`;
       if (palKey !== this._lastPaletteKey) {
         this._lastPaletteKey = palKey;
         patch.displayedPalettes = this.data.showAllPalettes
