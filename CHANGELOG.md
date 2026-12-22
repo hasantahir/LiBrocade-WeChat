@@ -5,6 +5,28 @@ Licensed under `AGPL-3.0-or-later OR LicenseRef-Commercial`.
 
 ---
 
+## [3.16.0] (2026-12-22)
+
+### Added
+- **Variations (变化 · 换一批)** at the top of the 版式 sheet (`engine/variations.js`): four live thumbnails, the design as it is and three near it. A variation keeps the main motif, the colours, the cloth, the thread and every other choice; it changes the motif beside the main one (from the same group: animals, plants, ...), the side bands and how the colours are dealt out. A drawing of one's own stays where it is. A tap weaves it, 撤销 brings the design back, and the thumbnails follow when the colours or the thread change. They are drawn one at a time, only while the sheet is open.
+- **Checks before weaving (织前检查)** on the spec sheet: whether the cloth holds together, the longest float, the number of different pattern rods and the most bobbin passes in a row, the last three beside a guide value. The guides (10 mm, 30 rods, 6 passes) are provisional, to be agreed with the weavers, and the page says so.
+- **Row-by-row instructions (逐行织造说明)** on the spec sheet: counted in bricks or warp ends, from the left or the right, to copy or to send as a text file. They use the sheet's own allowances and yarn lengths. Read back by a test, they give every row of the cloth exactly.
+- **Counted row in the draft:** with 逐纬 on, the row is shown as it is counted from the left (how many bricks of which yarn). 织前检查与说明 in the draft opens the spec sheet.
+
+### Changed
+- What the draft and the spec sheet called the longest float was the widest stretch of one colour, 15 bricks for a thread that is tied down at every brick. It is now called that (最宽同色段), and the longest float is given in mm.
+- The spec sheet numbers the pattern yarns as the instructions do (花1, 花2, ...).
+- Instructions: repeats are folded, `（地1 花2×1）×46`; yarns that the cloth does not use are no longer listed.
+
+### Fixed
+- **品字格 symmetry:** on odd rows a stitch of a motif's filled body can fall on the joint between two bricks. The loom always took the right-hand brick, so a motif and its mirror image differed by a brick here and there. Same rule as librocade's `layout-budget=auto`; 174 of 180 test designs are the same in both, stitch for stitch, and the others differ inside the motif pane only.
+- Colour thumbnails of a 品字格 cloth were squeezed to half their width.
+- 换分隔 on a belt with a centre pattern turned the belt into a patch.
+- When a text file cannot be saved, the whole text is copied, not its first 6000 characters.
+
+### Removed
+- The drawing code of the retired cloth formats (heritage loom, indigo, diamond and skirt, scarf, all-over): 32 KB. Designs saved with them open on the patch, as since 3.14. 324 designs were compared before and after; none changed. Main package: 1471 KB with the additions above (1486 before).
+
 ## [3.15.0] (2026-12-21)
 
 ### Changed (Hasan)

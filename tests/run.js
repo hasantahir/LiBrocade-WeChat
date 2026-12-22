@@ -2299,5 +2299,205 @@ function recordingCtx() {
   setDesign({});
 }
 
-console.log(`\n${passed} of ${passed + failed} checks passed`);
-process.exit(failed ? 1 : 0);
+// ---------------------------------------------------------------- v3.16
+(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const spec316 = require(path.join(ROOT, 'packages/artisan/calc.js'));
+  const variationsMod = require(path.join(ROOT, 'engine/variations.js'));
+  const thumb316 = require(path.join(ROOT, 'engine/thumb.js'));
+  const composer316 = require(path.join(ROOT, 'engine/composer.js'));
+  const trio = { format: 'panel', centreMode: 'figures', figure: 'deer', figureSequence: ['deer', 'frog', 'deer'], symmetryLR: true };
+
+  // The instructions, read as a weaver reads them, give back the chart row by row.
+  {
+    const readBack = (woven, text, { fromRight, ends }) => {
+      const { nc, nr, grid, colours, isGround } = woven.panel;
+      const yarns = pinzi.patternYarns(woven);
+      const unit = ends ? woven.stitch : 1;
+      const rows = new Array(nr).fill(null);
+      const expand = (body) => {
+        const flat = body.replace(/[（(]([^（）()]*)[）)]\s*[×x](\d+)/g, (_, t, k) => new Array(Number(k)).fill(t).join(' '));
+        const out = [];
+        for (const tok of flat.trim().split(/\s+/)) {
+          let m;
+          if ((m = /^(?:地|G)(\d+)$/.exec(tok))) for (let i = 0; i < m[1] / unit; i++) out.push('');
+          else if ((m = /^(?:花|Y)(\d+)[×:](\d+)$/.exec(tok))) for (let i = 0; i < m[2] / unit; i++) out.push(yarns[m[1] - 1].hex);
+          else throw new Error('unreadable: ' + tok);
+        }
+        return fromRight ? out.reverse() : out;
+      };
+      const plain = new Array(nc).fill('');
+      for (const line of text.split('\n')) {
+        let m;
+        if ((m = /^\[ \] (?:第|Picks?) ?(\d+)(?:[–-](\d+))?(?: 行：|: )(?:纯素地平纹|plain ground)/.exec(line))) {
+          for (let r = Number(m[1]); r <= Number(m[2] || m[1]); r++) rows[r - 1] = plain;
+        } else if ((m = /^\[ \] (?:第|Pick) ?(\d+)(?: 行：|: )(?:同第|repeat pick) ?(\d+)/.exec(line))) {
+          rows[m[1] - 1] = rows[m[2] - 1];
+        } else if ((m = /^\[ \] (?:第|Pick) ?(\d+)(?: 行：|: )(.*?)(?: ?[（(](?:错半格|shift|x\d|杆|rod)[^（）()]*[）)])?$/.exec(line))) {
+          rows[m[1] - 1] = expand(m[2]);
+        }
+      }
+      let wrong = 0;
+      for (let r = 0; r < nr; r++) {
+        if (!rows[r] || rows[r].length !== nc) { wrong++; continue; }
+        for (let c = 0; c < nc; c++) {
+          const ci = grid[c * nr + r];
+          const hex = ci > 0 && !isGround[ci] ? palettes.rgbToHex(colours[ci]) : '';
+          if (rows[r][c] !== hex) { wrong++; break; }
+        }
+      }
+      return wrong;
+    };
+    const res = [];
+    for (const d of [{ ...trio }, { ...trio, lattice: 'square', threadSize: 0.083 }, { ...trio, threadSize: 0.042, fieldDensity: 'dense', paneSeeds: true },
+      { format: 'belt', figure: 'frog', figureSequence: ['frog', 'deer'] }, { ...trio, centreMode: 'diamonds' }]) {
+      setDesign(d);
+      const woven = app.buildCurrentWoven();
+      const sheet = spec316.calculateLoomSpec(woven, app.globalData.design);
+      for (const o of [{ zh: true }, { zh: false, countFrom: 'right', counts: 'ends' }]) {
+        res.push(readBack(woven, spec316.weavingInstructions(woven, sheet, o), { fromRight: o.countFrom === 'right', ends: o.counts === 'ends' }));
+      }
+    }
+    check('The row-by-row instructions give back every row of the cloth (patch, belt, both grids, both directions)',
+      res.length === 10 && res.every((n) => n === 0), `wrong rows=${res}`);
+
+    setDesign({ ...trio });
+    const woven = app.buildCurrentWoven();
+    const sheet = spec316.calculateLoomSpec(woven, app.globalData.design);
+    const text = spec316.weavingInstructions(woven, sheet, { zh: true });
+    const pattern = sheet.items.filter((it) => it.role === 'pattern');
+    check('Yarn numbers and lengths are the same in the instructions and in the yarn list, and unused yarns are left out',
+      pattern.length > 0 && pattern.length === pinzi.patternYarns(woven).length
+      && pattern.every((it, i) => it.labelZh === `花纬 ${i + 1}` && text.indexOf(`花${i + 1}（${it.hex}）`) >= 0 && text.indexOf(`备线 ${it.meters} m`) >= 0)
+      && text.indexOf('：0 格') < 0);
+
+    const { checks } = spec316.weavingChecks(woven);
+    const by = (id, list = checks) => list.find((c) => c.id === id);
+    const loose = pinzi.weavePanel({ ...woven.panel, lattice: 'square' }, { maxFloat: 60, threadSize: 0.1, warpAspect: 2 });
+    check('The checks before weaving: the cloth holds together, and rods, bobbin passes and long floats are held against their guides',
+      checks.length === 4 && by('hangs').level === 'ok' && by('float').level === 'ok' && by('rods').level === 'high'
+      && by('rods').valueZh === `${woven.screening.sheds} 根` && by('float', spec316.weavingChecks(loose).checks).level === 'high',
+      `rods=${by('rods').valueEn}, passes=${by('passes').valueEn}, loose=${by('float', spec316.weavingChecks(loose).checks).valueEn}`);
+  }
+
+  // A motif and its mirror image take mirrored bricks on 品字格.
+  {
+    let uneven = 0;
+    let cloths = 0;
+    for (const st of [0.042, 0.057, 0.07, 0.083]) {
+      for (const fig of ['frog', 'turtle', 'crab', 'ox']) {
+        for (const separator of ['diamonds', 'none']) {
+          const { nc, nr } = composer316.clothStitches(12, 8, st, 'pinzi');
+          const grid = new Int16Array(nc * nr).fill(1);
+          const info = composer316.composeLatexLayout({
+            nc, nr, lattice: 'pinzi', grid, gground: new Int16Array(nc * nr).fill(1), isGround: [false, true, true], warpCol: [], warpDyed: new Int16Array(nc * nr)
+          }, { ground: 1, centre: 2, threads: [3, 4, 5, 6], figThreads: [3, 4, 5, 6] }, {
+            layout: 'panel', layoutBudget: 'auto', stcCm: st, xs: 5, border: 'dotted', chainRows: 'inner', dividers: true, paneEdge: 'teeth', density: 'medium',
+            separator, lowerBand: 'wave', upperBand: 'wave', symmetryLR: true, figures: ['deer', fig, fig, 'deer'], nCells: 4, figureScale: 1, seeds: false, rng: () => 0.3
+          });
+          cloths++;
+          for (let r = info.paneLo; r <= info.paneHi; r++) {
+            const last = nc - 1 - (r & 1);
+            for (let c = 5; c < last / 2 - 3; c++) if ((grid[c * nr + r] > 2) !== (grid[(last - c) * nr + r] > 2)) uneven++;
+          }
+        }
+      }
+    }
+    check('On 品字格 the right half of the pane mirrors the left brick by brick', cloths === 32 && uneven === 0, `cloths=${cloths}, uneven bricks=${uneven}`);
+  }
+
+  // Variations keep what was chosen and change what surrounds it.
+  {
+    const rand = (() => { let x = 7; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; })();
+    let bad = '';
+    for (const main of ['deer', 'coconut', 'human', 'trex', 'qpsk', 'lens']) {
+      for (const n of [2, 3, 4, 5]) {
+        const d = { ...baseDesign, format: 'panel', centreMode: 'figures', figure: main, figureSequence: new Array(n).fill(main), symmetryLR: true, band: 'wave', seed: 12 };
+        const frozen = JSON.stringify(d);
+        const vs = variationsMod.makeVariations(d, 3, rand);
+        const looks = new Set(vs.map((v) => v.band + v.figureSequence.join()));
+        if (JSON.stringify(d) !== frozen) bad += ` ${main}: changed the design`;
+        if (looks.size !== 3 || new Set(vs.map((v) => v.seed)).size !== 3) bad += ` ${main}${n}: alike`;
+        for (const v of vs) {
+          if (Object.keys(v).sort().join() !== 'band,figure,figureSequence,seed') bad += ` ${main}: sets ${Object.keys(v)}`;
+          if (v.figureSequence.length !== n || v.band === 'wave' || v.figureSequence.some((f) => !motifs.FIGURE_META[f])) bad += ` ${main}${n}: wrong`;
+          if (n > 2 && (v.figureSequence.indexOf(main) < 0 || v.figureSequence.join() !== v.figureSequence.slice().reverse().join())) bad += ` ${main}${n}: ${v.figureSequence}`;
+        }
+      }
+    }
+    const own = variationsMod.makeVariations({ ...baseDesign, figure: 'custom', figureSequence: ['custom', 'deer', 'custom'], band: 'wave' }, 3, rand);
+    check('Variations keep the main motif, the number of motifs and a drawing of one\'s own, and differ from each other',
+      bad === '' && own.every((v) => v.figureSequence.join() === 'custom,deer,custom'), bad);
+
+    const size = (uri) => { const b = Buffer.from(uri.split(',')[1], 'base64'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+    const shapes = [];
+    for (const [d, opts, want] of [[{ ...trio }, {}, 1.5], [{ ...trio, lattice: 'square' }, {}, 1.5], [{ format: 'belt' }, { maxHeightRatio: 1.4 }, 1 / 1.4]]) {
+      setDesign(d);
+      const [w, h] = size(thumb316.renderClothThumb(app.composeCurrentPanel(), opts));
+      shapes.push(Math.abs(w / h - want) < 0.03);
+    }
+    check('Cloth thumbnails have the proportions of the cloth (patch 3:2 on both grids; the middle of a belt)', shapes.every(Boolean), `${shapes}`);
+  }
+
+  // The strip on the loom page: draw, pick, undo, new batch, and following the other choices.
+  {
+    const chain = {};
+    for (const k of ['in', 'select', 'selectAll', 'fields', 'boundingClientRect', 'node']) chain[k] = () => chain;
+    chain.exec = (cb) => { if (cb) cb([null]); };
+    const keep = { q: wx.createSelectorQuery, P: global.Page };
+    wx.createSelectorQuery = () => chain;
+    let cfg = null;
+    global.Page = (c) => { cfg = c; };
+    const file = path.join(ROOT, 'pages/studio/index.js');
+    delete require.cache[file];
+    require(file);
+    const page = Object.create(cfg);
+    page.data = JSON.parse(JSON.stringify(cfg.data));
+    page.undoStack = [];
+    page.setData = function (patch, cb) {
+      for (const k of Object.keys(patch)) {
+        const parts = k.replace(/\[(\d+)\]/g, '.$1').split('.');
+        let o = this.data;
+        while (parts.length > 1) o = o[parts.shift()];
+        o[parts[0]] = patch[k];
+      }
+      if (cb) cb.call(this);
+    };
+    page.redraw = () => {};
+    page.queuePersist = () => {};
+    setDesign({ ...trio, palette: 'hainan_indigo', band: 'wave', seed: 42 });
+    page.syncState();
+    const idle = page.data.variations.length === 0;
+    page.onOpenSheet({ currentTarget: { dataset: { sheet: 'style' } } });
+    for (let i = 0; i < 100 && !page.data.variations.every((v) => v.thumb); i++) await wait(20);
+    const on = () => page.data.variations.findIndex((v) => v.on);
+    const drawn = page.data.variations.length === 4 && page.data.variations.every((v) => /^data:image\/png/.test(v.thumb)) && on() === 0;
+    const before = JSON.stringify(app.globalData.design);
+    page.onPickVariation({ currentTarget: { dataset: { idx: 2 } } });
+    const d = app.globalData.design;
+    const picked = on() === 2 && d.palette === 'hainan_indigo' && d.figureSequence.indexOf('deer') >= 0 && JSON.stringify(d) !== before && page.undoStack.length === 1;
+    page.onUndo();
+    const undone = on() === 0 && JSON.stringify(app.globalData.design) === before;
+    const seeds = page._variations.items.map((v) => v.seed).join();
+    const old = page.data.variations[1].thumb;
+    app.globalData.design.palette = 'hainan_festival';
+    page.syncState();
+    for (let i = 0; i < 100 && !page.data.variations.every((v) => v.thumb); i++) await wait(20);
+    const follows = page._variations.items.map((v) => v.seed).join() === seeds && page.data.variations[1].thumb !== old;
+    page.onNewVariations();
+    const fresh = page._variations.items.map((v) => v.seed).join() !== seeds && page._variations.items[0].seed === 42 && on() === 0;
+    page.stopAnim && page.stopAnim();
+    if (page._variationTimer) clearTimeout(page._variationTimer);
+    check('Variations strip: four live thumbnails, a tap weaves one, undo brings the design back, colours follow, 换一批 starts afresh',
+      idle && drawn && picked && undone && follows && fresh, `idle=${idle} drawn=${drawn} picked=${picked} undone=${undone} follows=${follows} fresh=${fresh}`);
+    wx.createSelectorQuery = keep.q;
+    global.Page = keep.P;
+  }
+
+  setDesign({});
+  console.log(`\n${passed} of ${passed + failed} checks passed`);
+  process.exit(failed ? 1 : 0);
+})().catch((e) => {
+  console.log('FAIL  the v3.16 checks stopped: ' + (e && e.stack));
+  process.exit(1);
+});
