@@ -69,7 +69,7 @@ function computeChecksum(payload) {
  * Format: LB3-XXXX-XXXX-XXXX-XXXX-XXX (27 chars total, case-insensitive Base36 + 2-char checksum).
  */
 function encodeRemixCode(design = {}) {
-  const fmtIdx = Math.max(0, FORMAT_IDS.indexOf(design.format || 'heritage_indigo'));
+  const fmtIdx = Math.max(0, FORMAT_IDS.indexOf(design.format || 'panel'));
   const palIds = PALETTE_LIST.filter((p) => p.id !== 'photo').map((p) => p.id);
   const palIdx = Math.max(0, palIds.indexOf(design.palette || 'hainan_indigo'));
   const techIdx = Math.max(0, TECH_IDS.indexOf(design.technique || 'brocade'));
@@ -191,7 +191,7 @@ function decodeRemixCode(input) {
   const fig2 = figIds[f2] || fig0;
 
   return {
-    format: FORMAT_IDS[fmtIdx] || 'heritage_indigo',
+    format: FORMAT_IDS[fmtIdx] || 'panel',
     palette: palIds[palIdx] || 'hainan_indigo',
     technique: TECH_IDS[techIdx] || 'brocade',
     lattice: latBit ? 'square' : 'pinzi',

@@ -1774,12 +1774,10 @@ Page({
       d.lattice = 'square';
       d.ikat = false;
       if (d.centreMode === 'ikat') d.centreMode = 'figures';
-      if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     } else if (tech === 'ikat') {
       d.lattice = 'pinzi';
       d.centreMode = 'ikat';
       d.ikat = true;
-      if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     } else {
       d.lattice = 'pinzi';
       d.ikat = false;
@@ -1811,9 +1809,6 @@ Page({
     const mode = e.currentTarget.dataset.mode;
     if (!mode) return;
     const d = app.globalData.design;
-    if (String(d.format || '').startsWith('heritage_')) {
-      d.format = 'panel';
-    }
     d.centreMode = mode;
     d.ikat = mode === 'ikat';
     if (mode === 'ikat') d.technique = 'ikat';
@@ -2390,8 +2385,7 @@ Page({
     const cur = d.separator || 'diamonds';
     d.separator = order[(order.indexOf(cur) + 1) % order.length];
     let switched = false;
-    if (String(d.format || '').startsWith('heritage_') || d.centreMode !== 'figures') {
-      d.format = 'panel';
+    if (d.centreMode !== 'figures') {
       d.centreMode = 'figures';
       d.ikat = false;
       d.customLayout = 'repeat';

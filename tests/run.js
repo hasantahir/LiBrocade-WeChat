@@ -451,7 +451,7 @@ function recordingCtx() {
   check('row-by-row draft stepper and Pinzi-vs-Skew comparison render cleanly', draftErrs.length === 0, draftErrs.join('; '));
 
   // 7g. The LaTeX export uses librocade's own keys (artisan-feedback) and weaves the same cloth
-  setDesign({ format: 'heritage_skirt', palette: 'hainan_festival', centreMode: 'crosses', symmetryTB: true, threadSize: 0.057, band: 'zigzag' });
+  setDesign({ format: 'panel', palette: 'hainan_festival', centreMode: 'crosses', symmetryTB: true, threadSize: 0.057, band: 'zigzag' });
   const tex313 = pinzi.generateLatex(app.globalData.design, null);
   const svg313 = pinzi.generateSvg(app.buildCurrentWoven());
   const json313 = JSON.parse(pinzi.generateJson(app.buildCurrentWoven()));
@@ -564,19 +564,19 @@ function recordingCtx() {
     bigSaved && bigLoaded && bigLoaded.size === 51 && bigLoaded.rows[20][22] === bigRows[20][22] &&
     trimmed.w <= 14 && trimmed.h <= 16 && wHero.panel.figureCells.length === 1);
 
-  // 8c. Zero dead controls on heritage_indigo (band & motif edits visibly change the cloth)
-  setDesign({ format: 'heritage_indigo', band: 'wave', figureSequence: ['bird', 'deer', 'bird'] });
+  // 8c. Zero dead controls on the patch (band & motif edits visibly change the cloth)
+  setDesign({ format: 'panel', band: 'wave', figureSequence: ['bird', 'deer', 'bird'] });
   const hBase = app.buildCurrentWoven();
-  setDesign({ format: 'heritage_indigo', band: 'flowers', figureSequence: ['bird', 'deer', 'bird'] });
+  setDesign({ format: 'panel', band: 'flowers', figureSequence: ['bird', 'deer', 'bird'] });
   const hBand = app.buildCurrentWoven();
-  setDesign({ format: 'heritage_indigo', band: 'wave', figureSequence: ['bird', 'frog', 'bird'] });
+  setDesign({ format: 'panel', band: 'wave', figureSequence: ['bird', 'frog', 'bird'] });
   const hFig = app.buildCurrentWoven();
   let bandDiff = 0, figDiff = 0;
   for (let i = 0; i < hBase.panel.grid.length; i++) {
     if (hBase.panel.grid[i] !== hBand.panel.grid[i]) bandDiff++;
     if (hBase.panel.grid[i] !== hFig.panel.grid[i]) figDiff++;
   }
-  check('border band and motif changes visibly update heritage_indigo cloth',
+  check('border band and motif changes visibly update the cloth',
     bandDiff > 100 && figDiff > 20, `bandDiff=${bandDiff}, figDiff=${figDiff}`);
 
   // 8d. Responsiveness check: renderer avoids slow ctx.shadowBlur on live canvas
@@ -738,33 +738,43 @@ function recordingCtx() {
       `fastOps=${fastCtx.calls.length}, hqOps=${hqCtx.calls.length}`);
   }
 
-  // 8h. Exact row-by-row Pinzi & Square diamond symmetry (zero half-brick lean on heritage_diamond & allover diamonds)
+  // 8h. The centre patterns about the middle of the cloth are mirror-symmetric, brick by brick
   {
-    const checkSym = (panel, rLo, rHi, cLo, cHi, axisC) => {
-      const { nr, grid, isGround, lattice } = panel;
-      const off = lattice === 'pinzi' ? 0.5 : 0;
-      let asymRows = 0;
-      for (let r = rLo; r <= rHi; r++) {
-        const xShift = (r & 1) ? off : 0;
-        for (let c = cLo; c < cHi; c++) {
+    const asymmetric = (panel) => {
+      const { nc, nr, grid, isGround, lattice, layout } = panel;
+      let bad = 0;
+      for (let r = layout.paneLo + 2; r <= layout.paneHi - 2; r++) {
+        const last = nc - 1 - (lattice === 'pinzi' ? (r & 1) : 0);
+        for (let c = 6; c < last - 6; c++) {
           const v = grid[c * nr + r];
-          if (v > 0 && !isGround[v]) {
-            const x = c + xShift;
-            const mc = Math.round((2 * axisC - x) - xShift);
-            if (mc >= cLo && mc < cHi && grid[mc * nr + r] !== v) { asymRows++; break; }
-          }
+          if (v > 0 && !isGround[v] && grid[(last - c) * nr + r] !== v) { bad++; break; }
         }
       }
-      return asymRows;
+      return bad;
     };
-    const pDiamP = pinzi.composePanel({ format: 'heritage_diamond', palette: 'hainan_diamond', lattice: 'pinzi', threadSize: 0.08 });
-    const pAllP = pinzi.composePanel({ format: 'allover', palette: 'hainan_indigo', centreMode: 'diamonds', lattice: 'pinzi', threadSize: 0.08 });
-    const pDiamS = pinzi.composePanel({ format: 'heritage_diamond', palette: 'hainan_diamond', lattice: 'square', threadSize: 0.08 });
-    const a1 = checkSym(pDiamP, 20, pDiamP.nr - 20, 20, pDiamP.nc - 20, Math.floor(pDiamP.nc / 2));
-    const a2 = checkSym(pAllP, 16, pAllP.nr - 16, 10, pAllP.nc - 10, Math.floor(pAllP.nc / 2));
-    const a3 = checkSym(pDiamS, 20, pDiamS.nr - 20, 20, pDiamS.nc - 20, Math.floor(pDiamS.nc / 2));
-    check('heritage_diamond & allover diamonds are 100% mirror-symmetric on both Pinzi & Square lattices',
-      a1 === 0 && a2 === 0 && a3 === 0, `asym=(${a1},${a2},${a3})`);
+    const res = [];
+    for (const lattice of ['pinzi', 'square']) {
+      for (const centreMode of ['diamonds', 'medallions', 'crosses']) {
+        res.push(asymmetric(pinzi.composePanel({
+          format: 'panel', palette: 'hainan_diamond', centreMode, lattice, threadSize: 0.057, nc: lattice === 'pinzi' ? 105 : 211, nr: 140, seed: 5
+        })));
+      }
+    }
+    check('Diamond, medallion and cross centres are mirror-symmetric on both 品字格 and 田字格', res.every((n) => n === 0), `rows=${res}`);
+  }
+
+  // 8h2. Retired cloth formats: their code is gone, and a design that names one is woven as the patch
+  {
+    const cells = (format, extra = {}) => {
+      const p = pinzi.composePanel({ format, palette: 'hainan_indigo', lattice: 'pinzi', threadSize: 0.057, nc: 105, nr: 140, seed: 9, figureSequence: ['deer', 'frog'], ...extra });
+      return `${p.format}|${p.nc}x${p.nr}|${Array.from(p.grid).join('')}`;
+    };
+    const patch = cells('panel');
+    const retired = ['heritage_loom', 'heritage_indigo', 'heritage_diamond', 'heritage_skirt', 'scarf', 'allover', undefined];
+    const src = fs.readFileSync(path.join(ROOT, 'engine/pinzi.js'), 'utf8');
+    check('Designs saved in a retired cloth format are woven as the patch, and its code is gone',
+      retired.every((f) => cells(f) === patch) && cells('belt') !== patch && !/heritage_|'scarf'|'allover'/.test(src));
+    check('An unknown centre pattern is woven as motifs', cells('panel', { centreMode: 'no-such' }) === patch);
   }
 
   // 8i. Artisan 180x180 Chart Designer RLE persistence & Print-HD numbered chart renderer
@@ -939,7 +949,7 @@ function recordingCtx() {
 
   // 9d. Read-only diagnostic Float Checker (Loom Mode ONLY)
   {
-    setDesign({ format: 'heritage_diamond', palette: 'hainan_ochre', lattice: 'pinzi', threadSize: 0.08 });
+    setDesign({ format: 'panel', palette: 'hainan_ochre', lattice: 'pinzi', threadSize: 0.08 });
     const wDiag = app.buildCurrentWoven();
     const r3 = pinzi.scanLongFloats(wDiag, 3);
     const r5 = pinzi.scanLongFloats(wDiag, 5);
@@ -1070,7 +1080,7 @@ function recordingCtx() {
 
   // 10b. Scrollable 16-to-24-End Weft/Warp Cross-Section Strip (经纬截面剖视图)
   {
-    setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', lattice: 'pinzi', threadSize: 0.08 });
+    setDesign({ format: 'panel', palette: 'hainan_indigo', lattice: 'pinzi', threadSize: 0.08 });
     const wX = app.buildCurrentWoven();
     const tiedRun = wX.runs.find((rn) => (rn.r & 1) === 1) || wX.runs[0];
     const startE = Math.max(0, tiedRun.a * (wX.stitch || 2) - 2);
@@ -1148,7 +1158,7 @@ function recordingCtx() {
 
   // 11b. Soft Product Mockups (Wall Frame, Draped Scarf, Cushion Pillow) on Postcard Export
   {
-    setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', fiberProfile: 'silk', threadSize: 0.08 });
+    setDesign({ format: 'panel', palette: 'hainan_indigo', fiberProfile: 'silk', threadSize: 0.08 });
     const wMock = app.buildCurrentWoven();
     const code = remixQr.encodeRemixCode(app.globalData.design);
     let allScenesOk = mockupMod.MOCKUP_SCENES.length === 3;
@@ -1290,7 +1300,7 @@ function recordingCtx() {
 // 10. Extended vector & industrial exporters (PDF 1.4, flat CAD SVG, 1-bit TIFF, 24-bit BMP, Tajima DST)
 {
   const exporters = require('../engine/exporters');
-  setDesign({ format: 'heritage_indigo', palette: 'hainan_indigo', lattice: 'pinzi' });
+  setDesign({ format: 'panel', palette: 'hainan_indigo', lattice: 'pinzi' });
   const woven = app.buildCurrentWoven();
   const { nc, nr } = woven.panel;
 

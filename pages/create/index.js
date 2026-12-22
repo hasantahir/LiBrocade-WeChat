@@ -1052,7 +1052,6 @@ Page({
     if (!figId) return;
     app.haptic('medium');
     const d = app.globalData.design;
-    if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     d.centreMode = 'figures';
     d.figure = figId;
     d.figureSequence = [figId, figId, figId, figId, figId];
@@ -1103,7 +1102,6 @@ Page({
     const d = app.globalData.design;
     d.palette = palId;
     d.band = this.data.selectedBand || d.band;
-    if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     d.centreMode = 'figures';
     d.customLayout = this.data.weaveLayout || 'hero';
     if (d.customLayout === 'hero') {
@@ -2597,7 +2595,6 @@ Page({
     };
     storage.saveMotifUnit(app.globalData.customMotif);
     const d = app.globalData.design;
-    if (String(d.format || '').startsWith('heritage_')) d.format = 'panel';
     d.centreMode = 'figures';
     d.customLayout = this.data.weaveLayout || 'hero';
     d.customFitMode = 'exact';
