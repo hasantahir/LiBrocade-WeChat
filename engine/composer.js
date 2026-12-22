@@ -222,8 +222,10 @@ function layoutSide(o, hasBand, hasCompanion = false) {
 }
 
 /**
- * Counted Tier Budget (layoutBudget='auto'). The LaTeX package has no such option yet
- * (artisan-feedback, 0bfa7db); the LaTeX export writes out the rows chosen here instead:
+ * Counted Tier Budget (layoutBudget='auto'), as librocade's layout-budget=auto (librocade.sty,
+ * \li@resolvebudget; keep the two alike, tests/librocade-budget.tex holds the values). The
+ * LaTeX export writes out the rows chosen here, so that it also compiles with a librocade
+ * that does not have the option yet:
  * Keeps every band, border, chain row, and divider 1:1 counted on the stitch lattice
  * (zero non-integer scaling distortion of 45-degree diagonals), while choosing whole
  * counted border tiers so borders stay near ~44-52% of cloth height across fine (24/cm)

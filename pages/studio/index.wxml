@@ -89,11 +89,16 @@ hover-class="pill-press"
 </view>
 </view>
 <view wx:if="{{viewMode === 'draft' && !activeSheet && !uiZen}}" class="draft-controls-wrap">
-<view wx:if="{{draftMode !== 'compare'}}" class="glass float-diag-pill {{floatThreshold > 0 && floatFlaggedCount > 0 ? 'float-diag-warn' : ''}}" catchtap="onCycleFloatThreshold" hover-class="pill-press">
+<view wx:if="{{draftMode !== 'compare'}}" class="draft-diag-row">
+<view class="glass float-diag-pill {{floatThreshold > 0 && floatFlaggedCount > 0 ? 'float-diag-warn' : ''}}" catchtap="onCycleFloatThreshold" hover-class="pill-press">
 <text class="float-diag-dot {{floatThreshold > 0 ? (floatFlaggedCount > 0 ? 'dot-warn' : 'dot-ok') : ''}}"></text>
-<text>{{zh ? '最长浮线 ' + floatMaxLen + ' 针' : 'Max Float ' + floatMaxLen + ' st'}}</text>
+<text>{{zh ? '最宽同色段 ' + floatMaxLen + ' 格' : 'Widest colour run ' + floatMaxLen}}</text>
 <text class="float-diag-sep">·</text>
-<text class="float-diag-mode">{{floatThreshold > 0 ? (zh ? '警戒 >' + floatThreshold + ' (' + floatFlaggedCount + ')' : '>' + floatThreshold + ' (' + floatFlaggedCount + ')') : (zh ? '浮线检查' : 'Float Check')}}</text>
+<text class="float-diag-mode">{{floatThreshold > 0 ? (zh ? '标出 >' + floatThreshold + '（' + floatFlaggedCount + '）' : '>' + floatThreshold + ' (' + floatFlaggedCount + ')') : (zh ? '标出' : 'Highlight')}}</text>
+</view>
+<view class="glass float-diag-pill" catchtap="onOpenArtisanSpec" hover-class="pill-press">
+<text>{{zh ? '织前检查与说明' : 'Checks & instructions'}} ›</text>
+</view>
 </view>
 <view wx:if="{{draftPanelMode === 'rods' && draftMode !== 'compare'}}" class="glass loom-subpanel">
 <view class="row-between loom-subhead">
@@ -140,6 +145,15 @@ hover-class="pill-press"
 <text class="xsec-note">{{zh ? '橙点=挑线固结' : 'Amber=Tie-down'}}</text>
 </view>
 </view>
+<scroll-view wx:if="{{draftStepMode && draftPanelMode !== 'cross' && draftRowRuns.length > 0}}" scroll-x class="glass row-count-bar">
+<view class="row-count-line">
+<text class="row-count-lbl">{{zh ? '自左数' : 'From left'}}</text>
+<view wx:for="{{draftRowRuns}}" wx:key="i" class="row-count-chip {{item.hex ? 'row-count-yarn' : ''}}">
+<view wx:if="{{item.hex}}" class="row-count-dot" style="background: {{item.hex}};"></view>
+<text>{{item.count}}</text>
+</view>
+</view>
+</scroll-view>
 <view wx:if="{{draftStepMode && draftPanelMode !== 'cross'}}" class="glass row-stepper-bar">
 <view class="stepper-arrow" data-delta="-1" catchtap="onStepDraftRow" hover-class="pill-press">◀</view>
 <view class="stepper-info">
@@ -187,6 +201,27 @@ hover-class="pill-press"
 <view class="sheet-close" catchtap="onCloseSheet" hover-class="pill-press">✕</view>
 </view>
 <scroll-view wx:if="{{activeSheet === 'style'}}" scroll-y class="sheet-body">
+<view class="row-between vary-head">
+<text class="sub-label vary-title">{{zh ? '变化 · 保留主纹与配色' : 'Variations · same main motif and colours'}}</text>
+<view class="vary-new" catchtap="onNewVariations" hover-class="pill-press">
+<view class="vary-die"><view class="vary-pip"></view><view class="vary-pip"></view></view>
+<text>{{zh ? '换一批' : 'New batch'}}</text>
+</view>
+</view>
+<view class="vary-row">
+<view
+class="vary-cell {{variationsTall ? 'vary-cell-tall' : ''}} {{item.on ? 'vary-cell-on' : ''}}"
+wx:for="{{variations}}"
+wx:key="id"
+data-idx="{{index}}"
+aria-role="button"
+aria-label="{{(zh ? '变化 ' : 'Variation ') + (index + 1)}}"
+catchtap="onPickVariation"
+hover-class="pill-press"
+>
+<image wx:if="{{item.thumb}}" class="vary-img" src="{{item.thumb}}" mode="aspectFill"></image>
+</view>
+</view>
 <view class="remix-import-bar" catchtap="onImportRemixCode" hover-class="pill-press">
 <view class="remix-import-left">
 <text class="remix-import-title">🔑 {{zh ? '输入好友 32 位续织码 · 一键同款' : 'Load 32-Char Remix Code'}}</text>
@@ -873,8 +908,8 @@ bindinput="onPostcardSubtitleInput"
 <scroll-view wx:else scroll-y class="sheet-body-tabbed">
 <view class="spec-entry-card" catchtap="onOpenArtisanSpec" hover-class="pill-press">
 <view class="spec-entry-left">
-<text class="spec-entry-title">📋 {{zh ? '织造工艺单与用纱估算' : 'Artisan Spec Sheet & Yarn Calc'}}</text>
-<text class="spec-entry-sub">{{zh ? '成布厘米 · 经纬密 · 挑花杆 · 分色米数与克重 · A4导出' : 'cm×cm · EPI/PPI · Rods · Meters & Grams · A4 PNG'}}</text>
+<text class="spec-entry-title">📋 {{zh ? '织造工艺单' : 'Weaving Spec Sheet'}}</text>
+<text class="spec-entry-sub">{{zh ? '织前检查 · 逐行说明 · 分色用纱 · A4 导出' : 'Checks · Row by row · Yarn needed · A4 PNG'}}</text>
 </view>
 <text class="spec-entry-arrow">›</text>
 </view>

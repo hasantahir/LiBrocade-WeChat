@@ -3,8 +3,10 @@
 // packages/artisan/spec/index.js — Lazy-Loaded Artisan Technical Spec & Yarn Calculator Page.
 
 const { generateWif } = require('../../../engine/pinzi');
-const { calculateLoomSpec } = require('../calc');
+const { calculateLoomSpec, weavingChecks, weavingInstructions } = require('../calc');
 const { renderSpecSheet } = require('../spec-renderer');
+
+const PREVIEW_LINES = 12;
 
 Page({
   data: {
@@ -18,6 +20,13 @@ Page({
     crimpOpts: [10, 12, 15],
     wasteOpts: [30, 40, 50],
     fringeOpts: [0, 6, 8, 12],
+    checks: [],
+    checksBusy: false,
+    bookText: '',
+    bookLines: 0,
+    bookOpen: false,
+    bookCounts: 'cells',
+    bookFrom: 'left',
     spec: {
       widthCm: 0, heightCm: 0, warpEnds: 0, groundPicks: 0,
       epiPer10Cm: 0, ppiPer10Cm: 0, uniqueRods: 0, maxFloat: 0,
@@ -66,7 +75,88 @@ Page({
       cardTitle: summary.cardTitle || (lang === 'zh' ? '海南黎锦' : 'Li Brocade'),
       cardSubtitle: summary.cardSubtitle || '',
       spec
+    }, () => {
+      // the checks follow every thread of the cloth: after the page has been drawn
+      if (this._checkTimer) clearTimeout(this._checkTimer);
+      this._checkTimer = setTimeout(() => this.refreshWeaving(), 60);
     });
+  },
+
+  onUnload() {
+    if (this._checkTimer) clearTimeout(this._checkTimer);
+    this._checkTimer = null;
+  },
+
+  refreshWeaving() {
+    this._checkTimer = null;
+    const woven = this._woven;
+    if (!woven || !woven.panel) return;
+    if (this._checkedWoven !== woven) {
+      this._checkedWoven = woven;
+      const { checks, busy } = weavingChecks(woven);
+      this.setData({ checks, checksBusy: busy });
+    }
+    this.refreshInstructions();
+  },
+
+  refreshInstructions() {
+    if (!this._woven || !this._spec) return;
+    this._book = weavingInstructions(this._woven, this._spec, {
+      zh: this.data.lang === 'zh', counts: this.data.bookCounts, countFrom: this.data.bookFrom
+    });
+    const lines = this._book.trim().split('\n');
+    this.setData({
+      bookLines: lines.length,
+      bookText: this.data.bookOpen ? lines.join('\n') : lines.slice(0, PREVIEW_LINES).join('\n')
+    });
+  },
+
+  onToggleInstructions() {
+    this.setData({ bookOpen: !this.data.bookOpen }, () => this.refreshInstructions());
+  },
+
+  onSetCountUnit(e) {
+    const v = e.currentTarget.dataset.val;
+    if (v !== 'cells' && v !== 'ends') return;
+    this.setData({ bookCounts: v }, () => this.refreshInstructions());
+  },
+
+  onSetCountFrom(e) {
+    const v = e.currentTarget.dataset.val;
+    if (v !== 'left' && v !== 'right') return;
+    this.setData({ bookFrom: v }, () => this.refreshInstructions());
+  },
+
+  onCopyInstructions() {
+    if (!this._book) this.refreshInstructions();
+    const zh = this.data.lang === 'zh';
+    wx.setClipboardData({
+      data: this._book || '',
+      success: () => wx.showToast({ title: zh ? '已复制织造说明' : 'Instructions copied', icon: 'success' })
+    });
+  },
+
+  onSaveInstructions() {
+    if (!this._book) this.refreshInstructions();
+    if (!this._book) return;
+    if (this.saveText(this._book, 'txt', this.data.lang === 'zh' ? '逐行织造说明.txt' : 'weaving-instructions.txt')) return;
+    this.onCopyInstructions();
+  },
+
+  // Write a text file and hand it to the phone's or the computer's own way of keeping it.
+  saveText(text, fmt, name) {
+    const app = getApp();
+    const fs = wx.getFileSystemManager && wx.getFileSystemManager();
+    const userPath = wx.env && wx.env.USER_DATA_PATH;
+    if (!fs || !userPath || !app || !app.saveFileSmart) return false;
+    const filePath = `${userPath}/librocade-spec-${Date.now()}.${fmt}`;
+    try {
+      fs.writeFileSync(filePath, text, 'utf8');
+    } catch (err) {
+      return false;
+    }
+    app.saveFileSmart(filePath, name, { zh: this.data.lang === 'zh', isBinary: false, textContent: text, fmt });
+    return true;
   },
 
   onBack() {
@@ -104,21 +194,7 @@ Page({
     const zh = this.data.lang === 'zh';
     const woven = this._woven || app.buildCurrentWoven();
     const wif = generateWif(woven, this.data.cardTitle || 'librocade');
-    const fs = wx.getFileSystemManager && wx.getFileSystemManager();
-    const userPath = wx.env && wx.env.USER_DATA_PATH;
-
-    if (fs && userPath) {
-      const filePath = `${userPath}/librocade-spec-${Date.now()}.wif`;
-      try {
-        fs.writeFileSync(filePath, wif, 'utf8');
-        if (app && app.saveFileSmart) {
-          app.saveFileSmart(filePath, 'librocade-loom.wif', { zh, isBinary: false, textContent: wif, fmt: 'wif' });
-          return;
-        }
-      } catch (err) {
-        // Fallback below
-      }
-    }
+    if (this.saveText(wif, 'wif', 'librocade-loom.wif')) return;
 
     wx.setClipboardData({
       data: wif,

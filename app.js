@@ -444,9 +444,10 @@ App({
     const textContent = opts.textContent;
     const fmt = String(opts.fmt || '').toLowerCase();
     const copyOrToastFallback = () => {
-      if (!isBinary && typeof textContent === 'string' && wx.setClipboardData) {
+      // the whole text or nothing: half a weaving file is of no use to anyone
+      if (!isBinary && typeof textContent === 'string' && textContent.length <= 400000 && wx.setClipboardData) {
         wx.setClipboardData({
-          data: textContent.slice(0, 6000),
+          data: textContent,
           success: () => {
             if (wx.showToast) wx.showToast({ title: zh ? `${(fmt || '文件').toUpperCase()} 已复制` : `${(fmt || 'File').toUpperCase()} copied`, icon: 'none' });
           }
@@ -744,11 +745,32 @@ App({
     };
   },
 
+  /** The chart of the current design (with changes, if given), not yet woven. */
+  composeCurrentPanel(extraOpts = {}) {
+    const d = { ...this.globalData.design, ...extraOpts };
+    this.ensureFigureSequence(d);
+    const weaveDir = this.resolveWeaveDir(d.weaveDir, d.format);
+    // warp patterning and embroidery are charted on the square lattice
+    const lattice = (d.technique === 'warp_jacquard' || d.technique === 'embroidery') ? 'square' : (d.lattice || 'pinzi');
+    const spec = this.getThreadSpec(d.threadSize, d.format, lattice, weaveDir);
+    // The cloth keeps its size: a chart drawn in the app is woven stitch for stitch when it
+    // fits the pane, and made smaller only when it does not (a finer thread gives it room).
+    return composePanel({
+      ...d,
+      lattice,
+      format: spec.format,
+      threadSize: spec.threadSize,
+      nc: spec.nc,
+      nr: spec.nr,
+      weaveDir,
+      fringeDir: this.resolveFringeDir(d.fringeDir, d.format, weaveDir)
+    }, this.globalData.customMotif);
+  },
+
   buildCurrentWoven(extraOpts = {}) {
     const d = { ...this.globalData.design, ...extraOpts };
     this.ensureFigureSequence(d);
     const effectiveWeaveDir = this.resolveWeaveDir(d.weaveDir, d.format);
-    // warp patterning and embroidery are charted on the square lattice
     const lat = (d.technique === 'warp_jacquard' || d.technique === 'embroidery') ? 'square' : (d.lattice || 'pinzi');
     const spec = this.getThreadSpec(d.threadSize, d.format, lat, effectiveWeaveDir);
     const effectiveFringeDir = this.resolveFringeDir(d.fringeDir, d.format, effectiveWeaveDir);
@@ -768,18 +790,7 @@ App({
       && motif.w > 0
       && motif.h > 0;
 
-    // The cloth keeps its size: a chart drawn in the app is woven stitch for stitch when it
-    // fits the pane, and made smaller only when it does not (a finer thread gives it room).
-    const panel = composePanel({
-      ...d,
-      lattice: lat,
-      format: spec.format,
-      threadSize: spec.threadSize,
-      nc: spec.nc,
-      nr: spec.nr,
-      weaveDir: effectiveWeaveDir,
-      fringeDir: effectiveFringeDir
-    }, motif);
+    const panel = this.composeCurrentPanel(extraOpts);
     const woven = weavePanel(panel, {
       technique: d.technique || 'brocade',
       fiberProfile: d.fiberProfile || 'handspun',

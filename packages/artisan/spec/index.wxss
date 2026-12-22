@@ -345,11 +345,16 @@
 .spec-page.is-desktop .yarn-tr {
   font-size: 13px;
 }
+.spec-page.is-desktop .check-note,
 .spec-page.is-desktop .metric-k,
 .spec-page.is-desktop .role-hex,
 .spec-page.is-desktop .hint-note {
   font-size: 11px;
 }
+.spec-page.is-desktop .check-label,
+.spec-page.is-desktop .check-value,
+.spec-page.is-desktop .book-toggle,
+.spec-page.is-desktop .book-text,
 .spec-page.is-desktop .metric-v,
 .spec-page.is-desktop .total-chip,
 .spec-page.is-desktop .pill {
@@ -377,4 +382,93 @@
 }
 .spec-page.is-wide-desktop .action-bar {
   max-width: 880px;
+}
+
+/* checks before weaving, row-by-row instructions */
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid rgba(130, 108, 76, 0.10);
+}
+
+.check-mark {
+  width: 40rpx;
+  height: 40rpx;
+  line-height: 40rpx;
+  border-radius: 50%;
+  text-align: center;
+  font-size: 22rpx;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.check-ok {
+  background: #E3EEE6;
+  color: #24523A;
+}
+
+.check-high {
+  background: #FBE9DC;
+  color: #B4400D;
+}
+
+.check-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+}
+
+.check-label {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #1E2A38;
+}
+
+.check-note {
+  font-size: 21rpx;
+  color: #7A6C5D;
+}
+
+.check-value {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #1E2A38;
+  white-space: nowrap;
+}
+
+.check-value.warn-text {
+  color: #B4400D;
+}
+
+.book-toggle {
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #9C2F24;
+  padding: 10rpx 0 10rpx 24rpx;
+}
+
+.book-text {
+  display: block;
+  margin-top: 16rpx;
+  padding: 18rpx;
+  border-radius: 16rpx;
+  background: #F5EFE4;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: #2F2A22;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.book-actions {
+  display: flex;
+  gap: 14rpx;
+  margin-top: 18rpx;
+}
+
+.book-actions .pill {
+  padding: 14rpx 30rpx;
 }

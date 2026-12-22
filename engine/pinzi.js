@@ -1541,6 +1541,7 @@ function checkSymmetry(gridObj, opts = {}) {
  * Flags practical hand-weaving risks: floats > 10 mm, > 30 pattern rods, > 6 bobbin passes/pick.
  */
 function screenForLoom(woven, limits = {}) {
+  // provisional guides, to be agreed with the weavers
   const maxFloatMm = limits.maxFloatMm !== undefined ? limits.maxFloatMm : 10;
   const maxRods = limits.maxRods !== undefined ? limits.maxRods : 30;
   const maxPasses = limits.maxPasses !== undefined ? limits.maxPasses : 6;
@@ -1565,8 +1566,8 @@ function screenForLoom(woven, limits = {}) {
       code: 'many_rods',
       value: s.sheds,
       limit: maxRods,
-      msgZh: `独立挑花杆 ${s.sheds} 根超过 ${maxRods} 根（建议增强对称复用）`,
-      msgEn: `${s.sheds} distinct pattern rods exceed ${maxRods} (consider symmetric reuse)`
+      msgZh: `独立挑花杆 ${s.sheds} 根，超过参考值 ${maxRods} 根`,
+      msgEn: `${s.sheds} distinct pattern rods, above the guide of ${maxRods}`
     });
   }
   if ((s.passes || 0) > maxPasses) {
@@ -1574,8 +1575,8 @@ function screenForLoom(woven, limits = {}) {
       code: 'busy_pick',
       value: s.passes,
       limit: maxPasses,
-      msgZh: `单行最多 ${s.passes} 次换梭超过 ${maxPasses} 次`,
-      msgEn: `Busiest pick requires ${s.passes} bobbin passes (limit ${maxPasses})`
+      msgZh: `单行最多 ${s.passes} 次换梭，超过参考值 ${maxPasses} 次`,
+      msgEn: `${s.passes} bobbin passes in the busiest pick, above the guide of ${maxPasses}`
     });
   }
 
@@ -1584,6 +1585,7 @@ function screenForLoom(woven, limits = {}) {
     rods: s.sheds || 0,
     passes: s.passes || 0,
     colours: s.colours || 0,
+    limits: { maxFloatMm, maxRods, maxPasses },
     warnings,
     pass: warnings.length === 0
   };
@@ -2507,10 +2509,83 @@ function generateChart(woven, format = 'txt', opts = {}) {
 }
 
 /**
+ * The pattern yarns that a cloth uses, in the order of its palette: [{ n, hex, cells }],
+ * n from 1. The weaving instructions and the row counts of the draft number them alike.
+ */
+function patternYarns(woven) {
+  const { nc, nr, grid, colours, isGround } = woven.panel;
+  const cells = new Array(colours.length).fill(0);
+  for (let i = 0; i < nc * nr; i++) if (grid[i] > 0 && !isGround[grid[i]]) cells[grid[i]]++;
+  const byHex = new Map();
+  for (let i = 1; i < colours.length; i++) {
+    if (cells[i] === 0) continue;
+    const hex = rgbToHex(colours[i]);
+    if (!byHex.has(hex)) byHex.set(hex, { n: byHex.size + 1, hex, cells: 0 });
+    byHex.get(hex).cells += cells[i];
+  }
+  return Array.from(byHex.values());
+}
+
+/**
+ * One row of the chart as it is counted: [{ y, count, hex }], y the number of the pattern
+ * yarn (patternYarns) or 0 for the ground. Empty if the row has no pattern.
+ */
+function countRow(woven, r, opts = {}) {
+  const { nc, nr, grid, colours, isGround } = woven.panel;
+  if (r < 0 || r >= nr) return [];
+  const yarnOf = opts.yarnOf || new Map(patternYarns(woven).map((y) => [y.hex, y.n]));
+  const runs = [];
+  let any = false;
+  for (let step = 0; step < nc; step++) {
+    const ci = grid[(opts.fromRight ? nc - 1 - step : step) * nr + r];
+    const hex = ci > 0 && !isGround[ci] ? rgbToHex(colours[ci]) : '';
+    const y = hex ? yarnOf.get(hex) : 0;
+    if (y > 0) any = true;
+    const last = runs[runs.length - 1];
+    if (last && last.y === y) last.count++;
+    else runs.push({ y, count: 1, hex });
+  }
+  return any ? runs : [];
+}
+
+/**
+ * A row's counts with repeats folded: A B A B A B becomes (A B)×3. From the left, the
+ * repeat that covers most is taken; at least three times, or it is written out.
+ */
+function foldRepeats(tokens, open, close, times) {
+  const out = [];
+  for (let i = 0; i < tokens.length;) {
+    let bestP = 0;
+    let bestK = 0;
+    for (let p = 2; p <= 12 && i + p * 3 <= tokens.length; p++) {
+      let k = 1;
+      while (i + p * (k + 1) <= tokens.length) {
+        let same = true;
+        for (let j = 0; j < p && same; j++) same = tokens[i + p * k + j] === tokens[i + j];
+        if (!same) break;
+        k++;
+      }
+      if (k >= 3 && p * k > bestP * bestK) { bestP = p; bestK = k; }
+    }
+    if (bestK) {
+      out.push(`${open}${tokens.slice(i, i + bestP).join(' ')}${close}${times}${bestK}`);
+      i += bestP * bestK;
+    } else {
+      out.push(tokens[i]);
+      i++;
+    }
+  }
+  return out.join(' ');
+}
+
+/**
  * Generate pass-by-pass counted weaving booklet instructions matching LaTeX \libooklet (Section 2.19):
  * Includes "Before You Weave" loom allowances (take-up, draw-in, loom-waste, yarn-allowance),
  * collapses consecutive ground-only passes, flags repeated passes, half-brick shifts,
  * multi-thread picks (x2/x3), and pattern rod numbers.
+ * opts: zh, counts ('cells' | 'ends'), countFrom ('left' | 'right'), takeUp and drawIn (%),
+ * loomWaste and fringe (cm, fringe at each end), yarnAllowance; yarnMeters: a function
+ * (hex) => metres to prepare, in place of the estimate from the face.
  */
 function generateBookletText(woven, opts = {}) {
   const zh = opts.zh !== false;
@@ -2519,41 +2594,21 @@ function generateBookletText(woven, opts = {}) {
   const takeUpPct = opts.takeUp !== undefined ? opts.takeUp : 10;
   const drawInPct = opts.drawIn !== undefined ? opts.drawIn : 8;
   const loomWasteCm = opts.loomWaste !== undefined ? opts.loomWaste : 30;
+  const fringeCm = opts.fringe || 0;
   const yarnAllowance = opts.yarnAllowance !== undefined ? opts.yarnAllowance : 1.5;
 
   const { panel, rodOfRow, rowThreads, screening, stitch, warpAspect, threadSize } = woven;
-  const { nc, nr, grid, colours, isGround, lattice } = panel;
+  const { nc, nr, lattice } = panel;
   const b = stitch || 2;
   const tsCm = threadSize || 0.057;
   const widthCm = nc * tsCm * (warpAspect || 1);
   const heightCm = nr * tsCm;
   const onLoomW = widthCm * (1 + drawInPct / 100);
   const onLoomL = heightCm * (1 + takeUpPct / 100);
-  const warpToWindCm = onLoomL + loomWasteCm;
+  const warpToWindCm = onLoomL + loomWasteCm + 2 * fringeCm;
 
-  const yarnIdx = new Map();
-  const yarnHex = [];
-  const yarnCells = [];
-  for (let i = 1; i < colours.length; i++) {
-    if (!isGround[i]) {
-      const hex = rgbToHex(colours[i]);
-      if (!yarnIdx.has(hex)) {
-        yarnHex.push(hex);
-        yarnCells.push(0);
-        yarnIdx.set(hex, yarnHex.length);
-      }
-    }
-  }
-
-  for (let r = 0; r < nr; r++) {
-    for (let c = 0; c < nc; c++) {
-      const ci = grid[c * nr + r];
-      if (ci > 0 && !isGround[ci]) {
-        const yi = yarnIdx.get(rgbToHex(colours[ci])) - 1;
-        if (yi >= 0) yarnCells[yi]++;
-      }
-    }
-  }
+  const yarns = patternYarns(woven);
+  const yarnOf = new Map(yarns.map((y) => [y.hex, y.n]));
 
   const lines = [];
   lines.push(zh ? '=== 黎锦织造手册（织前准备）===' : '=== Li Brocade Weaving Booklet (Before You Weave) ===');
@@ -2561,22 +2616,27 @@ function generateBookletText(woven, opts = {}) {
     ? `成品尺寸：${widthCm.toFixed(1)} × ${heightCm.toFixed(1)} cm（${nc} 格 × ${nr} 纬行，${lattice === 'pinzi' ? '品字格' : '田字格'}）`
     : `Finished cloth: ${widthCm.toFixed(1)} x ${heightCm.toFixed(1)} cm (${nc} cols x ${nr} picks, lattice=${lattice})`);
   lines.push(zh
-    ? `上机整经：经纱 ${screening.ends} 根，上机幅宽 ${onLoomW.toFixed(1)} cm（含缩幅 ${drawInPct}%），整经长度 ${warpToWindCm.toFixed(1)} cm（含织缩 ${takeUpPct}% + 机头损耗 ${loomWasteCm} cm）`
-    : `Warp setup: ${screening.ends} ends, width on loom ${onLoomW.toFixed(1)} cm (${drawInPct}% draw-in), warp to wind ${warpToWindCm.toFixed(1)} cm (${takeUpPct}% take-up + ${loomWasteCm} cm loom waste)`);
+    ? `上机整经：经纱 ${screening.ends} 根，上机幅宽 ${onLoomW.toFixed(1)} cm（含缩幅 ${drawInPct}%），整经长度 ${warpToWindCm.toFixed(1)} cm（含织缩 ${takeUpPct}%、机头损耗 ${loomWasteCm} cm${fringeCm ? `、两端流苏各 ${fringeCm} cm` : ''}）`
+    : `Warp setup: ${screening.ends} ends, width on loom ${onLoomW.toFixed(1)} cm (${drawInPct}% draw-in), warp to wind ${warpToWindCm.toFixed(1)} cm (${takeUpPct}% take-up, ${loomWasteCm} cm loom waste${fringeCm ? `, ${fringeCm} cm fringe at each end` : ''})`);
   lines.push(zh
     ? `挑花信息：花纬 ${screening.patternRows} 行，独立挑花杆 ${screening.sheds} 根，单行最多 ${screening.colours} 色 / ${screening.passes} 次换梭`
     : `Pattern summary: ${screening.patternRows} pattern picks, ${screening.sheds} distinct rods, max ${screening.colours} yarns / ${screening.passes} bobbin passes per pick`);
 
   lines.push('');
-  lines.push(zh ? '【花纬用线估算】' : '[Pattern Yarns]');
+  lines.push(zh ? '【花纬用线】' : '[Pattern Yarns]');
   const cellLenM = (tsCm * (warpAspect || 1)) / 100;
-  yarnHex.forEach((hx, idx) => {
-    const faceM = yarnCells[idx] * cellLenM;
+  for (const y of yarns) {
+    if (typeof opts.yarnMeters === 'function') {
+      const m = opts.yarnMeters(y.hex);
+      lines.push(zh ? `  花${y.n}（${y.hex}）：${y.cells} 格，备线 ${m} m` : `  Y${y.n} (${y.hex}): ${y.cells} cells, prepare ${m} m`);
+      continue;
+    }
+    const faceM = y.cells * cellLenM;
     const prepM = faceM * yarnAllowance;
     lines.push(zh
-      ? `  花纬${idx + 1} (${hx})：${yarnCells[idx]} 格，布面约 ${faceM.toFixed(2)} m，建议备线 ${prepM.toFixed(2)} m（×${yarnAllowance}）`
-      : `  Yarn ${idx + 1} (${hx}): ${yarnCells[idx]} cells, ~${faceM.toFixed(2)} m on face, prepare ~${prepM.toFixed(2)} m (x${yarnAllowance})`);
-  });
+      ? `  花${y.n}（${y.hex}）：${y.cells} 格，布面约 ${faceM.toFixed(2)} m，建议备线 ${prepM.toFixed(2)} m（×${yarnAllowance}）`
+      : `  Y${y.n} (${y.hex}): ${y.cells} cells, ~${faceM.toFixed(2)} m on face, prepare ~${prepM.toFixed(2)} m (x${yarnAllowance})`);
+  }
 
   const screen = screenForLoom(woven);
   if (!screen.pass) {
@@ -2587,8 +2647,8 @@ function generateBookletText(woven, opts = {}) {
 
   lines.push('');
   lines.push(zh
-    ? `【逐行织造口诀】（从织者近端第 1 行起，按${countInEnds ? '经纱根数' : '格数'}，自${countFromRight ? '右向左' : '左向右'}计）`
-    : `[Counted Passes] (Pick 1 at weaver end, counted in ${countInEnds ? 'warp ends' : 'cells'} from ${countFromRight ? 'right' : 'left'})`);
+    ? `【逐行织造说明】第 1 行在织者近端；按${countInEnds ? '经纱根数' : '格数'}自${countFromRight ? '右向左' : '左向右'}数；“地1”为素地 1 ${countInEnds ? '根' : '格'}，“花2×3”为第 2 种花纬 3 ${countInEnds ? '根' : '格'}，“（…）×4”为括号内重复 4 次`
+    : `[Counted Passes] Pick 1 is at the weaver's end; counted in ${countInEnds ? 'warp ends' : 'cells'} from the ${countFromRight ? 'right' : 'left'}; G1 = 1 of ground, Y2:3 = 3 of pattern yarn 2, (...) x4 = repeat 4 times`);
 
   const seenPass = new Map();
   let groundStart = -1;
@@ -2603,29 +2663,18 @@ function generateBookletText(woven, opts = {}) {
   };
 
   for (let r = 0; r < nr; r++) {
-    const runs = [];
-    let cur = -1, cnt = 0, anyPat = false;
-    for (let step = 0; step < nc; step++) {
-      const c = countFromRight ? (nc - 1 - step) : step;
-      const ci = grid[c * nr + r];
-      const y = (ci > 0 && !isGround[ci]) ? yarnIdx.get(rgbToHex(colours[ci])) : 0;
-      if (y > 0) anyPat = true;
-      if (y === cur) cnt++;
-      else {
-        if (cur >= 0) runs.push([cur, cnt]);
-        cur = y; cnt = 1;
-      }
-    }
-    if (cur >= 0) runs.push([cur, cnt]);
-
-    if (!anyPat) {
+    const runs = countRow(woven, r, { yarnOf, fromRight: countFromRight });
+    if (runs.length === 0) {
       if (groundStart < 0) groundStart = r;
       continue;
     }
     flushGround(r - 1);
 
     const mult = countInEnds ? b : 1;
-    const body = runs.map(([y, n]) => (y === 0 ? (zh ? `地${n * mult}` : `G${n * mult}`) : (zh ? `花${y}×${n * mult}` : `Y${y}:${n * mult}`))).join(' ');
+    const tokens = runs.map(({ y, count }) => (y === 0
+      ? (zh ? `地${count * mult}` : `G${count * mult}`)
+      : (zh ? `花${y}×${count * mult}` : `Y${y}:${count * mult}`)));
+    const body = zh ? foldRepeats(tokens, '（', '）', '×') : foldRepeats(tokens, '(', ')', ' x');
     const notes = [];
     if (lattice === 'pinzi' && (r & 1) === 1) notes.push(zh ? '错半格' : 'shift +1/2');
     if (rowThreads && rowThreads[r] > 1) notes.push(`x${rowThreads[r]}`);
@@ -2639,7 +2688,9 @@ function generateBookletText(woven, opts = {}) {
         : `[ ] Pick ${r + 1}: repeat pick ${prevPick} (${notes.join(', ')})`);
     } else {
       seenPass.set(key, r + 1);
-      lines.push(`[ ] ${zh ? `第 ${r + 1} 行` : `Pick ${r + 1}`}: ${body}${notes.length ? `  (${notes.join(', ')})` : ''}`);
+      lines.push(zh
+        ? `[ ] 第 ${r + 1} 行：${body}${notes.length ? `（${notes.join('，')}）` : ''}`
+        : `[ ] Pick ${r + 1}: ${body}${notes.length ? ` (${notes.join(', ')})` : ''}`);
     }
   }
   flushGround(nr - 1);
@@ -2942,6 +2993,8 @@ module.exports = {
   generateSvg,
   generateChart,
   generateBookletText,
+  patternYarns,
+  countRow,
   generateJson,
   generateRecipeJson,
   generateLatex

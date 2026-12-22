@@ -5,7 +5,7 @@
       <text class="back-icon">‹</text>
       <text class="back-label">{{lang === 'zh' ? '返回工坊' : 'Studio'}}</text>
     </view>
-    <text class="top-title">{{lang === 'zh' ? '织造工艺单与用纱估算' : 'Loom Spec & Yarn Calc'}}</text>
+    <text class="top-title">{{lang === 'zh' ? '织造工艺单' : 'Weaving Spec Sheet'}}</text>
     <view class="top-spacer"></view>
   </view>
 
@@ -40,13 +40,59 @@
           <text class="metric-v">{{spec.uniqueRods}} {{lang === 'zh' ? '根' : 'rods'}}</text>
         </view>
         <view class="metric-box">
-          <text class="metric-k">{{lang === 'zh' ? '最长花纬浮线' : 'Max Float'}}</text>
-          <text class="metric-v {{spec.flaggedFloats > 0 ? 'warn-text' : ''}}">{{spec.maxFloat}} {{lang === 'zh' ? '针' : 'st'}}</text>
+          <text class="metric-k">{{lang === 'zh' ? '最宽同色段' : 'Widest Colour Run'}}</text>
+          <text class="metric-v">{{spec.maxFloat}} {{lang === 'zh' ? '格' : 'cells'}}</text>
         </view>
         <view class="metric-box">
           <text class="metric-k">{{lang === 'zh' ? '参考线密度' : 'Est. Yarn Tex'}}</text>
           <text class="metric-v">~{{spec.tex}} tex</text>
         </view>
+      </view>
+    </view>
+
+    <!-- Checks before weaving -->
+    <view class="card" wx:if="{{checks.length > 0}}">
+      <text class="section-title">{{lang === 'zh' ? '织前检查' : 'Before you weave'}}</text>
+      <view wx:for="{{checks}}" wx:key="id" class="check-row">
+        <view class="check-mark {{item.level === 'ok' ? 'check-ok' : 'check-high'}}">{{item.level === 'ok' ? '✓' : '▲'}}</view>
+        <view class="check-body">
+          <text class="check-label">{{lang === 'zh' ? item.labelZh : item.labelEn}}</text>
+          <text class="check-note">{{lang === 'zh' ? item.noteZh : item.noteEn}}</text>
+        </view>
+        <text class="check-value {{item.level === 'ok' ? '' : 'warn-text'}}">{{lang === 'zh' ? item.valueZh : item.valueEn}}</text>
+      </view>
+      <text class="hint-note" wx:if="{{checksBusy}}">{{lang === 'zh' ? '▲ 高于参考值，织起来更费工。线选粗一些、花纹选疏一些，挑花杆和换梭都会减少。' : '▲ Above the guide: more work to weave. A thicker thread and a sparser pattern need fewer rods and passes.'}}</text>
+      <text class="hint-note">{{lang === 'zh' ? '参考值为暂定，待与织娘商定。' : 'The guide values are provisional, to be agreed with the weavers.'}}</text>
+    </view>
+
+    <!-- Row-by-row instructions -->
+    <view class="card" wx:if="{{bookLines > 0}}">
+      <view class="table-head-row">
+        <text class="section-title">{{lang === 'zh' ? '逐行织造说明' : 'Row-by-row instructions'}}</text>
+        <text class="book-toggle" bindtap="onToggleInstructions">{{bookOpen ? (lang === 'zh' ? '收起' : 'Show less') : (lang === 'zh' ? '展开全部' : 'Show all')}}</text>
+      </view>
+
+      <view class="tune-row">
+        <text class="tune-label">{{lang === 'zh' ? '计数单位' : 'Count in'}}</text>
+        <view class="pill-group">
+          <view class="pill {{bookCounts === 'cells' ? 'pill-on' : ''}}" data-val="cells" bindtap="onSetCountUnit">{{lang === 'zh' ? '格' : 'Cells'}}</view>
+          <view class="pill {{bookCounts === 'ends' ? 'pill-on' : ''}}" data-val="ends" bindtap="onSetCountUnit">{{lang === 'zh' ? '经纱' : 'Warp ends'}}</view>
+        </view>
+      </view>
+      <view class="tune-row">
+        <text class="tune-label">{{lang === 'zh' ? '起数方向' : 'Count from'}}</text>
+        <view class="pill-group">
+          <view class="pill {{bookFrom === 'left' ? 'pill-on' : ''}}" data-val="left" bindtap="onSetCountFrom">{{lang === 'zh' ? '自左' : 'Left'}}</view>
+          <view class="pill {{bookFrom === 'right' ? 'pill-on' : ''}}" data-val="right" bindtap="onSetCountFrom">{{lang === 'zh' ? '自右' : 'Right'}}</view>
+        </view>
+      </view>
+
+      <text class="book-text" user-select="{{true}}">{{bookText}}</text>
+      <text class="hint-note" wx:if="{{!bookOpen && bookLines > 12}}">{{lang === 'zh' ? '共 ' + bookLines + ' 行' : bookLines + ' lines in all'}}</text>
+
+      <view class="book-actions">
+        <view class="pill" bindtap="onCopyInstructions">{{lang === 'zh' ? '复制' : 'Copy'}}</view>
+        <view class="pill" bindtap="onSaveInstructions">{{isDesktop ? (lang === 'zh' ? '保存 .txt' : 'Save .txt') : (lang === 'zh' ? '发送 .txt' : 'Send .txt')}}</view>
       </view>
     </view>
 

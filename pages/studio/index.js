@@ -10,7 +10,7 @@ const {
 } = require('../../engine/motifs');
 const {
   WARP_STRIPE_PRESETS, WARP_JACQUARD_PRESETS,
-  composeSingleMotif, weavePanel, scanLongFloats, extractPatternRodPlan,
+  composeSingleMotif, weavePanel, scanLongFloats, extractPatternRodPlan, countRow,
   generateWif, generateSvg, generateChart, generateJson, generateLatex
 } = require('../../engine/pinzi');
 const {
@@ -26,7 +26,8 @@ const {
 } = require('../../engine/renderer');
 const { MOCKUP_SCENES, renderProductMockup } = require('../../engine/mockup');
 const { encodeRemixCode, decodeRemixCode } = require('../../engine/remix-qr');
-const { renderMotifThumb, renderColorwayThumb } = require('../../engine/thumb');
+const { renderMotifThumb, renderColorwayThumb, renderClothThumb } = require('../../engine/thumb');
+const { makeVariations, variationKey, variationOf, sameVariation } = require('../../engine/variations');
 const storage = require('../../engine/storage');
 const terms = require('../../engine/terms');
 const guide = require('../../engine/guide');
@@ -93,6 +94,11 @@ function classifyScreening(screening, technique, zh) {
   return { level: 'complex', label: zh ? '▲ 高复杂度花本' : '▲ Complex Multi-Rod Cloth' };
 }
 
+// The active row as it is counted, from the left: how many bricks of which yarn.
+function draftRowRuns(woven, rowIdx) {
+  return countRow(woven, rowIdx).map((run, i) => ({ i, count: run.count, hex: run.hex }));
+}
+
 function computeDraftRowSummary(woven, rowIdx, zh) {
   if (!woven || !woven.panel) return '';
   const { panel, rodOfRow } = woven;
@@ -151,6 +157,9 @@ Page({
     draftActiveRow: 0,
     draftTotalRows: 19,
     draftRowSummary: '',
+    draftRowRuns: [],
+    variations: [],
+    variationsTall: false,
     draftPanelMode: '', // '' | 'rods' | 'cross'
     rodPlanUnique: 0,
     rodPlanReusePct: 0,
@@ -437,6 +446,7 @@ Page({
     if (this.shareRenderTimer) clearTimeout(this.shareRenderTimer);
     if (this.sliderRedrawTimer) clearTimeout(this.sliderRedrawTimer);
     if (this.exportThumbTimer) clearTimeout(this.exportThumbTimer);
+    if (this._variationTimer) clearTimeout(this._variationTimer);
     if (this.interactEndTimer) clearTimeout(this.interactEndTimer);
     this.flushPersist(true);
   },
@@ -720,6 +730,7 @@ Page({
     }
 
     this.setData(patch);
+    this.refreshVariations();
   },
 
   initAndDraw(revealRatio = 1) {
@@ -798,7 +809,8 @@ Page({
               screeningLevelLabel: sc.label,
               draftTotalRows: totalRows,
               draftActiveRow: activeRow >= 0 ? activeRow : this.data.draftActiveRow,
-              draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenP, activeRow, zh) : ''
+              draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenP, activeRow, zh) : '',
+              draftRowRuns: activeRow >= 0 ? draftRowRuns(wovenP, activeRow) : []
             });
             return;
           }
@@ -824,7 +836,7 @@ Page({
           const floatReport = scanLongFloats(wovenDraft, floatThreshold > 0 ? floatThreshold : 5);
           const highlightRodId = draftPanelMode === 'rods' ? (this.data.highlightRodId || 0) : 0;
           const topInset = this.data.isDevtools ? 4 : ((this.data.navTop || 48) + (this.data.navHeight || 32) + 30);
-          const baseBottom = this.data.isDevtools ? 4 : (120 + (draftStepMode ? 44 : 0));
+          const baseBottom = this.data.isDevtools ? 4 : (120 + (draftStepMode ? (draftPanelMode === 'cross' ? 44 : 80) : 0));
           const subPanelExtra = this.data.isDevtools ? 0 : (draftPanelMode === 'cross' ? 136 : (draftPanelMode === 'rods' ? 92 : 0));
           const draftLayout = renderDraft(ctx, wovenDraft, w, h, {
             draftMode,
@@ -855,7 +867,8 @@ Page({
             floatFlaggedCount: floatThreshold > 0 ? floatReport.flaggedCount : 0,
             draftTotalRows: totalRows,
             draftActiveRow: safeActiveRow,
-            draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenDraft, activeRow, zh) : ''
+            draftRowSummary: activeRow >= 0 ? computeDraftRowSummary(wovenDraft, activeRow, zh) : '',
+            draftRowRuns: draftStepMode && draftPanelMode !== 'cross' ? draftRowRuns(wovenDraft, activeRow) : []
           };
           if (draftPanelMode === 'rods') {
             const rodPlan = extractPatternRodPlan(wovenDraft);
@@ -1063,6 +1076,7 @@ Page({
     }
     this.setData(patch, () => {
       if (key === 'motif' || key === 'yarn') this.syncState(key);
+      if (key === 'style') this.refreshVariations();
       if (this.data.isWideDesktop && !hadSheet) {
         setTimeout(() => this.resizeAndRedraw(), 90);
       } else if (key === 'motif') {
@@ -1864,6 +1878,73 @@ Page({
     this.syncState();
     this.redraw(1);
     this.queuePersist();
+  },
+
+  // -------------------- VARIATIONS (变化 · 换一批) --------------------
+  // Four live thumbnails on the Style sheet: the design as it is, and three near it. They
+  // follow every other choice (colours, thread, cloth); 换一批 starts again from the design
+  // as it is now.
+  refreshVariations(fresh = false) {
+    if (this.data.activeSheet !== 'style') return;
+    const d = app.globalData.design;
+    app.ensureFigureSequence(d);
+    const key = variationKey(d);
+    const batch = this._variations;
+    const known = batch && batch.key === key && batch.items.some((v) => sameVariation(v, d));
+    if (fresh || !known) {
+      this._variations = { key, items: [variationOf(d)].concat(makeVariations(d, 3)), thumbs: [], look: '' };
+    }
+    const b = this._variations;
+    // what the four have in common: when it changes, all thumbnails are drawn again
+    const pal = PALETTES[d.palette] || {};
+    const look = JSON.stringify([{ ...d, seed: 0, band: '', figure: '', figureSequence: [], gauge: 0 }, pal.ground, pal.paneGround, pal.threads]);
+    if (look !== b.look || b.motif !== app.globalData.customMotif) {
+      b.look = look;
+      b.motif = app.globalData.customMotif;
+      b.thumbs = [];
+    }
+    this.setData({
+      variationsTall: d.format === 'belt',
+      variations: b.items.map((v, i) => ({ id: i, on: sameVariation(v, d), thumb: b.thumbs[i] || '' }))
+    });
+    this.drawNextVariation();
+  },
+
+  // One thumbnail at a time, so that the page stays quick to the touch.
+  drawNextVariation() {
+    if (this._variationTimer) clearTimeout(this._variationTimer);
+    this._variationTimer = null;
+    const b = this._variations;
+    if (!b || this.data.activeSheet !== 'style') return;
+    const i = b.items.findIndex((_, k) => !b.thumbs[k]);
+    if (i < 0) return;
+    this._variationTimer = setTimeout(() => {
+      this._variationTimer = null;
+      if (b !== this._variations || this.data.activeSheet !== 'style') return;
+      const v = b.items[i];
+      const panel = app.composeCurrentPanel({ ...v, figureSequence: v.figureSequence.slice() });
+      b.thumbs[i] = renderClothThumb(panel, { maxHeightRatio: panel.format === 'belt' ? 1.4 : 0 }) || ' ';
+      this.setData({ [`variations[${i}].thumb`]: b.thumbs[i] });
+      this.drawNextVariation();
+    }, 16);
+  },
+
+  onNewVariations() {
+    app.haptic();
+    this.refreshVariations(true);
+  },
+
+  onPickVariation(e) {
+    const v = this._variations && this._variations.items[Number(e.currentTarget.dataset.idx)];
+    const d = app.globalData.design;
+    if (!v || sameVariation(v, d)) return;
+    app.haptic();
+    this.stopAnim();
+    this.pushUndoSnapshot();
+    Object.assign(d, v, { figureSequence: v.figureSequence.slice() });
+    this.syncState();
+    this.redraw(1);
+    this.queuePersist(true);
   },
 
   onSurprise() {

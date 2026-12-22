@@ -116,10 +116,10 @@ function renderSpecSheet(ctx, woven, design, spec, width = 1654, height = 2339, 
       v: zh ? `${spec.uniqueRods} 根 · 花纬 ${spec.patternRows} 行` : `${spec.uniqueRods} rods · ${spec.patternRows} pat. rows`
     },
     {
-      k: zh ? '最长花纬浮线' : 'Longest Pattern Float',
+      k: zh ? '最长浮线' : 'Longest Float',
       v: zh
-        ? `${spec.maxFloat} 针 (>${spec.floatThreshold} 针共 ${spec.flaggedFloats} 处)`
-        : `${spec.maxFloat} st (${spec.flaggedFloats} > ${spec.floatThreshold})`
+        ? `${spec.longestFloatMm} mm · 最宽同色段 ${spec.maxFloat} 格`
+        : `${spec.longestFloatMm} mm · widest colour run ${spec.maxFloat}`
     },
     {
       k: zh ? '纱线材质与支数估算' : 'Fiber & Linear Density',

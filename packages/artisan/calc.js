@@ -6,7 +6,7 @@
 
 const { rgbToHex } = require('../../engine/palettes');
 const { getFiberProfile } = require('../../engine/fibers');
-const { scanLongFloats } = require('../../engine/pinzi');
+const { scanLongFloats, screenForLoom, checkTopology, generateBookletText, patternYarns } = require('../../engine/pinzi');
 
 function round1(v) {
   return Math.round(v * 10) / 10;
@@ -152,8 +152,10 @@ function calculateLoomSpec(woven, design = {}) {
     });
   }
 
-  // Sort pattern yarns by descending consumption so heaviest yarns list first
-  const patList = Array.from(patternMap.values()).sort((a, b2) => b2.cm - a.cm);
+  // numbered as in the row-by-row instructions (花1, 花2, ...), and in that order
+  const yarnNo = new Map(patternYarns(woven).map((y) => [y.hex, y.n]));
+  const patList = Array.from(patternMap.values())
+    .sort((a, b2) => (yarnNo.get(a.hex) || 99) - (yarnNo.get(b2.hex) || 99));
   for (let i = 0; i < patList.length; i++) {
     const rec = patList[i];
     const meters = rec.cm / 100;
@@ -161,8 +163,8 @@ function calculateLoomSpec(woven, design = {}) {
     const grams = (meters * tex * 1.12) / 1000;
     items.push({
       role: 'pattern',
-      labelZh: `花纬 ${i + 1}`,
-      labelEn: `Pattern Weft ${i + 1}`,
+      labelZh: `花纬 ${yarnNo.get(rec.hex) || i + 1}`,
+      labelEn: `Pattern Weft ${yarnNo.get(rec.hex) || i + 1}`,
       hex: rec.hex,
       meters: round1(meters),
       grams: round1(grams),
@@ -193,7 +195,9 @@ function calculateLoomSpec(woven, design = {}) {
     epiInch: round1(epiInch),
     ppiInch: round1(ppiInch),
     uniqueRods,
+    // the widest stretch of one colour, in cells; the longest free thread, in mm
     maxFloat: floatReport.maxFloat,
+    longestFloatMm: screenForLoom(woven).longestMm,
     maxUnboundFloat: floatReport.maxUnboundFloat,
     flaggedFloats: floatReport.flaggedCount,
     floatThreshold,
@@ -208,6 +212,51 @@ function calculateLoomSpec(woven, design = {}) {
   };
 }
 
-module.exports = {
-  calculateLoomSpec
-};
+/**
+ * The checks before weaving, for the spec sheet: whether the cloth holds together
+ * (checkTopology) and the three figures of screenForLoom beside their guide values.
+ * Each check: { id, level: 'ok' | 'high', labelZh, labelEn, valueZh, valueEn, noteZh, noteEn }.
+ */
+function weavingChecks(woven) {
+  const loom = screenForLoom(woven);
+  const lim = loom.limits;
+  const top = checkTopology(woven);
+  const over = (code) => loom.warnings.some((w) => w.code === code);
+  const guide = (id, labelZh, labelEn, value, max, unitZh, unitEn, code) => ({
+    id, labelZh, labelEn,
+    level: over(code) ? 'high' : 'ok',
+    valueZh: `${value} ${unitZh}`, valueEn: `${value}${unitEn ? ` ${unitEn}` : ''}`,
+    noteZh: `参考 ≤ ${max} ${unitZh}`, noteEn: `guide ≤ ${max}${unitEn ? ` ${unitEn}` : ''}`
+  });
+  const checks = [
+    {
+      id: 'hangs', labelZh: '布面结成一体', labelEn: 'Holds together', level: top.hangs ? 'ok' : 'high',
+      valueZh: top.hangs ? '是' : `否，${top.lifted} 根线`, valueEn: top.hangs ? 'Yes' : `No, ${top.lifted} threads`,
+      noteZh: top.hangs ? '没有可整层脱开的线' : '未与整块布相连',
+      noteEn: top.hangs ? 'no layer can lift off' : 'not tied into the cloth'
+    },
+    guide('float', '最长浮线', 'Longest float', loom.longestMm, lim.maxFloatMm, '毫米', 'mm', 'long_float'),
+    guide('rods', '不同的挑花杆', 'Different pattern rods', loom.rods, lim.maxRods, '根', '', 'many_rods'),
+    guide('passes', '一行最多换梭', 'Bobbin passes in one row', loom.passes, lim.maxPasses, '次', '', 'busy_pick')
+  ];
+  return { checks, busy: over('many_rods') || over('busy_pick') };
+}
+
+/**
+ * The row-by-row weaving instructions as text, with the allowances and the yarn lengths
+ * of the spec sheet. opts: zh, counts ('cells' | 'ends'), countFrom ('left' | 'right').
+ */
+function weavingInstructions(woven, spec, opts = {}) {
+  const metres = new Map((spec.items || []).filter((it) => it.role === 'pattern').map((it) => [it.hex, it.meters]));
+  return generateBookletText(woven, {
+    zh: opts.zh !== false,
+    counts: opts.counts,
+    countFrom: opts.countFrom,
+    takeUp: spec.crimpPct,
+    loomWaste: spec.loomWasteCm,
+    fringe: woven.fringeDir === 'horizontal' ? 0 : spec.fringeCm,
+    yarnMeters: (hex) => (metres.has(hex) ? metres.get(hex) : '–')
+  });
+}
+
+module.exports = { calculateLoomSpec, weavingChecks, weavingInstructions };

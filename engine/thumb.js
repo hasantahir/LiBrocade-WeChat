@@ -205,7 +205,8 @@ function renderColorwayThumb(panel, palette, size = 72) {
   const pixels = new Uint8Array(w * h);
 
   // Sample a centered square crop or aspect-fitted view of the cloth body
-  const aspect = nc / Math.max(1, nr);
+  // (a 品字 brick is twice as wide as a row is high)
+  const aspect = (nc * (panel.lattice === 'pinzi' ? 2 : 1)) / Math.max(1, nr);
   let drawW = w;
   let drawH = h;
   let ox = 0;
@@ -251,8 +252,47 @@ function renderColorwayThumb(panel, palette, size = 72) {
   return 'data:image/png;base64,' + bytesToBase64(pngBytes);
 }
 
+/**
+ * A composed cloth as a small indexed PNG (data URI) in its own colours and true
+ * proportions: a 品字 brick is two pixels wide and one high, odd rows half a brick over.
+ * opts.brick: columns to a stitch height (2 on 品字格, 1 on 田字格); opts.maxHeightRatio:
+ * at most this many times as high as wide (a long belt shows the middle of its length);
+ * opts.maxW: width in pixels above which columns and rows are skipped.
+ */
+function renderClothThumb(panel, opts = {}) {
+  if (!panel || !panel.grid || !panel.nc || !panel.nr) return '';
+  const { nc, nr, grid, gground, warpDyed, warpCol, isGround, colours } = panel;
+  const brick = Math.max(1, Math.round(opts.brick || (panel.lattice === 'pinzi' ? 2 : 1)));
+  const fullW = nc * brick;
+  const step = Math.max(1, Math.ceil(fullW / (opts.maxW || 220)));
+  const rows = opts.maxHeightRatio ? Math.min(nr, Math.round(fullW * opts.maxHeightRatio)) : nr;
+  const r0 = Math.floor((nr - rows) / 2);
+  const w = Math.floor(fullW / step);
+  const h = Math.floor(rows / step);
+  const half = panel.lattice === 'pinzi' ? brick / 2 : 0;
+  const pixels = new Uint8Array(w * h);
+  for (let py = 0; py < h; py++) {
+    const r = r0 + rows - 1 - py * step;
+    const shift = (r & 1) === 1 ? half : 0;
+    for (let px = 0; px < w; px++) {
+      const c = Math.max(0, Math.min(nc - 1, Math.floor((px * step - shift) / brick)));
+      const idx = c * nr + r;
+      let ci = grid[idx];
+      if (ci <= 0 || isGround[ci]) {
+        if (warpDyed && warpDyed[idx] > 0) ci = warpDyed[idx];
+        else if (gground && gground[idx] > 1) ci = gground[idx];
+        else if (warpCol && warpCol[c] > 0) ci = warpCol[c];
+        else ci = 1;
+      }
+      pixels[py * w + px] = Math.min(ci, colours.length - 1, 255);
+    }
+  }
+  return 'data:image/png;base64,' + bytesToBase64(encodeIndexedPng(w, h, pixels, colours));
+}
+
 module.exports = {
   encodeIndexedPng,
   renderMotifThumb,
-  renderColorwayThumb
+  renderColorwayThumb,
+  renderClothThumb
 };
