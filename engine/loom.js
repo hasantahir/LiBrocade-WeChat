@@ -142,10 +142,23 @@ function weavePrims(region, prims) {
         npts++;
       }
     }
+    // The brick at x on a row with the offset off. On the joint between two bricks, in a
+    // motif: the one nearer the axis of the motif, or, on this axis, nearer the middle of
+    // the cloth, so that a motif and its mirror image take mirrored bricks.
+    const axu = pinzi && prim.centre
+      ? (prim.axisb ? Math.floor(prim.centre[0] + 0.5 + 1e-7) : Math.floor(prim.centre[0] + 1e-7) + 0.5) : null;
+    const brick = (x, off) => {
+      const u = x - off;
+      const f = Math.floor(u + 0.5);
+      if (axu !== null && Math.abs(u - f) < 1e-3) {
+        return (x > axu + 1e-3 || (x > axu - 1e-3 && axu > nc / 2 + 1e-3)) ? f - 1 : f;
+      }
+      return Math.floor(u);
+    };
     if (npts === 1) {
       const q = (subs[0].pts[0]) || subs[subs.length - 1].pts[0];
       const rr = Math.floor(q[1]);
-      put(Math.floor(q[0] - roff(rr)), rr);
+      put(brick(q[0], roff(rr)), rr);
       return;
     }
     if (pinzi) {
@@ -176,7 +189,11 @@ function weavePrims(region, prims) {
           }
         }
         if (ylo === yhi) {
-          for (let c = Math.max(0, Math.floor(lo - off)); c <= Math.min(nc - 1, Math.floor(hi - off)); c++) hit.add(c);
+          // the bricks whose centres lie between the two ends, or the one at the middle
+          let ca = Math.ceil(lo - off - 0.5 - 1e-3);
+          let cb = Math.floor(hi - off - 0.5 + 1e-3);
+          if (cb < ca) { ca = brick((lo + hi) / 2, off); cb = ca; }
+          for (let c = Math.max(0, ca); c <= Math.min(nc - 1, cb); c++) hit.add(c);
         }
         for (const c of hit) put(c, r);
       }

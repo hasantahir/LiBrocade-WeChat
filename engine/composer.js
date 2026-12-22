@@ -658,7 +658,9 @@ function composeLatexLayout(panel, cols, opts) {
       const sepR = level === 1 ? 1 : sepR0;
       if (level >= 2) {
         // Slim 1-stitch vertical bead & micro-diamond fallback so motifs remain framed even on tight panels
-        const sx = Math.floor(x) + 0.5;
+        // (on the odd rows of a pinzi cloth a stitch on the middle of a column lies between two
+        // bricks: it takes the outer one of the two on both sides of the axis)
+        const sx = Math.floor(x) + 0.5 - (opts.symmetryLR && x < nc / 2 - 0.1 ? 1e-3 : 0);
         const step = Math.max(4, Math.round(1.6 * u0));
         const nSteps = Math.floor(sepReach / step);
         for (let j = 0; j <= nSteps; j++) {
